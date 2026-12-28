@@ -34,7 +34,15 @@ for _ in $(seq 1 210); do
     # Obrazy Google TV nie mają roota i tam zostaje, jak było.
     keys=/data/misc/adb/adb_keys
     if adb -s "$serial" shell 'su 0 id' >/dev/null 2>&1; then
-      adb -s "$serial" shell "su 0 sh -c 'ls -lZ $keys; wc -lc $keys; echo >> $keys; chown system:shell $keys; chmod 640 $keys; restorecon $keys; ls -lZ $keys; wc -lc $keys'"
+      adb -s "$serial" shell "su 0 sh -c 'ls -lZ $keys; wc -lc $keys; [ \$(tail -c 1 $keys | wc -l) = 1 ] || echo >> $keys; chown system:shell $keys; chmod 640 $keys; restorecon $keys; ls -lZ $keys; wc -lc $keys'"
+      # Obrazy z rootem nie pytają o zgodę na debugowanie. Włączamy pytanie jak na prawdziwym urządzeniu; system czyta
+      # to ustawienie przy starcie, więc uruchamiamy go drugi raz i znowu czekamy na gotowość.
+      if [ "$name" = tv ] && [ "$(adb -s "$serial" shell getprop ro.adb.secure | tr -d '\r')" != 1 ]; then
+        adb -s "$serial" shell "su 0 sh -c 'setprop ro.adb.secure 1; stop; setprop sys.boot_completed 0; start; setprop ctl.restart adbd'" || true
+        echo "Pytanie o zgodę włączone, system startuje ponownie"
+        sleep 5
+        continue
+      fi
     fi
     exit 0
   fi
