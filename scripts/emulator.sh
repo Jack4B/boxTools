@@ -12,6 +12,10 @@ mkdir -p "$ANDROID_AVD_HOME"
 sdkmanager --install emulator platform-tools "$image" >/dev/null
 adb start-server
 echo no | avdmanager create avd --force --name "$name" --package "$image" --device "$device"
+# Domyślna partycja danych jest tak mała, że Android 17 odmawia instalacji aplikacji.
+config="$ANDROID_AVD_HOME/$name.avd/config.ini"
+sed -i '/^disk.dataPartition.size/d' "$config"
+echo "disk.dataPartition.size=6G" >>"$config"
 nohup emulator -avd "$name" -port "$port" -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu swiftshader_indirect -memory 3072 "$@" >"$log" 2>&1 &
 pid=$!
 
@@ -24,6 +28,7 @@ for _ in $(seq 1 210); do
     timeout 20 adb -s "$serial" shell 'pm path android && touch /sdcard/.gotowe && rm /sdcard/.gotowe && dumpsys window | grep -q mCurrentFocus=Window' >/dev/null 2>&1; then
     adb -s "$serial" shell input keyevent 224
     adb -s "$serial" shell getprop ro.build.fingerprint
+    adb -s "$serial" shell df -h /data
     exit 0
   fi
   sleep 2
