@@ -140,7 +140,8 @@ class RemoteDeviceTest {
         fun pause(ms: Int) = """{"id":1,"command":"delay","duration":$ms}"""
         suspend fun play(commands: List<String>) {
             val register = """{"id":1,"command":"register","name":"Pilot","vid":4660,"pid":22136,"bus":"bluetooth","descriptor":${json(HidRemote.DESCRIPTOR)}}"""
-            val script = (listOf(register, pause(3_000)) + commands + pause(500)).joinToString("\n")
+            // Znaki z odłączonej już klawiatury przepadają, a wolny emulator przetwarza je z opóźnieniem.
+            val script = (listOf(register, pause(3_000)) + commands + pause(4_000)).joinToString("\n")
             c.shell("cat > /data/local/tmp/pilot.json <<'KONIEC'\n$script\nKONIEC")
             c.shell("hid /data/local/tmp/pilot.json; rm /data/local/tmp/pilot.json", 60_000)
         }
