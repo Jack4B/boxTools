@@ -18,9 +18,10 @@ pid=$!
 for _ in $(seq 1 210); do
   if ! kill -0 "$pid" 2>/dev/null; then echo "::error::Emulator $name zakończył się przed startem"; cat "$log"; exit 1; fi
   if grep "Bad feature name" "$log"; then echo "::error::Emulator nie zna podanej funkcji"; exit 1; fi
-  # Po awarii grafiki system wstaje drugi raz, a sys.boot_completed zostaje ustawione. Dlatego sprawdzamy też usługi.
+  # Po awarii grafiki system wstaje drugi raz, a sys.boot_completed zostaje ustawione. Dlatego sprawdzamy też
+  # usługi, a do instalacji potrzebna jest zamontowana pamięć.
   if [ "$(timeout 10 adb -s "$serial" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] &&
-    timeout 20 adb -s "$serial" shell 'pm path android && dumpsys window | grep -q mCurrentFocus=Window' >/dev/null 2>&1; then
+    timeout 20 adb -s "$serial" shell 'pm path android && touch /sdcard/.gotowe && rm /sdcard/.gotowe && dumpsys window | grep -q mCurrentFocus=Window' >/dev/null 2>&1; then
     adb -s "$serial" shell input keyevent 224
     adb -s "$serial" shell getprop ro.build.fingerprint
     exit 0

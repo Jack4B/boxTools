@@ -85,8 +85,8 @@ jobs:
       - name: Emulatory
         run: |
           scripts/emulator.sh tv "$TV_IMAGE" tv_1080p 5554
-          # Bez GLDirectMem system telefonu pada przy każdym odczycie obrazu z ekranu, a domyślnie jest wyłączone.
-          scripts/emulator.sh telefon "$PHONE_IMAGE" pixel_6 5556 -feature GLDirectMem
+          # Bez tych dwóch funkcji system telefonu pada przy odczycie obrazu z ekranu. Obie trzeba podać jawnie.
+          scripts/emulator.sh telefon "$PHONE_IMAGE" pixel_6 5556 -feature GLDirectMem,HasSharedSlotsHostMemoryAllocator
           "$ANDROID_HOME/platform-tools/adb" -s emulator-5554 install -r tv-probe/build/outputs/apk/debug/tv-probe-debug.apk
           "$ANDROID_HOME/platform-tools/adb" -s emulator-5556 install -r app-test.apk
       - name: Pełna ścieżka
