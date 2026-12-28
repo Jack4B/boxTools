@@ -38,7 +38,12 @@ public class Main extends Activity {
     }
 
     private void showButton() {
-        Button button = new Button(this);
+        Button button = new Button(this) {
+            @Override public boolean onKeyPreIme(int code, KeyEvent e) {
+                log("PRE", e);
+                return super.onKeyPreIme(code, e);
+            }
+        };
         button.setText("Probe");
         button.setFocusable(true);
         setContentView(button);

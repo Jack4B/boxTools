@@ -11,10 +11,10 @@ import java.io.File
 
 /** Wymaga aplikacji `:tv-probe`, która loguje treść pola i zdarzenia wejścia. */
 class HelperDeviceTest {
-    private fun withHelper(block: suspend (AdbConnection, TvHelper) -> Unit) = withDevice { c ->
+    private fun withHelper(button: Boolean = false, block: suspend (AdbConnection, TvHelper) -> Unit) = withDevice { c ->
         val binary = System.getenv("TV_HELPER_APK")
         assumeTrue("brak TV_HELPER_APK", binary != null)
-        c.shell("logcat -c; am start -W --activity-clear-task -n com.example.probe/.Main; input keyevent 224", 60_000)
+        c.shell("logcat -c; input keyevent 224; am start -W --activity-clear-task -n com.example.probe/.Main --ez button $button", 60_000)
         // Na emulatorze bez KVM okno pojawia się długo po `am start`.
         var checks = 0
         while ("com.example.probe" !in c.shell("dumpsys window | grep mCurrentFocus").stdout && checks++ < 120) delay(500)
@@ -53,27 +53,37 @@ class HelperDeviceTest {
         assertTrue("TEXT[gęślą]" in c.probe { "TEXT[gęślą]" in it })
     }
 
-    @Test fun `przytrzymanie powtarza klawisz i konczy sie po puszczeniu`() = withHelper { c, h ->
+    /** Trzyma OK przez 900 ms i sprawdza, że okno na TV dostało pełną sekwencję. */
+    private suspend fun hold(c: AdbConnection, h: TvHelper): List<String> {
         h.key(Keys.OK, KeyAction.DOWN)
         delay(900)
         h.key(Keys.OK, KeyAction.UP)
-        // W polu tekstowym OK przejmuje klawiatura ekranowa TV, dlatego sprawdzamy klawisze, zanim do niej trafią.
-        val lines = c.probe { l -> l.any { it.startsWith("PRE 23 a1") } }.filter { it.startsWith("PRE 23") }
-        assertEquals(lines.toString(), "PRE 23 a0 r0 longfalse", lines.first())
-        assertTrue(lines.toString(), "PRE 23 a0 r1 longtrue" in lines)
-        assertEquals(lines.toString(), "PRE 23 a1 r0 longfalse", lines.last())
+        // PRE to klawisze przed klawiaturą ekranową TV, która w polu tekstowym zabiera OK dla siebie.
+        val all = c.probe { l -> l.any { it.startsWith("PRE 23 a1") } }
+        val lines = all.filter { it.startsWith("PRE 23") }
+        assertEquals(all.toString(), "PRE 23 a0 r0 longfalse", lines.firstOrNull())
+        assertEquals(all.toString(), 1, lines.count { it == "PRE 23 a0 r1 longtrue" })
+        assertEquals(all.toString(), "PRE 23 a1 r0 longfalse", lines.last())
+        return all
     }
 
-    @Test fun `przytrzymanie OK na przycisku to dlugie klikniecie`() = withHelper { c, h ->
+    @Test fun `przytrzymanie powtarza klawisz i konczy sie po puszczeniu`() = withHelper { c, h -> hold(c, h) }
+
+    @Test fun `przytrzymanie OK na przycisku to jedno dlugie klikniecie`() = withHelper(button = true) { c, h ->
+        c.probe { "FOCUS true" in it }
+        repeat(5) { round ->
+            c.shell("logcat -c")
+            hold(c, h)
+            val all = c.probe { "LONGCLICK" in it }
+            assertEquals("próba $round: $all", 1, all.count { it == "LONGCLICK" })
+            assertTrue("próba $round: $all", "CLICK" !in all)
+        }
+    }
+
+    @Test fun `przytrzymanie dociera od razu po zmianie okna`() = withHelper { c, h ->
         c.shell("logcat -c; am start -W --activity-clear-task -n com.example.probe/.Main --ez button true", 60_000)
         c.probe { "FOCUS true" in it }
-        h.key(Keys.OK, KeyAction.DOWN)
-        delay(900)
-        h.key(Keys.OK, KeyAction.UP)
-        val all = c.probe { l -> l.any { it.startsWith("KEY 23 a1") } }
-        assertTrue(all.toString(), "KEY 23 a0 r1 longtrue" in all && all.last { it.startsWith("KEY 23") }.startsWith("KEY 23 a1"))
-        assertEquals(all.toString(), 1, all.count { it == "LONGCLICK" })
-        assertTrue(all.toString(), "CLICK" !in all)
+        println("Po zmianie okna: ${hold(c, h)}")
     }
 
     @Test fun `mysz i dotyk docieraja do aplikacji`() = withHelper { c, h ->
