@@ -108,12 +108,15 @@ class DeviceTest {
     @Test fun `pliki z polskimi znakami`() = withDevice { c ->
         val path = "/sdcard/Download/zażółć gęślą.bin"
         val data = Random(3).nextBytes(3_000_123)
-        c.sync { it.push(data.inputStream(), path, 1_700_000_000) }
         val out = ByteArrayOutputStream()
+        // TV potwierdza zapis, zanim ustawi datę. Dopiero następna odpowiedź w tej samej sesji ma ją na pewno.
         c.sync { s ->
+            s.push(data.inputStream(), path, 1_700_000_000)
             val stat = s.stat(path)
             assertEquals(data.size.toLong(), stat.size)
             assertEquals(1_700_000_000, stat.modifiedSeconds)
+        }
+        c.sync { s ->
             assertTrue(s.list("/sdcard/Download").any { it.name == "zażółć gęślą.bin" && !it.isDirectory })
             s.pull(path, out)
         }
