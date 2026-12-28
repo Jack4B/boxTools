@@ -102,8 +102,8 @@ class ScreensTest : ScreenTest() {
         compose.setContent { PilotRoot(app.graph) { PilotUi(emptyFlow()) } }
         waitText("Pilot"); click("Pilot"); waitText("Touchpad"); shot("pilot-bez-adb")
     }
-    @Test fun klawiatura() { start("Pilot"); waitText("Klawiatura"); click("Klawiatura"); waitText("Schowek"); shot("klawiatura") }
-    @Test fun touchpad() { start("Pilot"); waitText("Touchpad"); click("Touchpad"); waitText("Dwa palce"); shot("touchpad") }
+    @Test fun klawiatura() { app.pairWifi(); start("Pilot"); waitText("Klawiatura"); click("Klawiatura"); waitText("Schowek"); shot("klawiatura") }
+    @Test fun touchpad() { app.pairWifi(); start("Pilot"); waitText("Touchpad"); click("Touchpad"); waitText("Dwa palce"); shot("touchpad") }
     @Test fun aplikacje() { start("Aplikacje"); waitText("com.example"); shot("aplikacje") }
     @Test fun pliki() {
         tv.adbd.directories += listOf("/sdcard/Download", "/sdcard/Movies", "/sdcard/Music")

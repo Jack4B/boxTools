@@ -243,9 +243,8 @@ def _():
 
 @step_of("pilot przez Wi-Fi: parowanie, klawisze i tekst")
 def _():
-    # Telefon widzi TV jako 10.0.2.2, czyli komputer z emulatorami, więc porty pilota trzeba przekazać dalej.
-    for port in (6466, 6467):
-        adb(TV, "forward", f"tcp:{port}", f"tcp:{port}")
+    # Telefon widzi TV jako 10.0.2.2, czyli komputer z emulatorami.
+    subprocess.run(["scripts/remote-ports.sh", TV, "6466", "6467"], check=True, timeout=60)
     shell(TV, "input keyevent 224")
     tap("Remote")
     tap("Pair", scroll=True)

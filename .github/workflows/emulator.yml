@@ -65,8 +65,7 @@ jobs:
           WIFI_REMOTE_PORT: 16466
           WIFI_PAIRING_PORT: 16467
         run: |
-          "$ANDROID_HOME/platform-tools/adb" -s emulator-5554 forward tcp:$WIFI_REMOTE_PORT tcp:6466
-          "$ANDROID_HOME/platform-tools/adb" -s emulator-5554 forward tcp:$WIFI_PAIRING_PORT tcp:6467
+          PATH="$ANDROID_HOME/platform-tools:$PATH" scripts/remote-ports.sh emulator-5554 $WIFI_REMOTE_PORT $WIFI_PAIRING_PORT
           export ADB_BINARY="$ANDROID_HOME/platform-tools/adb"
           export TV_HELPER_APK="$PWD/tv-helper/build/outputs/apk/release/tv-helper-release-unsigned.apk"
           # --rerun dotyczy tylko zadania tuż przed nim. Bez niego wynik mógłby pochodzić z pamięci innego urządzenia.
