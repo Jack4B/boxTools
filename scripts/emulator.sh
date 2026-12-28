@@ -91,6 +91,8 @@ for _ in $(seq 1 210); do
         secured=1
         continue
       fi
+      # Android 9 zamyka okno zgody, gdy nie ma kabla USB, chyba że ADB działa przez sieć, jak na boxach.
+      if [ "$name" = tv ]; then adb -s "$serial" shell "su 0 setprop service.adb.tcp.port 5555"; fi
     fi
     exit 0
   fi
