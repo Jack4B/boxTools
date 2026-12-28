@@ -17,11 +17,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: 37.2-4k, image: "system-images;android-37.2;google_apis;x86_64", gpu: swiftshader_indirect }
-          - { name: 37.0-4k, image: "system-images;android-37.0;google_apis;x86_64", gpu: swiftshader_indirect }
-          - { name: 37.0-16k, image: "system-images;android-37.0;google_apis_ps16k;x86_64", gpu: swiftshader_indirect }
-          - { name: 37.2-4k-host, image: "system-images;android-37.2;google_apis;x86_64", gpu: swangle_indirect }
-          - { name: 36.1-4k, image: "system-images;android-36.1;google_apis;x86_64", gpu: swiftshader_indirect }
+          - { name: directmem, image: "system-images;android-37.2;google_apis;x86_64", options: "-feature GLDirectMem,HasSharedSlotsHostMemoryAllocator" }
+          - { name: directmem-16k, image: "system-images;android-37.2;google_apis_ps16k;x86_64", options: "-feature GLDirectMem,HasSharedSlotsHostMemoryAllocator" }
+          - { name: directmem-bez-vulkana, image: "system-images;android-37.2;google_apis;x86_64", options: "-feature GLDirectMem,HasSharedSlotsHostMemoryAllocator,-Vulkan" }
+          - { name: bez-vulkana, image: "system-images;android-37.2;google_apis;x86_64", options: "-feature -Vulkan" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -34,11 +33,11 @@ jobs:
       - name: Start i 75 sekund pracy
         env:
           IMAGE: ${{ matrix.image }}
-          GPU: ${{ matrix.gpu }}
+          OPTIONS: ${{ matrix.options }}
         run: |
-          scripts/emulator.sh telefon "$IMAGE" pixel_6 5556 -gpu "$GPU"
+          scripts/emulator.sh telefon "$IMAGE" pixel_6 5556 $OPTIONS
           adb="$ANDROID_HOME/platform-tools/adb -s emulator-5556"
-          for i in 1 2 3 4 5; do $adb shell am start -a android.settings.SETTINGS >/dev/null; sleep 8; $adb shell input keyevent 3; sleep 7; done
+          for i in 1 2 3 4 5; do $adb shell am start -a android.settings.SETTINGS >/dev/null || true; sleep 8; $adb shell input keyevent 3 || true; sleep 7; done
           $adb logcat -d > log.txt
           echo "AWARIE: $(grep -c 'Fatal signal' log.txt || true)"
           grep -E "Fatal signal|Abort message" log.txt | cut -c1-200 | head -6 || true
