@@ -24,7 +24,7 @@ Bez tych sekretów workflow zatrzymuje się i niczego nie publikuje.
 ## Nowa wersja
 
 1. Zmień `pilot.version` w `gradle.properties` i dopisz sekcję w `CHANGELOG.md`.
-2. Po zielonym CI utwórz tag: `git tag v1.0.0 && git push origin v1.0.0`.
+2. Po zielonym CI utwórz tag: `git tag v1.0.0 && git push origin v1.0.0`. Bez komputera: Releases → Draft a new release → wpisz nowy tag → Publish release. Opis i pliki doda workflow.
 3. Workflow „Wydanie” sprawdza zgodność tagu z wersją, uruchamia testy, podpisuje APK i publikuje `leelbox-pilot-<wersja>.apk` oraz `SHA256SUMS`.
 
 Wersję testową publikuje ręczne uruchomienie workflow (Actions → Wydanie → Run workflow). Jest oznaczona jako pre-release i podpisana tym samym kluczem.

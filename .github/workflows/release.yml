@@ -76,6 +76,13 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           awk -v v="${VERSION%%-*}" '/^## /{on=index($0,"[" v "]")>0; next} on' CHANGELOG.md > notes.md
-          flags=(--title "Leelbox Pilot $VERSION" --notes-file notes.md --target "$GITHUB_SHA")
-          [ "$GITHUB_REF_TYPE" = tag ] || flags+=(--prerelease)
-          gh release create "v$VERSION" dist/* --repo "$GITHUB_REPOSITORY" "${flags[@]}"
+          export GH_REPO=$GITHUB_REPOSITORY
+          flags=(--title "Leelbox Pilot $VERSION" --notes-file notes.md)
+          # Tag utworzony na stronie GitHuba ma już wydanie. Wtedy dokładamy do niego opis i pliki.
+          if [ "$GITHUB_REF_TYPE" = tag ] && gh release view "v$VERSION" > /dev/null 2>&1; then
+            gh release upload "v$VERSION" dist/* --clobber
+            gh release edit "v$VERSION" "${flags[@]}"
+          else
+            [ "$GITHUB_REF_TYPE" = tag ] || flags+=(--prerelease)
+            gh release create "v$VERSION" dist/* --target "$GITHUB_SHA" "${flags[@]}"
+          fi
