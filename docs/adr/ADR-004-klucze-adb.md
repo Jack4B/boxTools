@@ -1,6 +1,6 @@
 # ADR-004: Przechowywanie klucza ADB
 
-Status: do akceptacji
+Status: zaakceptowane
 
 ## Decyzja
 Klucz RSA 2048 powstaje na telefonie. Część prywatna jest szyfrowana AES-256-GCM kluczem z Android Keystore (StrongBox, a gdy go brak TEE) i zapisywana w `noBackupFilesDir`. `allowBackup="false"` oraz `dataExtractionRules` wykluczają ją z kopii.

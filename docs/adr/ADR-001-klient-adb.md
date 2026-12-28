@@ -1,6 +1,6 @@
 # ADR-001: Klient ADB
 
-Status: do akceptacji
+Status: zaakceptowane
 
 ## Decyzja
 Własny moduł `:core:adb` w czystym Kotlinie, bez bibliotek natywnych.

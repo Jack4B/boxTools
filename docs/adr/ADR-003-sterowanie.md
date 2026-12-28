@@ -1,9 +1,9 @@
 # ADR-003: Sterowanie i tekst
 
-Status: do akceptacji
+Status: zaakceptowane
 
 ## Decyzja
-1. **Domyślnie** polecenia `input keyevent`, `input tap`, `input swipe`, `input text`. Polecenia idą przez jedną otwartą sesję shell, więc odpada zestawianie strumienia przy każdym klawiszu.
+1. **Domyślnie** polecenia `input keyevent`, `input tap`, `input swipe`, `input text`. Klawisze idą jedną kolejką, więc zachowują kolejność, a szybkie zmiany tekstu łączą się w jedno polecenie.
 2. **Opcjonalnie pomocnik**: własny mały plik `.dex` wysyłany do `/data/local/tmp` i uruchamiany przez `app_process`. Włącza go użytkownik na osobnym ekranie zgody.
 
 ## Po co pomocnik

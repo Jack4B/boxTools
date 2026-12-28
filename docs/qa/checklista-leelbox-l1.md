@@ -14,4 +14,5 @@ Wypełnia właściciel na prawdziwym sprzęcie. Wyniki: OK / BŁĄD / N.D. Żade
 | 8 | Debloat: snapshot, wyłączenie 1 aplikacji, rollback, weryfikacja | | |
 | 9 | Logcat po pakiecie, eksport raportu | | |
 | 10 | Praca w tle na ColorOS 17, reconnect po zmianie sieci | | |
-| 11 | Tryb samolotowy: czytelny komunikat, brak awarii | | |
+| 11 | Włączenie opcji programisty i otwarcie ich ekranu na TV; lista ukrytych ustawień | | |
+| 12 | Tryb samolotowy: czytelny komunikat, brak awarii | | |

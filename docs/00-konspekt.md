@@ -21,8 +21,9 @@ Aplikacja na telefon (realme GT 7T, Android 17), która przez ADB w sieci lokaln
 | `:core:adb` | czysty JVM | protokół ADB, AUTH RSA, STLS, parowanie SPAKE2, `shell,v2`, `exec:`, `sync:`, instalacja, kontrola adresu LAN |
 | `:core:packages` | czysty JVM | parser binarnego manifestu, APK/XAPK/APKS/APKM, wybór splitów, ABI Guard |
 | `:core:tools` | czysty JVM | cytowanie poleceń, profil urządzenia, parsery `dumpsys`/`/proc`/`logcat`, debloat, snapshoty, makra, raporty, anonimizacja |
-| `:core:data` | Android | Room, DataStore, sejf kluczy, mDNS, skan portu, menedżer połączenia |
+| `:core:data` | Android | Room, DataStore, sejf kluczy, mDNS, skan portu, menedżer połączenia, wejście pilota |
 | `:core:designsystem` | Android | motyw M3 Expressive, komponenty, wykresy |
+| `:tv-helper` | dex | opcjonalny pomocnik uruchamiany na TV przez `app_process` |
 | `:app` | Android | ekrany (pakiety `feature.*`), nawigacja, Foreground Service, kafelek, widżet, odbiornik Share |
 
 Cała logika ryzykowna (protokół, Guard, debloat, rollback) jest w modułach JVM. Testuje się ją w sekundach, a te same klasy można uruchomić z komputera przeciwko prawdziwemu `adbd`. Uzasadnienie w [ADR-007](adr/ADR-007-moduly-i-di.md).
@@ -47,7 +48,7 @@ Jedno połączenie obsługuje jeden wątek odczytu i jeden mutex zapisu. Strumie
 
 | Encja | Pola |
 |---|---|
-| `DeviceProfile` | id, nazwa, kolor, host, port, tryb (TCP/TLS), odcisk klucza TLS, model, API, abilist, RAM, ostatnie połączenie |
+| `DeviceProfile` | id, nazwa, kolor, host, port, tożsamość (numer seryjny i model), opis systemu, ostatnie połączenie |
 | `InstallRecord` | id, urządzenie, plik, pakiet, wersja, werdykt Guard, powody, wynik, czas |
 | `Snapshot` | id, urządzenie, typ (bazowy/ręczny), czas, JSON (pakiety, stan, wersje, `settings`) |
 | `DebloatSession` | id, urządzenie, snapshot, polecenia z wynikami, czas, czy wycofana |
@@ -67,8 +68,12 @@ Klucz prywatny ADB leży poza bazą, zaszyfrowany ([ADR-004](adr/ADR-004-klucze-
 | `minSdk` | 26 lub wyżej | **31** | `SSLSockets.exportKeyingMaterial`, potrzebne do parowania, jest publiczne od API 31. Dzięki temu nie ma bibliotek natywnych, a APK działa na każdym ABI. |
 | Klient ADB | np. `dadb` | własny moduł | `dadb` 2.0.0 nie zawiera TLS ani parowania ([ADR-001](adr/ADR-001-klient-adb.md)). |
 | Polskie znaki i schowek TV | przez ADB | opcjonalny pomocnik | samo `input text` nie obsługuje znaków spoza mapy klawiszy ([ADR-003](adr/ADR-003-sterowanie.md)). |
-| Podział modułów | ok. 22 | 6 | mniej konfiguracji, ta sama izolacja logiki ([ADR-007](adr/ADR-007-moduly-i-di.md)). |
-| Odcisk klucza | dla każdej przystawki | pełny tylko dla TLS | klasyczne ADB na 5555 nie uwierzytelnia przystawki wobec telefonu. Dla 5555 porównujemy numer seryjny i model; to wykrywa pomyłkę, ale nie atak. UI mówi o tym wprost. |
+| Podział modułów | ok. 22 | 7 | mniej konfiguracji, ta sama izolacja logiki ([ADR-007](adr/ADR-007-moduly-i-di.md)). |
+| Odcisk klucza | dla każdej przystawki | numer seryjny i model | ADB nie uwierzytelnia przystawki wobec telefonu w żadnym trybie: na porcie 5555 nie ma szyfrowania, a przy TLS `adbd` losuje certyfikat przy każdym starcie. Porównanie numeru i modelu wykrywa pomyłkę, ale nie atak. |
+| Stały adres IP | wykrywanie na pierwszym planie | adres na pierwszym planie | Przystawka właściciela ma stały adres, więc aplikacja łączy się z nim sama po starcie. mDNS i skan są uzupełnieniem. |
+| Opcje programisty | brak | włączane przez ADB | Okrojone menu Leelbox L1 ich nie pokazuje. Działa to dopiero po połączeniu; zamkniętego portu 5555 aplikacja nie otworzy. |
+| Mikrofon | opcjonalny | brak | Dyktowanie zapewnia klawiatura telefonu, więc aplikacja nie potrzebuje zgody. |
+| Kopia `.zip` z TV | pakowanie na TV | pakowanie na telefonie | Android 12 nie ma polecenia `zip`. |
 
 ## 6. Stack
 
@@ -83,8 +88,7 @@ Wersje potwierdzone wspólnym próbnym buildem (testy Robolectric, zrzut Compose
 | Navigation 3 / Lifecycle | 1.2.2 / 2.11.1 |
 | Room / DataStore / Glance | 3.0.3 / 1.3.0 / 1.2.0 |
 | Coroutines / Serialization / DateTime | 1.11.0 / 1.13.0 / 0.9.1 |
-| Coil | 3.7.0 |
-| Robolectric / Roborazzi / MockK / Turbine | 4.18.1 / 1.84.0 / 1.14.13 / 1.2.1 |
+| Robolectric / Roborazzi / Turbine | 4.18.1 / 1.84.0 / 1.2.1 |
 
 Wszystkie są stabilne, bez wersji alpha i beta.
 

@@ -1,6 +1,6 @@
 # ADR-002: Podgląd i nagrywanie ekranu
 
-Status: do akceptacji
+Status: zaakceptowane
 
 ## Decyzja
 Podgląd na żywo: `screenrecord --output-format=h264 -` przez `exec:`, dekodowanie w `MediaCodec` na telefonie. Zrzut: `screencap -p` przez `exec:`. Nagranie: `screenrecord` do pliku na TV i pobranie przez `sync:`. Na TV niczego nie instalujemy.

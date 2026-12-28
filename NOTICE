@@ -1,0 +1,30 @@
+Leelbox Pilot
+Copyright 2026 Jack4B
+
+Aplikacja zawiera poniższe biblioteki i zasoby. Wszystkie są na licencji Apache License 2.0
+(https://www.apache.org/licenses/LICENSE-2.0).
+
+AndroidX, Jetpack Compose, Material 3, Navigation 3, Lifecycle, Room, SQLite, DataStore, Glance,
+WorkManager
+  Copyright The Android Open Source Project
+
+Kotlin, kotlinx.coroutines, kotlinx.serialization, kotlinx-datetime
+  Copyright JetBrains s.r.o. and Kotlin Programming Language contributors
+
+Okio
+  Copyright Square, Inc.
+
+Guava ListenableFuture
+  Copyright The Guava Authors
+
+JSpecify
+  Copyright The JSpecify Authors
+
+Material Symbols (ikony)
+  Copyright Google LLC
+
+Pełną listę bibliotek z wersjami tworzy polecenie: ./gradlew :app:checkPrivacy
+(plik app/build/reports/privacy.txt).
+
+Narzędzia używane tylko w testach i nieobecne w APK: JUnit (EPL-1.0), Robolectric (MIT),
+Roborazzi, Turbine i Conscrypt (Apache-2.0).
