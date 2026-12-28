@@ -1,0 +1,147 @@
+package io.github.jack4b.leelboxpilot
+
+import android.app.Application
+import android.content.Context
+import android.net.ssl.SSLSockets
+import androidx.annotation.StringRes
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import io.github.jack4b.leelboxpilot.adb.AdbTls
+import io.github.jack4b.leelboxpilot.adb.ShellResult
+import io.github.jack4b.leelboxpilot.adb.shell
+import io.github.jack4b.leelboxpilot.data.AppSettings
+import io.github.jack4b.leelboxpilot.data.EventRecord
+import io.github.jack4b.leelboxpilot.data.HelperDriver
+import io.github.jack4b.leelboxpilot.data.HelperState
+import io.github.jack4b.leelboxpilot.data.InputDriver
+import io.github.jack4b.leelboxpilot.data.KeyVault
+import io.github.jack4b.leelboxpilot.data.KeystoreSealer
+import io.github.jack4b.leelboxpilot.data.Lan
+import io.github.jack4b.leelboxpilot.data.LinkManager
+import io.github.jack4b.leelboxpilot.data.LinkState
+import io.github.jack4b.leelboxpilot.data.PilotDatabase
+import io.github.jack4b.leelboxpilot.data.RemoteInput
+import io.github.jack4b.leelboxpilot.data.Sealer
+import io.github.jack4b.leelboxpilot.data.SettingsStore
+import io.github.jack4b.leelboxpilot.data.ShellDriver
+import io.github.jack4b.leelboxpilot.data.TvLink
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runInterruptible
+import kotlinx.coroutines.withTimeoutOrNull
+import java.io.File
+import java.io.IOException
+import javax.net.ssl.SSLContext
+
+data class UiMessage(val text: String, val isError: Boolean = false)
+
+/** Zdarzenia na pulpicie. Zapisujemy rodzaj, nie gotowe zdanie, żeby język dało się zmienić. */
+enum class EventKind { CONNECTED, INSTALLED, SNAPSHOT, DEBLOAT, ROLLBACK, CACHE, REPORT, MACRO, BACKUP }
+
+/** Ręczne wstrzykiwanie zależności: jeden obiekt na proces (ADR-008). */
+class AppGraph(
+    val app: Application,
+    val database: PilotDatabase = PilotDatabase.open(app),
+    sealer: Sealer = KeystoreSealer(app),
+    val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+) {
+    private val context: Context get() = app
+    val settings = SettingsStore(PreferenceDataStoreFactory.create(scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)) { File(app.filesDir, "settings.preferences_pb") })
+    val appSettings: StateFlow<AppSettings?> = settings.settings.stateIn(scope, SharingStarted.Eagerly, null)
+
+    val lan = Lan(app)
+    val vault = KeyVault(app.noBackupFilesDir, sealer)
+    private val tls = AdbTls({ SSLContext.getInstance("TLSv1.3") }) { socket, label, length -> SSLSockets.exportKeyingMaterial(socket, label, null, length) ?: throw IOException("TLS") }
+
+    val link = LinkManager(
+        scope, vault, lan, database.profiles(), settings.settings, tls,
+        helperBinary = { runInterruptible(Dispatchers.IO) { app.assets.open("tv-helper.apk").use { it.readBytes() } } },
+    )
+
+    /** Sterownik jest wspólny dla całego połączenia, bo pamięta przytrzymane klawisze. */
+    private val driver: StateFlow<InputDriver?> = combine(link.state, link.helper) { state, helper ->
+        val current = (state as? LinkState.Connected)?.link
+        when {
+            current == null -> null
+            helper is HelperState.Ready -> HelperDriver(helper.helper)
+            else -> ShellDriver(current.connection, scope)
+        }
+    }.stateIn(scope, SharingStarted.Eagerly, null)
+    val inputDriver: StateFlow<InputDriver?> get() = driver
+    val input = RemoteInput(scope) { driver.value }
+
+    private val _messages = MutableSharedFlow<UiMessage>(extraBufferCapacity = 8)
+    val messages: SharedFlow<UiMessage> = _messages.asSharedFlow()
+
+    val files = PhoneFiles(app)
+    val transfers = Transfers(files)
+    val operations = Operations(scope, ::report)
+    val labels = AppLabels(scope, File(app.cacheDir, "icons"), link.helper)
+    val installer = Installer(app, files, operations, database.tools(), settings, { link.link }) { packageName ->
+        labels.refresh()
+        event(EventKind.INSTALLED, labels.name(packageName))
+    }
+    /** Prośby o uruchomienie makra z dowolnego ekranu; potwierdzenie pokazuje wspólny arkusz. */
+    val macroRequests = MutableSharedFlow<Long>(extraBufferCapacity = 1)
+    val snapshots = Snapshots(this)
+    val macros = MacroCenter(this)
+    val capture = Capture(this)
+
+    fun message(@StringRes text: Int, vararg args: Any) {
+        _messages.tryEmit(UiMessage(app.getString(text, *args)))
+    }
+
+    fun report(error: Throwable) {
+        if (error is CancellationException) return
+        _messages.tryEmit(UiMessage(error.message?.takeIf(String::isNotBlank) ?: app.getString(R.string.error_unknown, error.javaClass.simpleName), isError = true))
+    }
+
+    /** Zadanie, którego wynik nie zależy od ekranu. Błąd trafia do paska komunikatów. */
+    fun launch(block: suspend CoroutineScope.() -> Unit) = scope.launch {
+        try {
+            block()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            report(e)
+        }
+    }
+
+    fun requireLink(): TvLink = link.link ?: throw IOException(app.getString(R.string.error_no_link))
+
+    suspend fun shell(command: String, timeoutMs: Long = 30_000): ShellResult = requireLink().connection.shell(command, timeoutMs)
+
+    /** Jak [shell], ale niepowodzenie polecenia to błąd z jego treścią. */
+    suspend fun run(command: String, timeoutMs: Long = 30_000): String {
+        val result = shell(command, timeoutMs)
+        // `pm` i `am` potrafią zwrócić kod 0 mimo błędu.
+        val failed = !result.isSuccess || result.stdout.startsWith("Failure") || result.stderr.startsWith("Error") || result.stdout.startsWith("Error:")
+        if (failed) throw IOException(result.message.ifBlank { app.getString(R.string.error_exit_code, result.exitCode) })
+        return result.stdout
+    }
+
+    suspend fun event(kind: EventKind, subject: String = "") {
+        database.tools().addEvent(EventRecord(kind = kind.name, subject = subject, time = System.currentTimeMillis()))
+        database.tools().trimEvents()
+    }
+
+    /** Dla kafelka i widżetów: łączy z ostatnią przystawką, jeśli trzeba. */
+    suspend fun ensureLink(timeoutMs: Long = 8_000): Boolean {
+        if (link.link != null) return true
+        link.autoConnect()
+        return withTimeoutOrNull(timeoutMs) { link.state.filterIsInstance<LinkState.Connected>().first() } != null
+    }
+}
+
+val Context.graph: AppGraph get() = (applicationContext as PilotApp).graph

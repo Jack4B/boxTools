@@ -1,0 +1,79 @@
+package io.github.jack4b.leelboxpilot
+
+import io.github.jack4b.leelboxpilot.adb.AdbException
+import io.github.jack4b.leelboxpilot.data.HelperState
+import io.github.jack4b.leelboxpilot.tools.DebloatDatabase
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import java.io.File
+import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
+
+/** Nazwy i ikony aplikacji z TV. Pewne nazwy daje pomocnik; bez niego zgadujemy z nazwy pakietu. */
+class AppLabels(scope: CoroutineScope, private val iconDirectory: File, private val helper: StateFlow<HelperState>) {
+    private val _names = MutableStateFlow<Map<String, String>>(emptyMap())
+    val names: StateFlow<Map<String, String>> = _names.asStateFlow()
+
+    private val missing = ConcurrentHashMap.newKeySet<String>()
+    private val limit = Semaphore(2)
+
+    init {
+        scope.launch {
+            helper.collectLatest { state ->
+                if (state is HelperState.Ready) refresh(state)
+            }
+        }
+    }
+
+    suspend fun refresh() {
+        (helper.value as? HelperState.Ready)?.let { refresh(it) }
+    }
+
+    private suspend fun refresh(state: HelperState.Ready) = try {
+        _names.value = state.helper.apps().associate { it.packageName to it.label }
+        missing.clear()
+    } catch (_: AdbException) {
+        // Zostają dotychczasowe nazwy.
+    }
+
+    fun name(packageName: String, names: Map<String, String> = _names.value): String =
+        names[packageName]?.takeIf { it.isNotBlank() && it != packageName } ?: guess(packageName)
+
+    /** PNG z pamięci podręcznej albo z TV. null, gdy ikony nie da się pobrać. */
+    suspend fun icon(packageName: String, version: Long): File? {
+        val file = File(iconDirectory, "$packageName-$version.png")
+        if (file.exists()) return file
+        val ready = helper.value as? HelperState.Ready ?: return null
+        if (packageName in missing) return null
+        return limit.withPermit {
+            try {
+                val png = ready.helper.icon(packageName)
+                iconDirectory.mkdirs()
+                val temporary = File(iconDirectory, "$packageName.part")
+                temporary.writeBytes(png)
+                temporary.renameTo(file)
+                file
+            } catch (_: AdbException) {
+                missing += packageName
+                null
+            }
+        }
+    }
+
+    companion object {
+        private val GENERIC = setOf("com", "org", "net", "io", "pl", "tv", "android", "app", "apps", "google", "mobile", "client", "main", "free", "androidtv", "leanback", "atv")
+
+        fun guess(packageName: String, polish: Boolean = Locale.getDefault().language == "pl"): String {
+            DebloatDatabase.builtIn.entries.firstOrNull { it.packageName == packageName }?.let { return (if (polish) it.pl else it.en).name }
+            val parts = packageName.split('.')
+            val best = parts.drop(1).lastOrNull { it.lowercase() !in GENERIC } ?: parts.last()
+            return best.replace('_', ' ').replaceFirstChar { it.titlecase() }
+        }
+    }
+}

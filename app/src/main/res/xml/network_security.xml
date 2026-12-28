@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- Aplikacja nie używa HTTP. Ruch ADB to własne gniazda, dopuszczane tylko do adresów lokalnych. -->
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors />
+    </base-config>
+</network-security-config>

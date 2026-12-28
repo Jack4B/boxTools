@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:enabled="true" android:icon="@drawable/ic_gamepad_fill" android:shortcutId="remote" android:shortcutShortLabel="@string/tab_remote">
+        <intent android:action="io.github.jack4b.leelboxpilot.REMOTE" android:targetClass="io.github.jack4b.leelboxpilot.MainActivity" android:targetPackage="io.github.jack4b.leelboxpilot" />
+    </shortcut>
+</shortcuts>

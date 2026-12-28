@@ -1,0 +1,92 @@
+package io.github.jack4b.leelboxpilot.system
+
+import android.app.Activity
+import android.content.ClipData
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import io.github.jack4b.leelboxpilot.Installer
+import io.github.jack4b.leelboxpilot.MainActivity
+import io.github.jack4b.leelboxpilot.PackageSource
+import io.github.jack4b.leelboxpilot.PhoneFiles
+import io.github.jack4b.leelboxpilot.R
+import java.io.IOException
+
+/** Treść, z którą otwarto aplikację. Pochodzi z zewnątrz, więc każde pole jest sprawdzane. */
+sealed interface Incoming {
+    data class Packages(val sources: List<PackageSource.Document>, val rejected: Int) : Incoming
+    data class Text(val value: String) : Incoming
+    data object Remote : Incoming
+    data class Macro(val id: Long) : Incoming
+
+    companion object {
+        const val ACTION_REMOTE = "io.github.jack4b.leelboxpilot.REMOTE"
+        const val ACTION_MACRO = "io.github.jack4b.leelboxpilot.MACRO"
+        const val EXTRA_MACRO = "macro"
+        private const val MAX_FILES = 50
+        private const val MAX_SIZE = 4L * 1024 * 1024 * 1024
+        private const val MAX_TEXT = 10_000
+
+        suspend fun parse(intent: Intent, files: PhoneFiles): Incoming? = when (intent.action) {
+            ACTION_REMOTE -> Remote
+            ACTION_MACRO -> intent.getLongExtra(EXTRA_MACRO, 0).takeIf { it > 0 }?.let(::Macro)
+            Intent.ACTION_SEND, Intent.ACTION_SEND_MULTIPLE -> {
+                val uris = uris(intent)
+                val text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
+                when {
+                    uris.isNotEmpty() -> packages(uris, files)
+                    !text.isNullOrEmpty() -> Text(text.take(MAX_TEXT))
+                    else -> null
+                }
+            }
+            else -> null
+        }
+
+        private suspend fun packages(uris: List<Uri>, files: PhoneFiles): Packages {
+            val accepted = uris.take(MAX_FILES).mapNotNull { uri ->
+                // Adres `file://` mógłby wskazywać prywatne pliki tej aplikacji.
+                if (uri.scheme != "content" || uri.authority.orEmpty().startsWith("io.github.jack4b.leelboxpilot")) return@mapNotNull null
+                try {
+                    files.describe(uri).takeIf { Installer.isPackage(it.name) && it.size <= MAX_SIZE }?.let { PackageSource.Document(it.uri, it.name, it.size) }
+                } catch (_: IOException) {
+                    null
+                } catch (_: RuntimeException) {
+                    // Obcy dostawca plików może rzucić czymkolwiek, także brakiem uprawnień.
+                    null
+                }
+            }
+            return Packages(accepted, uris.size - accepted.size)
+        }
+
+        private fun uris(intent: Intent): List<Uri> =
+            if (intent.action == Intent.ACTION_SEND) listOfNotNull(intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java))
+            else intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java).orEmpty().filterNotNull()
+    }
+}
+
+/** Przekazuje udostępnioną treść do głównego okna razem z prawem do odczytu plików. */
+class ShareActivity : Activity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val streams = when (intent.action) {
+            Intent.ACTION_SEND -> listOfNotNull(intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java))
+            Intent.ACTION_SEND_MULTIPLE -> intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java).orEmpty().filterNotNull()
+            else -> emptyList()
+        }
+        val forward = Intent(this, MainActivity::class.java).setAction(intent.action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (streams.isEmpty()) {
+            forward.putExtra(Intent.EXTRA_TEXT, intent.getCharSequenceExtra(Intent.EXTRA_TEXT))
+        } else {
+            forward.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            forward.clipData = ClipData.newRawUri(null, streams[0]).apply { streams.drop(1).forEach { addItem(ClipData.Item(it)) } }
+            if (streams.size == 1 && intent.action == Intent.ACTION_SEND) forward.putExtra(Intent.EXTRA_STREAM, streams[0])
+            else forward.putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(streams))
+        }
+        try {
+            startActivity(forward)
+        } catch (_: SecurityException) {
+            android.widget.Toast.makeText(this, R.string.error_share_access, android.widget.Toast.LENGTH_LONG).show()
+        }
+        finish()
+    }
+}

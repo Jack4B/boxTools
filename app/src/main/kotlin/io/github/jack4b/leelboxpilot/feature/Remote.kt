@@ -1,0 +1,315 @@
+package io.github.jack4b.leelboxpilot.feature
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.PointerEventTimeoutCancellationException
+import androidx.compose.ui.input.pointer.PointerInputScope
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.jack4b.leelboxpilot.R
+import io.github.jack4b.leelboxpilot.data.RemoteInput
+import io.github.jack4b.leelboxpilot.data.RemoteShortcut
+import io.github.jack4b.leelboxpilot.design.*
+import io.github.jack4b.leelboxpilot.tools.Keys
+import io.github.jack4b.leelboxpilot.ui.*
+import kotlin.math.abs
+import kotlin.math.hypot
+import kotlin.math.sign
+import io.github.jack4b.leelboxpilot.design.R as Icons
+
+enum class RemoteMode(val label: Int) { DPAD(R.string.mode_dpad), TOUCHPAD(R.string.mode_touchpad), KEYBOARD(R.string.mode_keyboard) }
+
+@Composable
+fun RemoteScreen(navigator: Navigator, typed: String?, onTypedConsumed: () -> Unit) {
+    val graph = LocalGraph.current
+    val link = rememberLink()
+    var mode by rememberSaveable { mutableStateOf(RemoteMode.DPAD) }
+    var preview by rememberSaveable { mutableStateOf(false) }
+    if (typed != null && mode != RemoteMode.KEYBOARD) mode = RemoteMode.KEYBOARD
+    val enabled = link != null
+    val input = graph.input
+
+    // Pilot leży na stole, a palec wraca do niego co chwilę: ekran nie powinien gasnąć od razu.
+    val view = LocalView.current
+    DisposableEffect(enabled) {
+        view.keepScreenOn = enabled
+        onDispose { view.keepScreenOn = false }
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        ScreenHeader(t(R.string.tab_remote)) {
+            IconAction(Icons.drawable.ic_cast, t(if (preview) R.string.preview_hide else R.string.preview_show), { preview = !preview }, enabled = enabled, tint = if (preview) PilotColors.primary else PilotColors.onSurface)
+            RemoteKey(Icons.drawable.ic_power_settings_new, t(R.string.key_power), { input.press(Keys.POWER) }, { input.release(Keys.POWER) }, Modifier.size(52.dp), enabled, PilotColors.background, PilotColors.error)
+        }
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 16.dp), Arrangement.spacedBy(12.dp)) {
+            if (!enabled) OfflineBanner({ navigator.open(Route.Connect) })
+            Segments(RemoteMode.entries.map { it to t(it.label) }, mode, { mode = it })
+            if (preview && link != null) ScreenPreview(link)
+            when (mode) {
+                RemoteMode.DPAD -> DpadPanel(input, enabled)
+                RemoteMode.TOUCHPAD -> TouchpadPanel(input, enabled)
+                RemoteMode.KEYBOARD -> KeyboardPanel(typed, onTypedConsumed, enabled)
+            }
+        }
+    }
+}
+
+/** Klawisze wspólne dla wszystkich trybów. */
+@Composable
+fun NavigationKeys(input: RemoteInput, enabled: Boolean) = Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    HoldKey(input, Icons.drawable.ic_arrow_back, R.string.key_back, Keys.BACK, enabled, Modifier.weight(1f), round = true)
+    HoldKey(input, Icons.drawable.ic_home_fill, R.string.key_home, Keys.HOME, enabled, Modifier.weight(1.3f), round = true, prominent = true)
+    HoldKey(input, Icons.drawable.ic_menu, R.string.key_menu, Keys.MENU, enabled, Modifier.weight(1f), round = true)
+}
+
+@Composable
+private fun HoldKey(input: RemoteInput, icon: Int, label: Int, code: Int, enabled: Boolean, modifier: Modifier = Modifier, round: Boolean = false, prominent: Boolean = false) = RemoteKey(
+    icon, t(label), { input.press(code) }, { input.release(code) }, modifier.height(if (round) 60.dp else 56.dp), enabled,
+    container = if (prominent) PilotColors.primaryContainer else if (round) PilotColors.surfaceContainerHigh else PilotColors.surfaceContainer,
+    content = if (prominent) PilotColors.onPrimaryContainer else PilotColors.onSurface,
+    idleCorner = if (round) 30.dp else 20.dp, pressedCorner = if (round) 14.dp else 30.dp,
+)
+
+@Composable
+private fun DpadPanel(input: RemoteInput, enabled: Boolean) {
+    Box(Modifier.fillMaxWidth(), Alignment.Center) { Dpad(input, enabled, Modifier.widthIn(max = 320.dp).fillMaxWidth(0.86f)) }
+    NavigationKeys(input, enabled)
+    KeyRow(input, enabled, Triple(Icons.drawable.ic_volume_down, R.string.key_volume_down, Keys.VOLUME_DOWN), Triple(Icons.drawable.ic_volume_off, R.string.key_mute, Keys.MUTE), Triple(Icons.drawable.ic_volume_up, R.string.key_volume_up, Keys.VOLUME_UP))
+    KeyRow(input, enabled, Triple(Icons.drawable.ic_fast_rewind, R.string.key_rewind, Keys.REWIND), Triple(Icons.drawable.ic_play_pause, R.string.key_play, Keys.PLAY_PAUSE), Triple(Icons.drawable.ic_fast_forward, R.string.key_forward, Keys.FAST_FORWARD))
+    ShortcutGrid(enabled)
+    var more by rememberSaveable { mutableStateOf(false) }
+    PillButton(t(if (more) R.string.fewer_keys else R.string.more_keys), { more = !more }, Modifier.fillMaxWidth())
+    if (more) {
+        KeyRow(input, enabled, Triple(Icons.drawable.ic_skip_previous, R.string.key_previous, Keys.PREVIOUS), Triple(Icons.drawable.ic_stop, R.string.key_stop, Keys.STOP), Triple(Icons.drawable.ic_skip_next, R.string.key_next, Keys.NEXT))
+        KeyRow(input, enabled, Triple(Icons.drawable.ic_settings, R.string.key_settings, Keys.SETTINGS), Triple(Icons.drawable.ic_input, R.string.key_input, Keys.INPUT_SOURCE), Triple(Icons.drawable.ic_apps, R.string.key_apps, Keys.APP_SWITCH))
+        KeyRow(input, enabled, Triple(Icons.drawable.ic_live_tv, R.string.key_guide, Keys.GUIDE), Triple(Icons.drawable.ic_search, R.string.key_search, Keys.SEARCH), Triple(Icons.drawable.ic_info, R.string.key_info, Keys.INFO))
+    }
+}
+
+@Composable
+private fun KeyRow(input: RemoteInput, enabled: Boolean, vararg keys: Triple<Int, Int, Int>) = Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    keys.forEach { (icon, label, code) -> HoldKey(input, icon, label, code, enabled, Modifier.weight(1f)) }
+}
+
+private enum class Direction(val code: Int, val label: Int, val icon: Int) {
+    UP(Keys.UP, R.string.key_up, Icons.drawable.ic_keyboard_arrow_up), DOWN(Keys.DOWN, R.string.key_down, Icons.drawable.ic_keyboard_arrow_down),
+    LEFT(Keys.LEFT, R.string.key_left, Icons.drawable.ic_keyboard_arrow_left), RIGHT(Keys.RIGHT, R.string.key_right, Icons.drawable.ic_keyboard_arrow_right);
+
+    companion object {
+        /** Cała ćwiartka koła działa jak klawisz, więc nie trzeba trafiać w strzałkę. */
+        fun of(x: Float, y: Float) = if (abs(x) > abs(y)) (if (x > 0) RIGHT else LEFT) else if (y > 0) DOWN else UP
+    }
+}
+
+@Composable
+fun Dpad(input: RemoteInput, enabled: Boolean, modifier: Modifier = Modifier) {
+    var pressed by remember { mutableStateOf<Direction?>(null) }
+    val tick by rememberUpdatedState(rememberTick())
+    Box(
+        modifier.aspectRatio(1f).clip(CircleShape).background(PilotColors.surfaceContainer).alpha(if (enabled) 1f else 0.38f)
+            .pointerInput(enabled, input) {
+                if (!enabled) return@pointerInput
+                awaitEachGesture {
+                    val down = awaitFirstDown()
+                    val direction = Direction.of(down.position.x - size.width / 2f, down.position.y - size.height / 2f)
+                    down.consume()
+                    pressed = direction
+                    tick()
+                    input.press(direction.code)
+                    try {
+                        // Palec może zsunąć się poza klawisz. Liczy się dopiero oderwanie od ekranu.
+                        while (awaitPointerEvent().changes.onEach { it.consume() }.any { it.pressed }) Unit
+                    } finally {
+                        input.release(direction.code)
+                        pressed = null
+                    }
+                }
+            },
+        Alignment.Center,
+    ) {
+        Direction.entries.forEach { d ->
+            val color by animateColorAsState(if (pressed == d) PilotColors.primary else PilotColors.onSurface, label = "strzałka")
+            val alignment = when (d) {
+                Direction.UP -> Alignment.TopCenter
+                Direction.DOWN -> Alignment.BottomCenter
+                Direction.LEFT -> Alignment.CenterStart
+                Direction.RIGHT -> Alignment.CenterEnd
+            }
+            val label = t(d.label)
+            Box(
+                Modifier.align(alignment).padding(14.dp).size(56.dp).semantics {
+                    contentDescription = label
+                    onClick { input.click(d.code); true }
+                },
+                Alignment.Center,
+            ) { PilotIcon(d.icon, null, Modifier.size(34.dp), color) }
+        }
+        RemoteKey(
+            null, t(R.string.key_ok), { input.press(Keys.OK) }, { input.release(Keys.OK) }, Modifier.fillMaxSize(0.42f), enabled,
+            PilotColors.primary, PilotColors.onPrimary, t(R.string.key_ok), idleCorner = 40.dp, pressedCorner = 64.dp,
+            textStyle = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+        )
+    }
+}
+
+@Composable
+private fun TouchpadPanel(input: RemoteInput, enabled: Boolean) {
+    val graph = LocalGraph.current
+    val driver by graph.inputDriver.collectAsStateWithLifecycle()
+    val mouseAvailable = driver?.supportsMouse == true
+    var preferMouse by rememberSaveable { mutableStateOf(false) }
+    val mouse = preferMouse && mouseAvailable
+    if (mouseAvailable) Segments(listOf(false to t(R.string.touch_gestures), true to t(R.string.touch_mouse)), mouse, { preferMouse = it })
+    val label = t(R.string.mode_touchpad)
+    Box(
+        Modifier.fillMaxWidth().heightIn(min = 300.dp).height(340.dp).clip(MaterialTheme.shapes.large).background(PilotColors.surfaceContainer).alpha(if (enabled) 1f else 0.38f)
+            .semantics { contentDescription = label }
+            .pointerInput(enabled, mouse) { if (enabled) touchpad(input, mouse) },
+        Alignment.Center,
+    ) {
+        Column(Modifier.padding(24.dp), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
+            PilotIcon(if (mouse) Icons.drawable.ic_mouse else Icons.drawable.ic_touch_app, null, tint = PilotColors.onSurfaceVariant)
+            Text(t(if (mouse) R.string.touch_help_mouse else R.string.touch_help_gestures), color = PilotColors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
+        }
+    }
+    NavigationKeys(input, enabled)
+    KeyRow(input, enabled, Triple(Icons.drawable.ic_volume_down, R.string.key_volume_down, Keys.VOLUME_DOWN), Triple(Icons.drawable.ic_play_pause, R.string.key_play, Keys.PLAY_PAUSE), Triple(Icons.drawable.ic_volume_up, R.string.key_volume_up, Keys.VOLUME_UP))
+}
+
+private const val LONG_PRESS_MS = 450L
+
+/**
+ * Jeden palec: mysz albo przesunięcia zamieniane na strzałki. Dwa palce: przewijanie, a stuknięcie to Wstecz.
+ * Stuknięcie jest kliknięciem, przytrzymanie długim kliknięciem; w trybie myszy pozwala też przeciągać.
+ */
+private suspend fun PointerInputScope.touchpad(input: RemoteInput, mouse: Boolean) {
+    val step = 52.dp.toPx()
+    val scrollStep = 34.dp.toPx()
+    val slop = viewConfiguration.touchSlop
+    awaitEachGesture {
+        val first = awaitFirstDown()
+        first.consume()
+        val start = System.nanoTime()
+        var last = first.position
+        var travelled = 0f
+        var rest = Offset.Zero
+        var scroll = 0f
+        var fingers = 1
+        var holding = false
+        try {
+            while (true) {
+                val waitMs = LONG_PRESS_MS - (System.nanoTime() - start) / 1_000_000
+                val event = if (!holding && fingers == 1 && travelled < slop && waitMs > 0) {
+                    try {
+                        withTimeout(waitMs) { awaitPointerEvent() }
+                    } catch (_: PointerEventTimeoutCancellationException) {
+                        holding = true
+                        if (mouse) input.mouseButton(true) else input.press(Keys.OK)
+                        continue
+                    }
+                } else awaitPointerEvent()
+                event.changes.forEach { it.consume() }
+                val down = event.changes.filter { it.pressed }
+                if (down.isEmpty()) break
+                if (down.size > fingers) {
+                    fingers = down.size
+                    last = down[0].position
+                    continue
+                }
+                // Po oderwaniu jednego z dwóch palców pozostały nie ma już przesuwać kursora.
+                if (down.size < fingers) continue
+                val movement = if (fingers == 1) down[0].position - last else down.fold(Offset.Zero) { sum, c -> sum + c.positionChange() } / down.size.toFloat()
+                last = down[0].position
+                travelled += hypot(movement.x, movement.y)
+                if (travelled < slop) continue
+                if (fingers >= 2) {
+                    scroll += movement.y
+                    if (mouse) {
+                        input.scroll(-movement.y / scrollStep)
+                    } else while (abs(scroll) >= scrollStep) {
+                        input.click(if (scroll > 0) Keys.UP else Keys.DOWN)
+                        scroll -= scrollStep * sign(scroll)
+                    }
+                } else if (mouse) {
+                    // Szybki ruch niesie kursor dalej, a wolny pozwala trafić w mały cel.
+                    val speed = hypot(movement.x, movement.y) / density
+                    val gain = (0.7f + speed / 9f).coerceAtMost(3.2f) / density * 1.6f
+                    input.moveMouse(movement.x * gain, movement.y * gain)
+                } else if (!holding) {
+                    rest += movement
+                    while (hypot(rest.x, rest.y) >= step) {
+                        val direction = Direction.of(rest.x, rest.y)
+                        input.click(direction.code)
+                        rest = when (direction) {
+                            Direction.LEFT, Direction.RIGHT -> Offset(rest.x - step * sign(rest.x), 0f)
+                            Direction.UP, Direction.DOWN -> Offset(0f, rest.y - step * sign(rest.y))
+                        }
+                    }
+                }
+            }
+            if (!holding && travelled < slop) when {
+                fingers >= 2 -> input.click(Keys.BACK)
+                mouse -> { input.mouseButton(true); input.mouseButton(false) }
+                else -> input.click(Keys.OK)
+            }
+        } finally {
+            if (holding) if (mouse) input.mouseButton(false) else input.release(Keys.OK)
+        }
+    }
+}
+
+@Composable
+private fun ShortcutGrid(enabled: Boolean) {
+    val graph = LocalGraph.current
+    val shortcuts by remember { graph.database.tools().shortcuts() }.collectAsStateWithLifecycle(emptyList())
+    var editing by remember { mutableStateOf<RemoteShortcut?>(null) }
+    var arranging by remember { mutableStateOf(false) }
+    val actions = shortcuts.map { s ->
+        Quick(if (arranging) Icons.drawable.ic_edit else s.type.icon, s.label) { if (arranging) { editing = s; arranging = false } else graph.launch { graph.runShortcut(s) } }
+    } + Quick(Icons.drawable.ic_add, t(R.string.add_shortcut)) { editing = RemoteShortcut(label = "", type = io.github.jack4b.leelboxpilot.data.ShortcutType.APP, value = "") } +
+        (if (shortcuts.isEmpty()) emptyList() else listOf(Quick(if (arranging) Icons.drawable.ic_check else Icons.drawable.ic_edit, t(if (arranging) R.string.done else R.string.edit_shortcuts)) { arranging = !arranging }))
+    QuickGrid(actions, enabled)
+    editing?.let { ShortcutSheet(it) { editing = null } }
+}
