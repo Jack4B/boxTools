@@ -23,7 +23,7 @@ public final class Ethernet {
         NetworkRequest request = new NetworkRequest.Builder()
             .removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_RESTRICTED)
             .removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
-            .removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VCN_MANAGED)
+            .removeCapability(28) // NOT_VCN_MANAGED, ukryte w SDK
             .addTransportType(NetworkCapabilities.TRANSPORT_ETHERNET).build();
         networks.requestNetwork(request, new ConnectivityManager.NetworkCallback() {
             @Override public void onLinkPropertiesChanged(Network network, LinkProperties properties) {
