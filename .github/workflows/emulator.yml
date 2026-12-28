@@ -65,7 +65,8 @@ jobs:
         run: |
           export ADB_BINARY="$ANDROID_HOME/platform-tools/adb"
           export TV_HELPER_APK="$PWD/tv-helper/build/outputs/apk/release/tv-helper-release-unsigned.apk"
-          ./gradlew :core:adb:test ${{ !matrix.device && ':core:tools:test' || '' }} --rerun --continue --max-workers=1
+          # --rerun dotyczy tylko zadania tuż przed nim. Bez niego wynik mógłby pochodzić z pamięci innego urządzenia.
+          ./gradlew :core:adb:test --rerun ${{ !matrix.device && ':core:tools:test --rerun' || '' }} --continue --max-workers=1
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
