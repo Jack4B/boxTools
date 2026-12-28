@@ -32,12 +32,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: Android TV 9, sdk: 28, image: "system-images;android-28;android-tv;x86" }
+          - { name: Android TV 9, sdk: 28, image: "system-images;android-28;android-tv;x86", options: -writable-system }
           - { name: Google TV 12, sdk: 31, image: "system-images;android-31;google-tv;x86" }
           - { name: Google TV 14, sdk: 34, image: "system-images;android-34;google-tv;x86" }
           - { name: Google TV 16, sdk: 36, image: "system-images;android-36;google-tv;x86" }
           # Obrazy TV z Androidem 12 nie potrafią zapisać zgody na debugowanie, więc jej pamiętanie sprawdza zwykły Android 12.
-          - { name: Android 12, sdk: 31, image: "system-images;android-31;google_apis;x86_64", device: pixel_6, report: 31-telefon }
+          - { name: Android 12, sdk: 31, image: "system-images;android-31;google_apis;x86_64", device: pixel_6, report: 31-telefon, options: -writable-system }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -56,7 +56,7 @@ jobs:
         run: ./gradlew :tv-probe:assembleDebug :tv-helper:assembleRelease :core:tools:testClasses :core:adb:testClasses
       - name: Emulator
         run: |
-          scripts/emulator.sh tv "${{ matrix.image }}" "${{ matrix.device || 'tv_1080p' }}" 5554
+          scripts/emulator.sh tv "${{ matrix.image }}" "${{ matrix.device || 'tv_1080p' }}" 5554 ${{ matrix.options }}
           "$ANDROID_HOME/platform-tools/adb" -s emulator-5554 install -r tv-probe/build/outputs/apk/debug/tv-probe-debug.apk
       - name: Testy na przystawce
         env:

@@ -19,6 +19,40 @@ echo "disk.dataPartition.size=6G" >>"$config"
 nohup emulator -avd "$name" -port "$port" -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu swiftshader_indirect -memory 3072 "$@" >"$log" 2>&1 &
 pid=$!
 
+booted() {
+  timeout 180 adb -s "$serial" wait-for-device
+  for _ in $(seq 1 120); do
+    [ "$(timeout 10 adb -s "$serial" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && return
+    sleep 2
+  done
+  echo "::error::Emulator $name nie wstał po ponownym uruchomieniu"; exit 1
+}
+
+restart() {
+  adb -s "$serial" reboot
+  timeout 60 adb -s "$serial" wait-for-disconnect || true
+  booted
+}
+
+# Obrazy z rootem nie pytają o zgodę na debugowanie, a prawdziwe urządzenia tak. System czyta to ustawienie tylko
+# przy starcie, więc wpisujemy je do obrazu (potrzebna opcja -writable-system).
+ask_for_consent() {
+  adb -s "$serial" root; timeout 60 adb -s "$serial" wait-for-device
+  if [ "$(adb -s "$serial" shell getprop ro.build.version.sdk | tr -d '\r')" -ge 29 ]; then
+    adb -s "$serial" shell avbctl disable-verification
+    restart
+    adb -s "$serial" root; timeout 60 adb -s "$serial" wait-for-device
+  fi
+  adb -s "$serial" remount
+  adb -s "$serial" shell 'files=$(grep -ls "^ro.adb.secure=" /system/build.prop /system/etc/prop.default /vendor/build.prop /vendor/default.prop /product/build.prop /product/etc/build.prop)
+    echo "ro.adb.secure jest w: $files"
+    for f in $files; do sed -i "s/^ro.adb.secure=.*/ro.adb.secure=1/" $f; done
+    [ -n "$files" ] || echo "ro.adb.secure=1" >> /system/build.prop
+    sync; grep -s "^ro.adb.secure=" $files /system/build.prop'
+  restart
+  echo "Pytanie o zgodę: $(adb -s "$serial" shell getprop ro.adb.secure)"
+}
+
 for _ in $(seq 1 210); do
   if ! kill -0 "$pid" 2>/dev/null; then echo "::error::Emulator $name zakończył się przed startem"; cat "$log"; exit 1; fi
   if grep "Bad feature name" "$log"; then echo "::error::Emulator nie zna podanej funkcji"; exit 1; fi
@@ -35,12 +69,10 @@ for _ in $(seq 1 210); do
     keys=/data/misc/adb/adb_keys
     if adb -s "$serial" shell 'su 0 id' >/dev/null 2>&1; then
       adb -s "$serial" shell "su 0 sh -c 'ls -lZ $keys; wc -lc $keys; [ \$(tail -c 1 $keys | wc -l) = 1 ] || echo >> $keys; chown system:shell $keys; chmod 640 $keys; restorecon $keys; ls -lZ $keys; wc -lc $keys'"
-      # Obrazy z rootem nie pytają o zgodę na debugowanie. Włączamy pytanie jak na prawdziwym urządzeniu; system czyta
-      # to ustawienie przy starcie, więc uruchamiamy go drugi raz i znowu czekamy na gotowość.
       if [ "$name" = tv ] && [ "$(adb -s "$serial" shell getprop ro.adb.secure | tr -d '\r')" != 1 ]; then
-        adb -s "$serial" shell "su 0 sh -c 'setprop ro.adb.secure 1; stop; setprop sys.boot_completed 0; start; setprop ctl.restart adbd'" || true
-        echo "Pytanie o zgodę włączone, system startuje ponownie"
-        sleep 5
+        if [ -n "${secured:-}" ]; then echo "::error::Emulator $name nadal nie pyta o zgodę na debugowanie"; exit 1; fi
+        ask_for_consent
+        secured=1
         continue
       fi
     fi
