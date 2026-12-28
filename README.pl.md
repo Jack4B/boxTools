@@ -40,6 +40,8 @@ Sam pilot nie wymaga debugowania. Otwórz w aplikacji zakładkę Pilot i dotknij
 
 Gdy żadne z nich nie jest połączone, klawisze idą przez ADB. Aplikacje, pliki, debloat i pozostałe narzędzia zawsze wymagają ADB.
 
+Usługa pilota na TV pomija część klawiszy, np. Ustawienia, Źródło, HDMI i Informacje. Te idą przez ADB, gdy jest połączone. Bez ADB aplikacja je wyszarza.
+
 ## Włączenie ADB na boxie
 
 Aplikacja nie włączy ADB sama. Trzeba to zrobić raz na TV, zwykłym pilotem. Nazwy w menu różnią się między producentami.

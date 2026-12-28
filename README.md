@@ -44,6 +44,8 @@ The remote needs no debugging. In the app, open Remote and tap the connection ic
 
 If neither is connected, the app sends keys over ADB. Apps, files, debloat and the other tools always need ADB.
 
+The TV's remote service ignores some keys, such as Settings, Input, HDMI and Info. The app sends those over ADB when it is connected and greys them out when it is not.
+
 ## Turn on ADB on the box
 
 The app cannot turn on ADB by itself. You do it once on the TV with its own remote. Menu names differ between manufacturers.

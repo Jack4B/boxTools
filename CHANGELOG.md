@@ -26,6 +26,7 @@ Instalacja i włączenie ADB na boxie krok po kroku: [po polsku](https://github.
 ### Znane ograniczenia
 - Aplikacja nie włączy ADB na boxie, na którym jest wyłączone. README opisuje, jak zrobić to raz na TV.
 - Przez ADB polskie litery i emoji wymagają włączenia pomocnika na TV. Schowek wymaga go zawsze, a mysz pomocnika albo Bluetootha.
+- Klawisze Ustawienia, Źródło, HDMI i Informacje wymagają połączonego ADB, bo usługa pilota na TV je pomija.
 - Bluetootha nie sprawdziliśmy na dwóch prawdziwych urządzeniach.
 - Tuż po wyjściu z pola tekstowego klawiatura ekranowa TV może jeszcze przez chwilę przejmować klawisze, więc pierwsze długie OK może nie zadziałać.
 - Danych aplikacji (np. logowań) nie da się skopiować bez roota.
