@@ -2,11 +2,15 @@ package com.example.probe;
 
 import android.app.Activity;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.util.Log;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputConnection;
+import android.view.inputmethod.InputConnectionWrapper;
 import android.widget.Button;
 import android.widget.EditText;
 
@@ -24,7 +28,50 @@ public class Main extends Activity {
             // Tu widać klawisz, zanim dostanie go klawiatura ekranowa.
             @Override public boolean onKeyPreIme(int code, KeyEvent e) {
                 log("PRE", e);
+                Log.i(TAG, "RAW " + SystemClock.uptimeMillis() + " k" + code + " a" + e.getAction());
                 return super.onKeyPreIme(code, e);
+            }
+
+            @Override protected void onSelectionChanged(int start, int end) {
+                super.onSelectionChanged(start, end);
+                Log.i(TAG, "SEL " + SystemClock.uptimeMillis() + " " + start + "-" + end);
+            }
+
+            // Zapisuje, czy treść i kursor zmienia klawiatura ekranowa.
+            @Override public InputConnection onCreateInputConnection(EditorInfo info) {
+                Log.i(TAG, "IC " + SystemClock.uptimeMillis());
+                InputConnection target = super.onCreateInputConnection(info);
+                return target == null ? null : new InputConnectionWrapper(target, false) {
+                    @Override public boolean commitText(CharSequence text, int cursor) {
+                        Log.i(TAG, "IME " + SystemClock.uptimeMillis() + " commit[" + text + "] " + cursor);
+                        return super.commitText(text, cursor);
+                    }
+
+                    @Override public boolean setSelection(int start, int end) {
+                        Log.i(TAG, "IME " + SystemClock.uptimeMillis() + " selection " + start + "-" + end);
+                        return super.setSelection(start, end);
+                    }
+
+                    @Override public boolean setComposingRegion(int start, int end) {
+                        Log.i(TAG, "IME " + SystemClock.uptimeMillis() + " region " + start + "-" + end);
+                        return super.setComposingRegion(start, end);
+                    }
+
+                    @Override public boolean setComposingText(CharSequence text, int cursor) {
+                        Log.i(TAG, "IME " + SystemClock.uptimeMillis() + " composing[" + text + "] " + cursor);
+                        return super.setComposingText(text, cursor);
+                    }
+
+                    @Override public boolean finishComposingText() {
+                        Log.i(TAG, "IME " + SystemClock.uptimeMillis() + " finish");
+                        return super.finishComposingText();
+                    }
+
+                    @Override public boolean sendKeyEvent(KeyEvent event) {
+                        Log.i(TAG, "IME " + SystemClock.uptimeMillis() + " key " + event.getKeyCode() + " a" + event.getAction());
+                        return super.sendKeyEvent(event);
+                    }
+                };
             }
         };
         field.setShowSoftInputOnFocus(false);

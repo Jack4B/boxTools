@@ -40,8 +40,10 @@ class ToolsDeviceTest {
     @Test fun `odczyty na zywym systemie`() = withDevice { c ->
         val a = StatsSample.read(c)
         val live = LiveStats.between(a, StatsSample.read(c))
-        assertEquals(c.shell("nproc").stdout.trim().toInt(), live.coresPercent.size)
-        assertTrue(live.memory.total > 0 && live.disk != null && live.temperature != null)
+        assertEquals(c.shell("ls -d /sys/devices/system/cpu/cpu[0-9]*").stdout.trim().lines().size, live.coresPercent.size)
+        assertTrue(live.memory.total > 0 && live.disk != null)
+        // Obraz Androida 9 nie ma czujników, a usługa temperatur pojawiła się dopiero w Androidzie 10.
+        if (DeviceSpecs.read(c).sdk >= 29) assertTrue(live.temperature != null)
         assertTrue(SystemCommands.parseComponents(c.shell(SystemCommands.LIST_HOMES).stdout).isNotEmpty())
         assertTrue(Processes.parseList(c.shell(Processes.LIST).stdout).any { it.packageName == "com.google.android.gms" })
         assertTrue(Processes.parsePss(c.shell(Processes.MEMINFO, 90_000).stdout).any { it.process == "system" })

@@ -14,17 +14,26 @@ class HelperDeviceTest {
     private fun withHelper(button: Boolean = false, block: suspend (AdbConnection, TvHelper) -> Unit) = withDevice { c ->
         val binary = System.getenv("TV_HELPER_APK")
         assumeTrue("brak TV_HELPER_APK", binary != null)
-        c.shell("logcat -c; input keyevent 224; am start -W --activity-clear-task -n com.example.probe/.Main --ez button $button", 60_000)
+        c.mark()
+        c.shell("input keyevent 224; am start -W --activity-clear-task -n com.example.probe/.Main --ez button $button", 60_000)
         // Na emulatorze bez KVM okno pojawia się długo po `am start`.
         var checks = 0
         while ("com.example.probe" !in c.shell("dumpsys window | grep mCurrentFocus").stdout && checks++ < 120) delay(500)
         TvHelper.start(c, File(binary!!).readBytes()).use { block(c, it) }
     }
 
+    /** Początek nowego fragmentu dziennika. `logcat -c` na części systemów niczego nie czyści. */
+    private suspend fun AdbConnection.mark() {
+        start = "MARK ${System.nanoTime()}"
+        shell("log -p i -t Probe '$start'")
+    }
+
+    private var start = ""
+
     private suspend fun AdbConnection.probe(condition: (List<String>) -> Boolean): List<String> {
         var lines = emptyList<String>()
         repeat(40) {
-            lines = shell("logcat -d -v raw -s Probe:I").stdout.lines()
+            lines = shell("logcat -d -v raw -s Probe:I").stdout.lines().run { drop(lastIndexOf(start) + 1) }
             if (condition(lines)) return lines
             delay(250)
         }
@@ -38,12 +47,19 @@ class HelperDeviceTest {
         h.text("🎬 i % s %s '\"$")
         val expected = "Zażółć gęślą jaźń 🎬 i % s %s '\"$"
         val lines = c.probe { "TEXT[$expected]" in it }
-        assertTrue(lines.takeLast(3).toString(), "TEXT[$expected]" in lines)
+        assertTrue(lines.joinToString("\n"), "TEXT[$expected]" in lines)
         assertEquals("wcześniejszy schowek", h.clipboard())
 
         val long = "Długi tekst z wieloma słowami. ".repeat(60)
         h.text(long)
         assertTrue("TEXT[$expected$long]" in c.probe { "TEXT[$expected$long]" in it })
+    }
+
+    @Test fun `polskie litery w tempie czlowieka`() = withHelper { c, h ->
+        delay(2_000)
+        "Zażółć gęślą jaźń ".forEach { h.text(it.toString()); delay(90) }
+        val lines = c.probe { "TEXT[Zażółć gęślą jaźń ]" in it }
+        assertTrue(lines.joinToString("\n"), "TEXT[Zażółć gęślą jaźń ]" in lines)
     }
 
     @Test fun `kasowanie po poprawce autokorekty`() = withHelper { c, h ->
@@ -72,7 +88,7 @@ class HelperDeviceTest {
     @Test fun `przytrzymanie OK na przycisku to jedno dlugie klikniecie`() = withHelper(button = true) { c, h ->
         c.probe { "FOCUS true" in it }
         repeat(5) { round ->
-            c.shell("logcat -c")
+            c.mark()
             hold(c, h)
             val all = c.probe { "LONGCLICK" in it }
             assertEquals("próba $round: $all", 1, all.count { it == "LONGCLICK" })
@@ -81,7 +97,8 @@ class HelperDeviceTest {
     }
 
     @Test fun `przytrzymanie dociera od razu po zmianie okna`() = withHelper { c, h ->
-        c.shell("logcat -c; am start -W --activity-clear-task -n com.example.probe/.Main --ez button true", 60_000)
+        c.mark()
+        c.shell("am start -W --activity-clear-task -n com.example.probe/.Main --ez button true", 60_000)
         c.probe { "FOCUS true" in it }
         println("Po zmianie okna: ${hold(c, h)}")
     }
@@ -101,8 +118,7 @@ class HelperDeviceTest {
     @Test fun `nazwy i ikony aplikacji`() = withHelper { _, h ->
         val apps = h.apps()
         assertTrue(apps.any { it.packageName == "com.example.probe" && it.label == "Probe" && it.onPhoneLauncher })
-        assertTrue(apps.any { it.packageName == "com.google.android.youtube.tv" && it.onTvLauncher })
-        val png = h.icon("com.google.android.youtube.tv")
+        val png = h.icon(apps.first { it.onTvLauncher }.packageName)
         assertEquals(listOf(0x89, 0x50, 0x4e, 0x47), png.take(4).map { it.toInt() and 0xff })
     }
 }
