@@ -7,6 +7,7 @@ import io.github.jack4b.leelboxpilot.data.LinkState
 import io.github.jack4b.leelboxpilot.data.PilotDatabase
 import io.github.jack4b.leelboxpilot.data.ScanProgress
 import io.github.jack4b.leelboxpilot.data.Sealer
+import io.github.jack4b.leelboxpilot.remote.FakeTvRemote
 import io.github.jack4b.leelboxpilot.tools.FakeTv
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -33,8 +34,19 @@ object PlainSealer : Sealer {
 /** Aplikacja z bazą w pamięci, bez Keystore i usługi w tle. */
 class TestApp : PilotApp() {
     val lan = FakeLan()
-    override val graph: AppGraph by lazy { AppGraph(this, PilotDatabase.inMemory(this), PlainSealer, lan) }
+    private val lazyRemote = lazy { FakeTvRemote() }
+
+    /** Usługa pilota Wi-Fi pod tym samym adresem co [FakeTv]. */
+    val remote by lazyRemote
+    override val graph: AppGraph by lazy { AppGraph(this, PilotDatabase.inMemory(this), PlainSealer, lan, wifiPorts = remote.port to remote.pairingPort) }
     override fun start() = Unit
+
+    fun pairWifi() = runBlocking {
+        graph.settings.setWelcomed()
+        graph.wifi.finishPairing("127.0.0.1", graph.wifi.startPairing("127.0.0.1"), remote.code!!)
+        withTimeout(10_000) { graph.remote.first { it?.source == RemoteSource.WIFI } }
+        Unit
+    }
 
     fun connect(tv: FakeTv, name: String = "Salon") = runBlocking {
         graph.settings.setWelcomed()

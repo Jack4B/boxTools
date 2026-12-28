@@ -886,4 +886,6 @@
     <string name="adb_about">Used for keys only when Wi-Fi and Bluetooth are not working.</string>
     <string name="volume">Volume</string>
     <string name="seek">Seek</string>
+    <string name="remote_only_title">Just need a remote?</string>
+    <string name="remote_only_text">Wi-Fi and Bluetooth work without debugging. Debugging is needed for apps, files and tools.</string>
 </resources>

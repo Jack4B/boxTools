@@ -3,6 +3,7 @@ package io.github.jack4b.leelboxpilot.data
 import io.github.jack4b.leelboxpilot.adb.AdbAuthException
 import io.github.jack4b.leelboxpilot.adb.AdbConnection
 import io.github.jack4b.leelboxpilot.adb.AdbException
+import io.github.jack4b.leelboxpilot.adb.PublicAddressException
 import io.github.jack4b.leelboxpilot.adb.AdbPairing
 import io.github.jack4b.leelboxpilot.adb.AdbTls
 import io.github.jack4b.leelboxpilot.adb.shell
@@ -259,7 +260,7 @@ class LinkManager(
             AdbAuthException.Reason.NOT_APPROVED -> LinkError.NOT_APPROVED
             AdbAuthException.Reason.NOT_PAIRED -> LinkError.NOT_PAIRED
         }
-        error is AdbException && lan.isPermitted && lan.isAvailable -> LinkError.PROTOCOL
+        error is AdbException && error !is PublicAddressException && lan.isPermitted && lan.isAvailable -> LinkError.PROTOCOL
         else -> lan.explain(error)
     }
 

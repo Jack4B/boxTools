@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -97,6 +98,7 @@ fun RemoteScreen(navigator: Navigator, typed: String?, onTypedConsumed: () -> Un
         BoxWithConstraints(Modifier.weight(1f)) {
         // Klawisze rosną do wysokości ekranu, więc najważniejsze widać od razu, bez przewijania i w zasięgu kciuka.
         val room = maxHeight - SEGMENTS_HEIGHT - 28.dp
+        val wide = maxWidth > 600.dp && room < 420.dp
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 16.dp), Arrangement.spacedBy(12.dp)) {
             if (!enabled) RemoteOffline { choosing = true }
             else if (remote.source == RemoteSource.ADB && settings?.wifiOfferSeen == false) {
@@ -108,7 +110,7 @@ fun RemoteScreen(navigator: Navigator, typed: String?, onTypedConsumed: () -> Un
             Segments(RemoteMode.entries.map { it to t(it.label) }, mode, { mode = it })
             if (preview && link != null) ScreenPreview(link)
             when (mode) {
-                RemoteMode.DPAD -> DpadPanel(input, enabled, link != null, room)
+                RemoteMode.DPAD -> DpadPanel(input, enabled, link != null, room, wide)
                 RemoteMode.TOUCHPAD -> TouchpadPanel(input, enabled, room)
                 RemoteMode.KEYBOARD -> KeyboardPanel(typed, onTypedConsumed, enabled)
             }
@@ -152,10 +154,7 @@ private fun Rocker(input: RemoteInput, enabled: Boolean, label: Int, up: Triple<
     }
 
 @Composable
-private fun DpadPanel(input: RemoteInput, enabled: Boolean, adb: Boolean, room: Dp) {
-    val size = (room - NAVIGATION_HEIGHT - ROCKER_HEIGHT - 36.dp).coerceIn(270.dp, 420.dp)
-    Box(Modifier.fillMaxWidth(), Alignment.Center) { Dpad(input, enabled, Modifier.widthIn(max = size).fillMaxWidth()) }
-    NavigationKeys(input, enabled)
+private fun MediaKeys(input: RemoteInput, enabled: Boolean) {
     Row(Modifier.height(ROCKER_HEIGHT), Arrangement.spacedBy(8.dp)) {
         Rocker(
             input, enabled, R.string.volume, Triple(Icons.drawable.ic_volume_up, R.string.key_volume_up, Keys.VOLUME_UP),
@@ -169,6 +168,25 @@ private fun DpadPanel(input: RemoteInput, enabled: Boolean, adb: Boolean, room: 
             input, enabled, R.string.seek, Triple(Icons.drawable.ic_fast_forward, R.string.key_forward, Keys.FAST_FORWARD),
             Triple(Icons.drawable.ic_fast_rewind, R.string.key_rewind, Keys.REWIND), Modifier.weight(1f).fillMaxHeight(),
         )
+    }
+}
+
+@Composable
+private fun DpadPanel(input: RemoteInput, enabled: Boolean, adb: Boolean, room: Dp, wide: Boolean) {
+    val size = (room - NAVIGATION_HEIGHT - ROCKER_HEIGHT - 36.dp).coerceIn(270.dp, 420.dp)
+    if (wide) {
+        // Telefon poziomo: D-pad pod jednym kciukiem, reszta pod drugim.
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Dpad(input, enabled, Modifier.width(room.coerceIn(220.dp, 420.dp)))
+            Column(Modifier.weight(1f), Arrangement.spacedBy(12.dp)) {
+                NavigationKeys(input, enabled)
+                MediaKeys(input, enabled)
+            }
+        }
+    } else {
+        Box(Modifier.fillMaxWidth(), Alignment.Center) { Dpad(input, enabled, Modifier.widthIn(max = size).fillMaxWidth()) }
+        NavigationKeys(input, enabled)
+        MediaKeys(input, enabled)
     }
     ShortcutGrid(adb)
     var more by rememberSaveable { mutableStateOf(false) }

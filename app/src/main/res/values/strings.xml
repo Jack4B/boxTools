@@ -913,4 +913,6 @@
     <string name="adb_about">Używany do klawiszy tylko wtedy, gdy Wi-Fi i Bluetooth nie działają.</string>
     <string name="volume">Głośność</string>
     <string name="seek">Przewijanie</string>
+    <string name="remote_only_title">Potrzebujesz tylko pilota?</string>
+    <string name="remote_only_text">Wi-Fi i Bluetooth działają bez debugowania. Debugowanie jest potrzebne do aplikacji, plików i narzędzi.</string>
 </resources>

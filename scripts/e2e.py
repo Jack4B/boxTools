@@ -241,6 +241,37 @@ def _():
     shell(PHONE, "input keyevent 4")
 
 
+@step_of("pilot przez Wi-Fi: parowanie, klawisze i tekst")
+def _():
+    # Telefon widzi TV jako 10.0.2.2, czyli komputer z emulatorami, więc porty pilota trzeba przekazać dalej.
+    for port in (6466, 6467):
+        adb(TV, "forward", f"tcp:{port}", f"tcp:{port}")
+    shell(TV, "input keyevent 224")
+    tap("Remote")
+    tap("Pair", scroll=True)
+    tap("Show code on the TV")
+    code = wait("TV nie pokazało kodu", lambda: next((n.get("text") for n in nodes(TV) if re.fullmatch("[0-9A-F]{6}", n.get("text") or "")), None))
+    shot("wifi-kod")
+    shell(PHONE, "input tap %d %d" % field())
+    shell(PHONE, f"input text {code}")
+    tap("Pair")
+    see("Remote connection: Wi-Fi", 40)
+    open_probe(button=True)
+    tap("D-pad")
+    tap("OK")
+    wait("klawisz OK przez Wi-Fi nie kliknął przycisku na TV", lambda: re.search("^CLICK$", probe(), re.M))
+    shot("wifi-pilot")
+    open_probe(button=False)
+    tap("Keyboard")
+    shell(PHONE, "input tap %d %d" % field())
+    shell(PHONE, "input text Wi-Fi%s2")
+    wait("tekst przez Wi-Fi nie dotarł na TV", lambda: "TEXT[Wi-Fi 2]" in probe())
+    shell(PHONE, "input keyevent 67 67")
+    wait("kasowanie przez Wi-Fi nie dotarło na TV", lambda: "TEXT[Wi-Fi]" in probe())
+    shot("wifi-klawiatura")
+    shell(PHONE, "input keyevent 4")
+
+
 @step_of("podgląd ekranu")
 def _():
     tap("Remote")

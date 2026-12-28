@@ -4,6 +4,7 @@ import io.github.jack4b.leelboxpilot.adb.AdbKey
 import io.github.jack4b.leelboxpilot.adb.PhoneKeyManager
 import java.io.Closeable
 import java.net.InetAddress
+import java.security.cert.CertificateException
 import java.security.cert.X509Certificate
 import java.security.interfaces.RSAPublicKey
 import java.util.concurrent.CopyOnWriteArrayList
@@ -24,8 +25,9 @@ class FakeTvRemote(private val key: AdbKey = AdbKey.generate()) : Closeable {
     @Volatile var pongs = 0
         private set
     @Volatile private var client: SSLSocket? = null
-    private val pairing = server(::pair)
-    private val control = server(::serve)
+    private val pairing = server({ true }, ::pair)
+    // Prawdziwe TV odrzuca obcy telefon już w uścisku TLS.
+    private val control = server({ phone -> trusted.any { it.modulus == phone.modulus } }, ::serve)
     val pairingPort get() = pairing.localPort
     val port get() = control.localPort
 
@@ -33,9 +35,12 @@ class FakeTvRemote(private val key: AdbKey = AdbKey.generate()) : Closeable {
     fun forgetPhones() = trusted.clear()
     fun dropClient() = client?.close()
 
-    private fun server(handle: (SSLSocket) -> Unit): SSLServerSocket {
+    private fun server(accepts: (RSAPublicKey) -> Boolean, handle: (SSLSocket) -> Unit): SSLServerSocket {
         val anyone = object : X509TrustManager {
-            override fun checkClientTrusted(chain: Array<out X509Certificate>?, type: String?) = Unit
+            override fun checkClientTrusted(chain: Array<out X509Certificate>?, type: String?) {
+                if (!accepts(chain!![0].publicKey as RSAPublicKey)) throw CertificateException("Obcy telefon")
+            }
+
             override fun checkServerTrusted(chain: Array<out X509Certificate>?, type: String?) = Unit
             override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
         }
@@ -80,7 +85,6 @@ class FakeTvRemote(private val key: AdbKey = AdbKey.generate()) : Closeable {
 
     private fun serve(socket: SSLSocket) {
         socket.startHandshake()
-        if (trusted.none { it.modulus == socket.phone().modulus }) return
         client = socket
         socket.send { message(1) { int(1, 0x26f); message(2) { string(1, "Atrapa") } } }
         while (true) {

@@ -4,6 +4,8 @@ import org.robolectric.RuntimeEnvironment
 import app.cash.turbine.test
 import io.github.jack4b.leelboxpilot.adb.FakeAdbd
 import io.github.jack4b.leelboxpilot.adb.testTls
+import io.github.jack4b.leelboxpilot.remote.FakeTvRemote
+import io.github.jack4b.leelboxpilot.remote.HidRemote
 import io.github.jack4b.leelboxpilot.tools.FakeTv
 import io.github.jack4b.leelboxpilot.tools.Keys
 import io.github.jack4b.leelboxpilot.tools.TextDelta
@@ -182,6 +184,7 @@ class RemoteInputTest {
         override suspend fun click(code: Int) { log += "click $code" }
         override suspend fun press(code: Int) { log += "down $code" }
         override suspend fun release(code: Int) { log += "up $code" }
+        override suspend fun power() { log += "power" }
         override suspend fun apply(delta: TextDelta) {
             gate?.await()
             if (fails) throw IOException("padło")
@@ -245,6 +248,14 @@ class RemoteInputTest {
         assertEquals("abcd", driver.screen)
     }
 
+    @Test fun `przytrzymane zasilanie to jedno bezpieczne nacisniecie`() = runBlocking {
+        val driver = FakeDriver()
+        val input = RemoteInput(scope) { driver }
+        input.press(Keys.POWER); input.release(Keys.POWER); input.click(Keys.OK)
+        withTimeout(5_000) { while (driver.log.size < 2) kotlinx.coroutines.delay(5) }
+        assertEquals(listOf("power", "click ${Keys.OK}"), driver.log.toList())
+    }
+
     @Test fun `klawisze trzymaja kolejnosc a wolny ruch myszy nie ginie`() = runBlocking {
         val driver = FakeDriver()
         val input = RemoteInput(scope) { driver }
@@ -256,6 +267,99 @@ class RemoteInputTest {
         withTimeout(5_000) { while (driver.log.none { it.endsWith("true") }) kotlinx.coroutines.delay(5) }
         val moved = driver.log.filter { it.startsWith("mouse") }.sumOf { it.split(' ')[1].toInt() }
         assertTrue("$moved", moved in 2..3)
+    }
+}
+
+@RunWith(RobolectricTestRunner::class)
+class WifiLinkTest {
+    @get:Rule val tmp = TemporaryFolder()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val db = PilotDatabase.inMemory(RuntimeEnvironment.getApplication())
+    private val target = MutableStateFlow<String?>(null)
+    private val vault by lazy { KeyVault(tmp.root, XorSealer) }
+
+    @After fun close() { scope.cancel(); db.close() }
+
+    private fun link(tv: FakeTvRemote) = WifiLink(scope, vault, TestLan(), db.wifiTvs(), target, "Telefon", tv.port, tv.pairingPort)
+    private suspend fun WifiLink.connected() = withTimeout(10_000) { state.first { it is WifiState.Connected } as WifiState.Connected }
+    private suspend fun WifiLink.pair(tv: FakeTvRemote) = finishPairing("127.0.0.1", startPairing(" 127.0.0.1 "), tv.code!!)
+
+    @Test fun `parowanie laczy a zerwane polaczenie wraca samo`() = runBlocking {
+        FakeTvRemote().use { tv ->
+            val wifi = link(tv)
+            wifi.pair(tv)
+            val first = wifi.connected()
+            assertEquals("Atrapa", first.tv.name)
+            tv.dropClient()
+            withTimeout(5_000) { wifi.state.first { it is WifiState.Failed } }
+            assertTrue(wifi.connected().remote !== first.remote)
+            wifi.stop()
+            withTimeout(5_000) { wifi.state.first { it == WifiState.Off } }
+            assertTrue(first.remote.isClosed)
+        }
+    }
+
+    @Test fun `zapomniany telefon prosi o parowanie i przestaje probowac`() = runBlocking {
+        FakeTvRemote().use { tv ->
+            val wifi = link(tv)
+            wifi.pair(tv)
+            wifi.connected()
+            tv.forgetPhones()
+            tv.dropClient()
+            withTimeout(10_000) { wifi.state.first { it is WifiState.Failed && it.error == LinkError.NOT_PAIRED } }
+            wifi.pair(tv)
+            wifi.connected()
+            Unit
+        }
+    }
+
+    @Test fun `klawisze nie ida do innego TV niz polaczone przez ADB`() = runBlocking {
+        FakeTvRemote().use { tv ->
+            val wifi = link(tv)
+            wifi.pair(tv)
+            wifi.connected()
+            target.value = "192.168.1.99"
+            withTimeout(5_000) { wifi.state.first { it == WifiState.Off } }
+            target.value = "127.0.0.1"
+            wifi.connected()
+            Unit
+        }
+    }
+
+    @Test fun `sterownik wysyla przytrzymanie tekst i bezpieczny wlacznik`() = runBlocking {
+        FakeTvRemote().use { tv ->
+            val wifi = link(tv)
+            wifi.pair(tv)
+            val driver = WifiDriver(wifi.connected().remote, null)
+            tv.events.clear()
+            val input = RemoteInput(scope) { driver }
+            input.press(Keys.LEFT); input.release(Keys.LEFT)
+            input.press(Keys.POWER); input.release(Keys.POWER); input.click(Keys.POWER)
+            input.setText("ąb")
+            withTimeout(5_000) { while (tv.events.none { it.startsWith("text") }) kotlinx.coroutines.delay(5) }
+            assertEquals(listOf("key 21 1", "key 21 2", "key ${Keys.SLEEP} 3", "key ${Keys.SLEEP} 3"), tv.events.take(4))
+            assertTrue(tv.events.last().startsWith("text ąb"))
+            assertTrue("nigdy sam klawisz POWER", tv.events.none { it.startsWith("key ${Keys.POWER} ") })
+        }
+    }
+}
+
+class BluetoothDriverTest {
+    private class Output : HidOutput {
+        override val state = MutableStateFlow(BluetoothState.CONNECTED)
+        val sent = mutableListOf<HidRemote.Report>()
+        override suspend fun send(report: HidRemote.Report) { sent += report }
+    }
+
+    private val output = Output()
+    private val driver = BluetoothDriver(output) { null }
+
+    @Test fun `kazde nacisniecie konczy sie puszczeniem`() = runBlocking {
+        driver.click(Keys.UP)
+        driver.power()
+        driver.apply(TextDelta(1, "aż"))
+        output.sent.groupBy { it.id }.values.forEach { reports -> assertTrue(reports.last().data.all { it == 0.toByte() }) }
+        assertEquals(2 + 2 + 2 + 4, output.sent.size)
     }
 }
 

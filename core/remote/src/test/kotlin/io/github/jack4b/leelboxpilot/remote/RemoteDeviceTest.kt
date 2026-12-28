@@ -49,6 +49,7 @@ class RemoteDeviceTest {
                 break
             } catch (e: RemoteException) {
                 println("próba $attempt: $e / ${e.cause}")
+                if (attempt == 1 || attempt == 20) println(c.shell("logcat -d -t 1500 | grep -E \" ($(pidof com.google.android.tv.remote.service | tr ' ' '|')) \" | tail -120; ss -tnp | head").stdout)
                 if (attempt == 20) throw e
                 delay(500)
             }
@@ -115,7 +116,7 @@ class RemoteDeviceTest {
         fun pause(ms: Int) = """{"id":1,"command":"delay","duration":$ms}"""
         val codes = HidRemote.supported - setOf(Keys.HOME, Keys.POWER, Keys.SLEEP, Keys.APP_SWITCH, Keys.BACK)
         val commands = listOf(
-            """{"id":1,"command":"register","name":"Pilot","vid":6353,"pid":11328,"bus":"bluetooth","descriptor":${json(HidRemote.DESCRIPTOR)}}""",
+            """{"id":1,"command":"register","name":"Pilot","vid":4660,"pid":22136,"bus":"bluetooth","descriptor":${json(HidRemote.DESCRIPTOR)}}""",
             pause(3_000),
         ) + HidRemote.type("Ala ma 2 \"koty\"! ~\\|{}").flatMap { listOf(report(it), pause(15)) } +
             codes.flatMap { listOf(report(HidRemote.press(it)!!), pause(30), report(HidRemote.release(it)!!), pause(60)) } +
@@ -123,9 +124,7 @@ class RemoteDeviceTest {
             listOf(report(HidRemote.press(Keys.BACK)!!), pause(50), report(HidRemote.release(Keys.BACK)!!), pause(500))
         val script = commands.joinToString("\n")
         c.shell("cat > /data/local/tmp/pilot.json <<'KONIEC'\n$script\nKONIEC")
-        c.shell("logcat -c")
-        println(c.shell("ls -l /dev/uhid; id; wc /data/local/tmp/pilot.json; head -c 300 /data/local/tmp/pilot.json; (sleep 2.5; getevent -pl; dumpsys input | grep -A25 'Pilot') & hid /data/local/tmp/pilot.json; wait; rm /data/local/tmp/pilot.json", 60_000).stdout)
-        println(c.shell("logcat -d | grep -iE 'hid|EventHub|InputReader|InputDispatcher' | tail -60; dmesg 2>&1 | grep -iE 'hid|input' | tail -20").stdout)
+        c.shell("hid /data/local/tmp/pilot.json; rm /data/local/tmp/pilot.json", 60_000)
         val lines = p.lines { l -> l.any { it.startsWith("PRE 4 a1") } }
         val seen = lines.mapNotNull { Regex("PRE (\\d+) a0 .*").matchEntire(it)?.groupValues?.get(1)?.toInt() }.toSet()
         println("Nie dotarły do aplikacji: ${codes - seen}; mysz: ${lines.any { "src2002" in it }}")

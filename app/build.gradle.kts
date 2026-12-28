@@ -203,5 +203,6 @@ dependencies {
     testImplementation(libs.coroutines.test)
     testImplementation(libs.turbine)
     testImplementation(testFixtures(project(":core:tools")))
+    testImplementation(testFixtures(project(":core:remote")))
     testImplementation(testFixtures(project(":core:packages")))
 }

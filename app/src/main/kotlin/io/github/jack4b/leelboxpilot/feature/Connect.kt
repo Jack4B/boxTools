@@ -162,6 +162,7 @@ class ConnectViewModel(graph: AppGraph) : PilotViewModel(graph) {
 
 @Composable
 fun ConnectScreen(onBack: (() -> Unit)?, onSettings: () -> Unit) {
+    var choosing by rememberSaveable { mutableStateOf(false) }
     val graph = LocalGraph.current
     val model = pilotViewModel { ConnectViewModel(it) }
     val profiles by model.profiles.collectAsStateWithLifecycle()
@@ -246,6 +247,12 @@ fun ConnectScreen(onBack: (() -> Unit)?, onSettings: () -> Unit) {
                     }
                 }
             }
+            // Dla tych, którzy chcą tylko pilota albo nie mogą włączyć debugowania.
+            item("remote") {
+                Banner(t(R.string.remote_only_title), text = t(R.string.remote_only_text), icon = Icons.drawable.ic_wifi, actions = {
+                    PillButton(t(R.string.remote_choose), { choosing = true }, primary = true)
+                })
+            }
             item("help") {
                 PilotCard {
                     Text(t(R.string.adb_help_title), style = MaterialTheme.typography.titleMedium)
@@ -257,6 +264,7 @@ fun ConnectScreen(onBack: (() -> Unit)?, onSettings: () -> Unit) {
 
     editing?.let { ProfileSheet(it, model::save, model::delete) { editing = null } }
     pairWith?.let { PairSheet(it, model) { pairWith = null } }
+    if (choosing) RemoteSourceSheet({ choosing = false }, { choosing = false })
 }
 
 @Composable

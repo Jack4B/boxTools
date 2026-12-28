@@ -100,7 +100,8 @@ class WifiLink(
             } catch (e: IOException) {
                 val error = lan.explain(e)
                 _state.value = WifiState.Failed(tv, error)
-                if (error == LinkError.NOT_PAIRED || error == LinkError.PUBLIC_ADDRESS) awaitCancellation()
+                // Tuż po sparowaniu usługa na TV restartuje się i przez chwilę może nie znać telefonu.
+                if (error == LinkError.NOT_PAIRED && attempt >= 2 || error == LinkError.PUBLIC_ADDRESS) awaitCancellation()
             }
             while (wake.tryReceive().isSuccess) Unit
             withTimeoutOrNull(BACKOFF_MS[attempt.coerceAtMost(BACKOFF_MS.lastIndex)]) { wake.receive() }

@@ -6,7 +6,11 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
+import io.github.jack4b.leelboxpilot.tools.Keys
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
@@ -39,7 +43,7 @@ abstract class ScreenTest {
     protected val app get() = ApplicationProvider.getApplicationContext<TestApp>()
     protected val tv = FakeTv()
 
-    @After fun close() = tv.close()
+    @After fun close() { tv.close(); app.remote.close() }
 
     protected fun start(tab: String? = null, tool: String? = null) {
         app.connect(tv)
@@ -73,7 +77,31 @@ class ScreensTest : ScreenTest() {
         assertTrue(app.graph.link.state.value is LinkState.Connected)
         shot("pulpit")
     }
-    @Test fun pilot() { start("Pilot"); waitText("Touchpad"); shot("pilot") }
+    @Test fun pilot() { app.pairWifi(); start("Pilot"); waitText("Touchpad"); shot("pilot") }
+    @Test @Config(qualifiers = "pl-w360dp-h640dp-night-320dpi") fun pilotMalyTelefon() { app.pairWifi(); start("Pilot"); waitText("Touchpad"); shot("pilot-maly") }
+    @Test @Config(fontScale = 1.5f) fun pilotDuzaCzcionka() { app.pairWifi(); start("Pilot"); waitText("Touchpad"); shot("pilot-czcionka") }
+    @Test @Config(qualifiers = "pl-w900dp-h411dp-land-night-320dpi") fun pilotPoziomo() { app.pairWifi(); start("Pilot"); waitText("Touchpad"); shot("pilot-poziomo") }
+
+    @Test fun parowanieWifi() {
+        start("Pilot"); waitText("Pilot przez Wi-Fi"); shot("pilot-oferta")
+        click("Paruj"); waitText("Pokaż kod na TV"); shot("wifi-1")
+        click("Pokaż kod na TV"); waitText("Przepisz 6 znaków")
+        compose.onNode(hasSetTextAction()).performTextInput("000000")
+        click("Paruj"); waitText("Kod się nie zgadza"); shot("wifi-2")
+        compose.onNode(hasSetTextAction()).performTextReplacement(app.remote.code!!.lowercase())
+        click("Paruj")
+        compose.waitUntil(15_000) { app.graph.remote.value?.source == RemoteSource.WIFI }
+        compose.waitUntil(15_000) { compose.onAllNodes(hasText("Kod z TV")).fetchSemanticsNodes().isEmpty() }
+        compose.onNode(hasContentDescription("OK")).performClick()
+        compose.waitUntil(15_000) { app.remote.events.any { it.startsWith("key ${Keys.OK} ") } }
+        compose.onNode(hasContentDescription("Sposób sterowania", substring = true)).performClick()
+        waitText("Połączono: Atrapa"); shot("sposoby")
+    }
+    @Test fun pilotBezAdb() {
+        app.pairWifi()
+        compose.setContent { PilotRoot(app.graph) { PilotUi(emptyFlow()) } }
+        waitText("Pilot"); click("Pilot"); waitText("Touchpad"); shot("pilot-bez-adb")
+    }
     @Test fun klawiatura() { start("Pilot"); waitText("Klawiatura"); click("Klawiatura"); waitText("Schowek"); shot("klawiatura") }
     @Test fun touchpad() { start("Pilot"); waitText("Touchpad"); click("Touchpad"); waitText("Dwa palce"); shot("touchpad") }
     @Test fun aplikacje() { start("Aplikacje"); waitText("com.example"); shot("aplikacje") }
