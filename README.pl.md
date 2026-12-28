@@ -2,9 +2,9 @@
 
 [English](README.md)
 
-Uniwersalny pilot do TV boxów z Androidem TV i Google TV. Aplikacja na telefon steruje boxem i zarządza nim przez ADB w sieci domowej. Bez reklam, opłat, konta i telemetrii.
+Uniwersalny pilot do TV boxów z Androidem TV i Google TV. Aplikacja na telefon steruje boxem przez Wi-Fi albo Bluetooth, jak zwykły pilot, a zarządza nim przez ADB w sieci domowej. Bez reklam, opłat, konta i telemetrii.
 
-**[Pobierz najnowszy APK](https://github.com/Jack4B/boxTools/releases/latest)** · [Instalacja](#instalacja) · [Włączenie ADB na boxie](#włączenie-adb-na-boxie) · [Gdy nie działa](#gdy-nie-działa)
+**[Pobierz najnowszy APK](https://github.com/Jack4B/boxTools/releases/latest)** · [Instalacja](#instalacja) · [Parowanie pilota](#parowanie-pilota) · [Włączenie ADB na boxie](#włączenie-adb-na-boxie) · [Gdy nie działa](#gdy-nie-działa)
 
 | Pulpit | Pilot | Klawiatura | Debloat |
 |---|---|---|---|
@@ -12,7 +12,7 @@ Uniwersalny pilot do TV boxów z Androidem TV i Google TV. Aplikacja na telefon 
 
 ## Co potrafi
 
-- **Pilot**: D-pad z przytrzymaniem, touchpad, pisanie na żywo, wklejanie, własne skróty, podgląd ekranu, zrzuty i nagrania do 3 minut.
+- **Pilot** przez Wi-Fi, Bluetooth albo ADB: duży D-pad z przytrzymaniem, touchpad, pisanie na żywo, wklejanie, własne skróty, podgląd ekranu, zrzuty i nagrania do 3 minut.
 - **Instalacja**: APK, XAPK, APKS i APKM z telefonu, z TV albo przez „Udostępnij”. **ABI Guard** sprawdza paczkę przed wysłaniem i blokuje tę, która nie zadziała, np. tylko 64-bitową.
 - **Aplikacje i pliki**: wyłączanie, uprawnienia, zapis APK, kopiowanie plików w obie strony, edytor tekstu.
 - **Debloat**: najpierw kopia stanu, potem podgląd poleceń, a na końcu zmiana, którą cofniesz jednym dotknięciem.
@@ -30,6 +30,15 @@ Potrzebny jest telefon z Androidem 12 lub nowszym. Na TV niczego nie instalujesz
 3. Uruchom aplikację i zezwól na dostęp do sieci lokalnej oraz powiadomienia.
 
 **Aktualizacje:** włącz w aplikacji Ustawienia → Aktualizuj w tle. Możesz też dodać adres `https://github.com/Jack4B/boxTools` w [Obtainium](https://github.com/ImranR98/Obtainium). Wystarczy jeden z tych sposobów.
+
+## Parowanie pilota
+
+Sam pilot nie wymaga debugowania. Otwórz w aplikacji zakładkę Pilot i dotknij ikony połączenia u góry.
+
+- **Wi-Fi (zalecane):** wybierz TV albo wpisz jego adres IP i przepisz 6 znaków z ekranu TV. Działa na Google TV oraz na Android TV z aktualną usługą Android TV Remote Service, tą samą, z której korzysta aplikacja Google TV.
+- **Bluetooth:** wybierz TV i potwierdź parowanie na obu urządzeniach. Działa bez Wi-Fi. Wpisuje tylko podstawowe znaki, bez polskich liter.
+
+Gdy żadne z nich nie jest połączone, klawisze idą przez ADB. Aplikacje, pliki, debloat i pozostałe narzędzia zawsze wymagają ADB.
 
 ## Włączenie ADB na boxie
 

@@ -3,6 +3,18 @@
 Status: zaakceptowane
 
 ## Decyzja
+Klawisze idą tak, jak w zwykłych pilotach, a ADB zostaje do zadań ponad pilota. Kolejność: Wi-Fi, Bluetooth, ADB.
+
+1. **Wi-Fi**: usługa Android TV Remote Service, z której korzysta aplikacja Google TV. TLS z certyfikatem telefonu, parowanie kodem z ekranu TV (port 6467), sterowanie na porcie 6466. Przy parowaniu zapamiętujemy klucz TV i odrzucamy inny. Protokół napisany od zera w `:core:remote`.
+2. **Bluetooth**: telefon przedstawia się jako klawiatura, klawisze multimedialne i mysz (profil HID). Bez zgody na wyszukiwanie urządzeń. Tylko znaki podstawowe, bo tyle umie klawiatura.
+3. **ADB**: gdy dwa pierwsze nie działają. Szczegóły niżej.
+
+Klawisze nie trafią do innego TV niż połączone przez ADB: pilot Wi-Fi łączy się wtedy tylko z tym samym adresem.
+
+### Zasilanie
+Aplikacja nigdy nie wysyła przytrzymanego klawisza POWER. Na Androidzie 12 otwiera on okno wyłączania, a zamknięcie okien w tej samej chwili (np. klawiszem Home) wywraca system: `NullPointerException` w `ShutdownThread.CloseDialogReceiver`. Na Google TV 14 i 16 wyłącza TV bez pytania. Zamiast tego idzie SLEEP albo WAKEUP. Wyłączenie i restart są osobno na ekranie System.
+
+### Przez ADB
 1. **Domyślnie** polecenia `input keyevent`, `input tap`, `input swipe`, `input text`. Klawisze idą jedną kolejką, więc zachowują kolejność, a szybkie zmiany tekstu łączą się w jedno polecenie.
 2. **Opcjonalnie pomocnik**: własny mały plik `.dex` wysyłany do `/data/local/tmp` i uruchamiany przez `app_process`. Włącza go użytkownik na osobnym ekranie zgody.
 
@@ -15,6 +27,3 @@ Status: zaakceptowane
 Nie jest aplikacją: nie ma go na liście pakietów, nie dostaje uprawnień i kończy się razem z połączeniem. Przycisk „Usuń pomocnika” kasuje plik.
 
 Bez pomocnika UI wysyła zwykły tekst i oznacza wprost, czego nie da się wpisać.
-
-## Odrzucone
-Google TV Remote v2: osobne parowanie i protokół, a schowka i tak nie obsłuży. Możliwe rozszerzenie po 1.0.

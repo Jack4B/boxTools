@@ -9,10 +9,15 @@ Pierwsze publiczne wydanie: uniwersalny pilot do TV boxów z Androidem TV i Goog
 Instalacja i włączenie ADB na boxie krok po kroku: [po polsku](https://github.com/Jack4B/boxTools/blob/HEAD/README.pl.md#instalacja), [English](https://github.com/Jack4B/boxTools#install).
 
 ### Dodano
+- Pilot przez Wi-Fi, tak jak w aplikacji Google TV, i przez Bluetooth. Nie wymagają debugowania. ADB służy do pozostałych zadań, a do klawiszy tylko w zastępstwie.
+- Nowy układ pilota: D-pad na całą szerokość i dużo większe klawisze. Poziomo D-pad jest pod jednym kciukiem, a reszta pod drugim.
 - Obsługa dowolnych TV boxów. Funkcje dla Leelbox L1 to osobny moduł w Ustawieniach, domyślnie wyłączony.
 - Aktualizacje w tle z GitHuba, domyślnie wyłączone, z przyciskiem „Sprawdź teraz”.
 - Opcjonalne Shizuku: aktualizacje bez pytania, terminal telefonu i wyłączenie oszczędzania baterii jednym dotknięciem.
 - Debloat chroni sterowniki producentów układów: Amlogic, Rockchip, Allwinner, MediaTek i innych.
+
+### Naprawiono
+- Przytrzymanie przycisku zasilania mogło zrestartować Androida 12, a na nowszych TV wyłączało je bez pytania. Teraz przycisk tylko usypia i budzi TV.
 
 ### Funkcje
 - Pilot, touchpad, pisanie na żywo i wklejanie, podgląd ekranu, zrzuty i nagrania.
@@ -20,7 +25,8 @@ Instalacja i włączenie ADB na boxie krok po kroku: [po polsku](https://github.
 
 ### Znane ograniczenia
 - Aplikacja nie włączy ADB na boxie, na którym jest wyłączone. README opisuje, jak zrobić to raz na TV.
-- Polskie litery, emoji, schowek i mysz wymagają włączenia pomocnika na TV.
+- Przez ADB polskie litery i emoji wymagają włączenia pomocnika na TV. Schowek wymaga go zawsze, a mysz pomocnika albo Bluetootha.
+- Bluetootha nie sprawdziliśmy na dwóch prawdziwych urządzeniach.
 - Tuż po wyjściu z pola tekstowego klawiatura ekranowa TV może jeszcze przez chwilę przejmować klawisze, więc pierwsze długie OK może nie zadziałać.
 - Danych aplikacji (np. logowań) nie da się skopiować bez roota.
 - Bez roota Shizuku po restarcie telefonu zwykle trzeba uruchomić ponownie.

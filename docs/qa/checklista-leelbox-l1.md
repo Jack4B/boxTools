@@ -7,6 +7,9 @@ Wypełnia właściciel na prawdziwym sprzęcie. Wyniki: OK / BŁĄD / N.D. Żade
 | 1 | Wykrycie przez mDNS oraz IP:5555 (Ethernet i Wi-Fi) | | |
 | 2 | Pierwsza zgoda na TV, potem połączenie bez pytania | | |
 | 3 | Pilot: wszystkie klawisze, touchpad, polskie znaki, schowek | | |
+| 3a | Pilot Wi-Fi: parowanie kodem, przytrzymanie strzałki, polskie znaki, powrót po uśpieniu TV | | |
+| 3b | Pilot Bluetooth: parowanie, klawisze, mysz, powrót po restarcie aplikacji | | |
+| 3c | Przytrzymany przycisk zasilania i od razu Home: TV tylko zasypia, bez restartu | | |
 | 4 | Zrzut, nagranie, podgląd na żywo | | |
 | 5 | APK armeabi-v7a: instalacja; tylko arm64-v8a: blokada; XAPK: właściwe splity | | |
 | 6 | Wyłącz, włącz, force-stop, zapis APK, uprawnienia | | |

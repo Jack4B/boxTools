@@ -142,13 +142,13 @@ fun RemoteSourceSheet(onDismiss: () -> Unit, onAdb: () -> Unit) = PilotSheet(onD
 @Composable
 fun WifiPairSheet(onDismiss: () -> Unit) = PilotSheet(onDismiss, t(R.string.wifi_pair_title)) {
     val graph = LocalGraph.current
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var host by remember { mutableStateOf(graph.link.state.value.profile?.host.orEmpty()) }
     var pairing by remember { mutableStateOf<WifiPairing?>(null) }
     var code by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
+    var errorText by remember { mutableStateOf<Int?>(null) }
+    val error = errorText?.let { t(it) }
     val found by remember {
         graph.lan.discover().catch { }.filter { it.kind == DiscoveryKind.TV }.scan(emptyList<DiscoveredDevice>()) { all, d -> all.filterNot { it.host == d.host } + d }
     }.collectAsStateWithLifecycle(emptyList())
@@ -157,14 +157,14 @@ fun WifiPairSheet(onDismiss: () -> Unit) = PilotSheet(onDismiss, t(R.string.wifi
     fun attempt(block: suspend () -> Unit) {
         if (busy) return
         busy = true
-        error = null
+        errorText = null
         scope.launch {
             try {
                 block()
             } catch (_: WrongCodeException) {
-                error = context.getString(R.string.wifi_wrong_code)
+                errorText = R.string.wifi_wrong_code
             } catch (e: IOException) {
-                error = context.getString(graph.lan.explain(e).wifiText)
+                errorText = graph.lan.explain(e).wifiText
                 // TV zamyka parowanie po chwili albo po błędnym kodzie. Trzeba poprosić o nowy.
                 pairing?.close()
                 pairing = null

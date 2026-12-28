@@ -2,9 +2,9 @@
 
 [Polski](README.pl.md)
 
-A universal remote for Android TV and Google TV boxes. The phone app controls and manages the box over ADB on your home network. No ads, payments, accounts or telemetry.
+A universal remote for Android TV and Google TV boxes. The phone app controls the box over Wi-Fi or Bluetooth, like an ordinary remote, and manages it over ADB on your home network. No ads, payments, accounts or telemetry.
 
-**[Download the latest APK](https://github.com/Jack4B/boxTools/releases/latest)** · [Install](#install) · [Turn on ADB on the box](#turn-on-adb-on-the-box) · [Troubleshooting](#troubleshooting)
+**[Download the latest APK](https://github.com/Jack4B/boxTools/releases/latest)** · [Install](#install) · [Pair the remote](#pair-the-remote) · [Turn on ADB on the box](#turn-on-adb-on-the-box) · [Troubleshooting](#troubleshooting)
 
 **Po polsku:** [instalacja](README.pl.md#instalacja) · [włączenie ADB na boxie](README.pl.md#włączenie-adb-na-boxie)
 
@@ -16,7 +16,7 @@ The app is in Polish and English. The screenshots show the Polish version.
 
 ## Features
 
-- **Remote**: D-pad with real long press, touchpad, live typing, paste, custom shortcuts, screen preview, screenshots and recordings of up to 3 minutes.
+- **Remote** over Wi-Fi, Bluetooth or ADB: large D-pad with real long press, touchpad, live typing, paste, custom shortcuts, screen preview, screenshots and recordings of up to 3 minutes.
 - **Install**: APK, XAPK, APKS and APKM from the phone, from the TV or through Share. **ABI Guard** checks a package before sending it and blocks one that cannot run, such as a 64-bit-only build.
 - **Apps and files**: disable, permissions, save APK, two-way file copy, text editor.
 - **Debloat**: a snapshot first, then a preview of the exact commands, then a change you can undo with one tap.
@@ -34,6 +34,15 @@ You need a phone with Android 12 or newer. You do not install anything on the TV
 3. Start the app and allow local network access and notifications.
 
 **Updates:** in the app, turn on Settings → Update in the background. Or add `https://github.com/Jack4B/boxTools` to [Obtainium](https://github.com/ImranR98/Obtainium). One of the two is enough.
+
+## Pair the remote
+
+The remote needs no debugging. In the app, open Remote and tap the connection icon at the top.
+
+- **Wi-Fi (recommended):** choose the TV or enter its IP address, then type the 6 characters shown on the TV. This works on Google TV and on Android TV with the current Android TV Remote Service, the same one the Google TV app uses.
+- **Bluetooth:** choose the TV and accept pairing on both devices. It works without Wi-Fi. It types basic characters only.
+
+If neither is connected, the app sends keys over ADB. Apps, files, debloat and the other tools always need ADB.
 
 ## Turn on ADB on the box
 
@@ -103,6 +112,6 @@ You need JDK 21 and the Android SDK. Design documents are in Polish: [concept](d
 
 ## Tested systems
 
-Tests run on emulators with Android TV 9 and Google TV 12, 14 and 16. Menus and manufacturer add-ons on real boxes may differ. If something does not work, [report it](https://github.com/Jack4B/boxTools/issues) with the model and Android version.
+Tests run on emulators with Android TV 9 and Google TV 12, 14 and 16. Bluetooth is tested only down to the Linux input layer of the TV, not between two physical devices. Menus and manufacturer add-ons on real boxes may differ. If something does not work, [report it](https://github.com/Jack4B/boxTools/issues) with the model and Android version.
 
 This project is not affiliated with Leelbox or Google.
