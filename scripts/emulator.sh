@@ -16,8 +16,12 @@ echo no | avdmanager create avd --force --name "$name" --package "$image" --devi
 config="$ANDROID_AVD_HOME/$name.avd/config.ini"
 sed -i '/^disk.dataPartition.size/d' "$config"
 echo "disk.dataPartition.size=6G" >>"$config"
-nohup emulator -avd "$name" -port "$port" -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu swiftshader_indirect -memory 3072 "$@" >"$log" 2>&1 &
-pid=$!
+options=("$@")
+launch() {
+  nohup emulator -avd "$name" -port "$port" -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu swiftshader_indirect -memory 3072 "${options[@]}" >>"$log" 2>&1 &
+  pid=$!
+}
+launch
 
 booted() {
   timeout 180 adb -s "$serial" wait-for-device
@@ -29,26 +33,37 @@ booted() {
 }
 
 restart() {
-  adb -s "$serial" reboot
-  timeout 60 adb -s "$serial" wait-for-disconnect || true
+  if [ "$sdk" -ge 29 ]; then
+    adb -s "$serial" reboot
+    timeout 60 adb -s "$serial" wait-for-disconnect || true
+  else
+    # Ten emulator nie wstaje po poleceniu reboot, więc wyłączamy go i uruchamiamy od nowa z tymi samymi danymi.
+    adb -s "$serial" shell sync
+    adb -s "$serial" emu kill || true
+    for _ in $(seq 1 30); do kill -0 "$pid" 2>/dev/null || break; sleep 1; done
+    kill -9 "$pid" 2>/dev/null || true
+    sleep 3
+    launch
+  fi
   booted
 }
 
 # Obrazy z rootem nie pytają o zgodę na debugowanie, a prawdziwe urządzenia tak. System czyta to ustawienie tylko
 # przy starcie, więc wpisujemy je do obrazu (potrzebna opcja -writable-system).
 ask_for_consent() {
+  sdk=$(adb -s "$serial" shell getprop ro.build.version.sdk | tr -d '\r')
   adb -s "$serial" root; timeout 60 adb -s "$serial" wait-for-device
-  if [ "$(adb -s "$serial" shell getprop ro.build.version.sdk | tr -d '\r')" -ge 29 ]; then
+  if [ "$sdk" -ge 29 ]; then
     adb -s "$serial" shell avbctl disable-verification
     restart
     adb -s "$serial" root; timeout 60 adb -s "$serial" wait-for-device
   fi
   adb -s "$serial" remount
-  adb -s "$serial" shell 'files=$(grep -ls "^ro.adb.secure=" /system/build.prop /system/etc/prop.default /vendor/build.prop /vendor/default.prop /product/build.prop /product/etc/build.prop)
-    echo "ro.adb.secure jest w: $files"
-    for f in $files; do sed -i "s/^ro.adb.secure=.*/ro.adb.secure=1/" $f; done
-    [ -n "$files" ] || echo "ro.adb.secure=1" >> /system/build.prop
-    sync; grep -s "^ro.adb.secure=" $files /system/build.prop'
+  adb -s "$serial" shell 'files=$(find /system/build.prop /system/etc /system/system_ext /system_ext /vendor/ /system/product /product/ /odm/ \( -name "*.prop" -o -name "*.rc" -o -name prop.default \) -type f 2>/dev/null | sort -u | xargs grep -ls "ro.adb.secure")
+    echo "ro.adb.secure jest w: $files"; grep -s "ro.adb.secure" $files
+    for f in $files; do sed -i -e "s/ro.adb.secure=0/ro.adb.secure=1/" -e "s/setprop ro.adb.secure .*/setprop ro.adb.secure 1/" $f; restorecon $f; done
+    grep -qs "^ro.adb.secure=1" $files || echo "ro.adb.secure=1" >> /system/build.prop
+    sync; echo "Po zmianie:"; grep -s "ro.adb.secure" $files /system/build.prop; true'
   restart
   echo "Pytanie o zgodę: $(adb -s "$serial" shell getprop ro.adb.secure)"
 }
