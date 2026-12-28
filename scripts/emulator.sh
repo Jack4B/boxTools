@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Tworzy i uruchamia emulator: scripts/emulator.sh <nazwa> <obraz systemu> <profil urządzenia> <port konsoli>
+# Tworzy i uruchamia emulator: scripts/emulator.sh <nazwa> <obraz systemu> <profil urządzenia> <port konsoli> [opcje emulatora]
 set -euo pipefail
 name=$1 image=$2 device=$3 port=$4 serial="emulator-$4" log="emulator-$1.log"
+shift 4
 export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
 # Na maszynach GitHuba avdmanager i emulator domyślnie używają różnych katalogów.
 export ANDROID_AVD_HOME="$HOME/.android/avd"
@@ -11,12 +12,14 @@ mkdir -p "$ANDROID_AVD_HOME"
 sdkmanager --install emulator platform-tools "$image" >/dev/null
 adb start-server
 echo no | avdmanager create avd --force --name "$name" --package "$image" --device "$device"
-nohup emulator -avd "$name" -port "$port" -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu swiftshader_indirect -memory 3072 >"$log" 2>&1 &
+nohup emulator -avd "$name" -port "$port" -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu swiftshader_indirect -memory 3072 "$@" >"$log" 2>&1 &
 pid=$!
 
 for _ in $(seq 1 210); do
   if ! kill -0 "$pid" 2>/dev/null; then echo "::error::Emulator $name zakończył się przed startem"; cat "$log"; exit 1; fi
-  if [ "$(timeout 10 adb -s "$serial" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; then
+  # Po awarii grafiki system wstaje drugi raz, a sys.boot_completed zostaje ustawione. Dlatego sprawdzamy też usługi.
+  if [ "$(timeout 10 adb -s "$serial" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] &&
+    timeout 20 adb -s "$serial" shell 'pm path android && dumpsys window | grep -q mCurrentFocus=Window' >/dev/null 2>&1; then
     adb -s "$serial" shell input keyevent 224
     adb -s "$serial" shell getprop ro.build.fingerprint
     exit 0
