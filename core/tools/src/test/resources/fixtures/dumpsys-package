@@ -1,0 +1,138 @@
+Activity Resolver Table:
+  Non-Data Actions:
+      android.intent.action.MAIN:
+        975dfe com.example.tvsample/.Main filter f8a995f
+          Action: "android.intent.action.MAIN"
+          Category: "android.intent.category.LEANBACK_LAUNCHER"
+
+Domain verification status:
+
+Key Set Manager:
+  [com.example.tvsample]
+      Signing KeySets: 31
+
+Packages:
+  Package [com.example.tvsample] (cb3f8a4):
+    userId=10087
+    pkg=Package{13b060d com.example.tvsample}
+    codePath=/data/app/~~RHnWbHFgz-Vf1SueTpn2_g==/com.example.tvsample-TfuH08T54UjE_bRYMHo7cQ==
+    resourcePath=/data/app/~~RHnWbHFgz-Vf1SueTpn2_g==/com.example.tvsample-TfuH08T54UjE_bRYMHo7cQ==
+    legacyNativeLibraryDir=/data/app/~~RHnWbHFgz-Vf1SueTpn2_g==/com.example.tvsample-TfuH08T54UjE_bRYMHo7cQ==/lib
+    extractNativeLibs=true
+    primaryCpuAbi=null
+    secondaryCpuAbi=null
+    cpuAbiOverride=null
+    versionCode=21 minSdk=24 targetSdk=35
+    minExtensionVersions=[]
+    versionName=2.1
+    usesNonSdkApi=false
+    splits=[base]
+    apkSigningVersion=4
+    applicationInfo=PackageImpl{13b060d com.example.tvsample}
+    flags=[ DEBUGGABLE ALLOW_CLEAR_USER_DATA ALLOW_BACKUP ]
+    privateFlags=[ PRIVATE_FLAG_ACTIVITIES_RESIZE_MODE_RESIZEABLE_VIA_SDK_VERSION ALLOW_AUDIO_PLAYBACK_CAPTURE PRIVATE_FLAG_ALLOW_NATIVE_HEAP_POINTER_TAGGING ]
+    forceQueryable=false
+    queriesPackages=[]
+    dataDir=/data/user/0/com.example.tvsample
+    supportsScreens=[small, medium, large, xlarge, resizeable, anyDensity]
+    timeStamp=2026-12-28 07:03:30
+    firstInstallTime=2026-12-28 07:03:39
+    lastUpdateTime=2026-12-28 07:03:39
+    signatures=PackageSignatures{d07b9c2 version:4, signatures:[fe4e029a], past signatures:[]}
+    installPermissionsFixed=true
+    pkgFlags=[ DEBUGGABLE ALLOW_CLEAR_USER_DATA ALLOW_BACKUP ]
+    requested permissions:
+      android.permission.INTERNET
+    install permissions:
+      android.permission.INTERNET: granted=true
+    User 0: ceDataInode=123511 installed=true hidden=false suspended=false distractionFlags=0 stopped=true notLaunched=true enabled=0 instant=false virtual=false
+      gids=[3003]
+      runtime permissions:
+
+Queries:
+  system apps queryable: false
+  queries via package name:
+  queries via intent:
+  queryable via interaction:
+    User 0:
+  queryable via uses-library:
+
+Package Changes:
+  Sequence number=37
+  User 0:
+    seq=0, package=com.google.android.permissioncontroller
+    seq=1, package=com.android.systemui
+    seq=2, package=com.android.bluetooth
+    seq=3, package=com.android.tv.settings
+    seq=4, package=com.android.tv.provision
+    seq=6, package=com.google.android.apps.tv.launcherx
+    seq=9, package=com.google.android.apps.education.cast2class
+    seq=10, package=com.google.android.tvrecommendations
+    seq=18, package=com.google.android.youtube.tv
+    seq=19, package=com.google.android.backdrop
+    seq=20, package=com.google.android.gsf
+    seq=21, package=com.google.android.tv
+    seq=23, package=com.android.statementservice
+    seq=35, package=com.google.android.gms
+    seq=36, package=com.example.tvsample
+
+
+Dexopt state:
+  [com.example.tvsample]
+
+
+Compiler stats:
+  [com.example.tvsample]
+    (No recorded stats)
+
+APEX session state:
+
+Active APEX packages:
+
+
+Inactive APEX packages:
+
+
+Factory APEX packages:
+
+
+Snapshot statistics
+   Unrecorded-hits: 105  Cork-level: 0
+   Summary stats               TotBlds     TotUsed     TotCork     BigBlds    ShortLvd     TotTime     MaxTime
+          0:21         now           4         505           0           1           1          27          19
+          1:21        0:21          17        2825           0           4          11         103          25
+          2:21        1:21           6        1097           0           2           1         676         377
+          3:21        2:21           3        1852           0           2           0         257         188
+          4:25        3:21          11        3725           0           4           2         112          44
+          5:25        4:25          14        3603           0           5           4         396         184
+          6:25        5:25           4         537           0           1           1          19          17
+          7:25        6:25           4         659           0           0           0           3           1
+          8:25        7:25           7        3786           0           1           1          18          13
+          9:25        8:25          11        2556           0           2           3         522         496
+         20:38         now         342       58916           0          48          66        3782         496
+
+   Build times                  <= 1ms      <= 2ms      <= 5ms     <= 10ms     <= 20ms     <= 50ms    <= 100ms     > 100ms
+          0:21         now           2           0           1           0           1           0           0           0
+          1:21        0:21          11           0           0           2           2           2           0           0
+          2:21        1:21           4           0           0           0           0           0           0           2
+          3:21        2:21           1           0           0           0           0           0           1           1
+          4:25        3:21           7           0           0           0           2           2           0           0
+          5:25        4:25           9           0           0           0           0           3           1           1
+          6:25        5:25           3           0           0           0           1           0           0           0
+          7:25        6:25           4           0           0           0           0           0           0           0
+          8:25        7:25           6           0           0           0           1           0           0           0
+          9:25        8:25           8           0           1           0           1           0           0           1
+         20:38         now         259          10          15          11          14          18           7           8
+
+   Use counters                   <= 1        <= 2        <= 5       <= 10       <= 20       <= 50      <= 100       > 100
+          0:21         now           1           0           0           0           1           0           0           2
+          1:21        0:21           0           9           2           0           0           0           1           5
+          2:21        1:21           1           0           0           0           1           0           1           3
+          3:21        2:21           0           0           0           0           0           0           0           3
+          4:25        3:21           2           0           0           0           1           1           1           6
+          5:25        4:25           2           1           1           1           0           1           0           8
+          6:25        5:25           1           0           0           0           0           1           1           1
+          7:25        6:25           0           0           0           0           0           1           1           2
+          8:25        7:25           1           0           0           0           0           0           0           6
+          9:25        8:25           3           0           0           0           0           0           2           6
+         20:38         now          27          13          25         125          33          33          16          69

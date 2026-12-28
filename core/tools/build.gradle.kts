@@ -23,4 +23,11 @@ dependencies {
     api(libs.serialization.json)
     api(libs.datetime)
     testImplementation(libs.junit)
+    testImplementation(libs.conscrypt.openjdk)
+}
+
+tasks.test {
+    listOf("ADB_TEST_DEVICE", "TV_HELPER_APK").forEach { name ->
+        providers.environmentVariable(name).orNull?.let { environment(name, it) }
+    }
 }

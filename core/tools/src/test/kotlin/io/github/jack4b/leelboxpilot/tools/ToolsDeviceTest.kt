@@ -1,0 +1,48 @@
+package io.github.jack4b.leelboxpilot.tools
+
+import io.github.jack4b.leelboxpilot.adb.shell
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Pełne przejścia na prawdziwym Google TV 12. */
+class ToolsDeviceTest {
+    @Test fun `debloat i powrot do migawki`() = withDevice { c ->
+        val specs = DeviceSpecs.read(c)
+        val guard = BootloopGuard.detect(c)
+        listOf("com.google.android.apps.tv.launcherx", "com.google.android.webview", "com.google.android.inputmethod.latin")
+            .forEach { assertTrue(it, guard.isProtected(it)) }
+        val base = Snapshot.take(c, specs, 0)
+        assertTrue(base.packages.size > 80 && base.settings.getValue("global").isNotEmpty())
+
+        val disabled = DebloatPlan.create(listOf("com.android.printspooler"), guard, RemovalMethod.DISABLE)
+        val removed = DebloatPlan.create(listOf("com.google.android.play.games"), guard, RemovalMethod.UNINSTALL_FOR_USER)
+        (disabled.commands + removed.commands).forEach { assertTrue(it.command, c.shell(it.command).isSuccess) }
+
+        val changed = AppCatalog.list(c)
+        assertFalse(changed.single { it.packageName == "com.android.printspooler" }.isEnabled)
+        assertFalse(changed.single { it.packageName == "com.google.android.play.games" }.isInstalled)
+
+        val plan = base.restorePlan(changed)
+        assertEquals(2, plan.size)
+        plan.forEach { assertTrue(it.command, c.shell(it.command).isSuccess) }
+        fun state(apps: List<InstalledApp>) = apps.associate { it.packageName to (it.isEnabled to it.isInstalled) }
+        assertEquals(state(base.packages), state(AppCatalog.list(c)))
+    }
+
+    @Test fun `odczyty na zywym systemie`() = withDevice { c ->
+        val a = StatsSample.read(c)
+        val live = LiveStats.between(a, StatsSample.read(c))
+        assertEquals(4, live.coresPercent.size)
+        assertTrue(live.memory.total > 0 && live.disk != null && live.temperature != null)
+        assertEquals("com.google.android.apps.tv.launcherx/.home.HomeActivity", SystemCommands.parseComponents(c.shell(SystemCommands.LIST_HOMES).stdout).single())
+        assertTrue(Processes.parseList(c.shell(Processes.LIST).stdout).any { it.packageName == "com.google.android.gms" })
+        assertTrue(Processes.parsePss(c.shell(Processes.MEMINFO, 90_000).stdout).any { it.process == "system" })
+        assertTrue(Media.parseCodecs(c.shell(Media.CODECS).stdout).isNotEmpty())
+        assertTrue(c.shell(AppCommands.launch("com.android.tv.settings"), 60_000).isSuccess)
+        assertFalse(c.shell(AppCommands.launch("com.android.shell")).isSuccess)
+        val change = SettingChange("system", "font_scale", "1.0", "1.3")
+        DeviceSettings.restoreCommands(listOf(change)).forEach { assertTrue(c.shell(it).isSuccess) }
+    }
+}

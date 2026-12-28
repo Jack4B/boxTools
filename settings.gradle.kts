@@ -14,4 +14,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "leelbox-pilot"
-include(":core:adb", ":core:packages", ":core:tools")
+include(":core:adb", ":core:packages", ":core:tools", ":tv-helper")

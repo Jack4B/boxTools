@@ -1,0 +1,70 @@
+--------- beginning of system
+12-28 07:01:08.779   566  1848 W ActivityManager: Slow operation: 815ms so far, now at attachApplicationLocked: after updateLruProcessLocked
+--------- beginning of main
+12-28 07:01:09.120  4241  4241 I Choreographer: Skipped 53 frames!  The application may be doing too much work on its main thread.
+12-28 07:01:09.192   566  1848 W ActivityManager: Slow operation: 1228ms so far, now at attachApplicationLocked: after mServices.attachApplicationLocked
+12-28 07:01:09.233   566   624 E ActivityManager: Timeout waiting for provider com.google.android.gms/10062 for provider com.google.android.gms.fonts caller=ProcessRecord{9257f7d 4023:com.google.android.apps.tv.launcherx:coreservices/u0a56}
+12-28 07:01:09.251  4023  4177 E ActivityThread: Failed to find provider info for com.google.android.gms.fonts
+12-28 07:01:09.323   566   624 E ActivityManager: Timeout waiting for provider com.google.android.gms/10062 for provider com.google.android.gms.fonts caller=ProcessRecord{7a716bb 4104:com.google.android.apps.tv.launcherx/u0a56}
+12-28 07:01:09.333  4427  4427 D CompatibilityChangeReporter: Compat change id reported: 171979766; UID 10060; state: ENABLED
+12-28 07:01:09.334  4104  4290 E ActivityThread: Failed to find provider info for com.google.android.gms.fonts
+12-28 07:01:09.391   566   624 E ActivityManager: Timeout waiting for provider com.google.android.gms/10062 for provider com.google.android.chimera;com.google.android.gms.chimera caller=ProcessRecord{ec51057 3969:com.google.android.katniss:search/u0a60}
+12-28 07:01:09.491   566   624 E ActivityManager: Timeout waiting for provider com.google.android.gms/10062 for provider com.google.android.chimera;com.google.android.gms.chimera caller=ProcessRecord{9257f7d 4023:com.google.android.apps.tv.launcherx:coreservices/u0a56}
+12-28 07:01:09.513  3969  4201 E ActivityThread: Failed to find provider info for com.google.android.gms.chimera
+12-28 07:01:09.567  3969  4201 W DynamiteModule: Failed to retrieve remote module version.
+12-28 07:01:09.568  3969  4201 I DynamiteModule: Considering local module com.google.android.gms.measurement.dynamite:87 and remote module com.google.android.gms.measurement.dynamite:0
+12-28 07:01:09.569  3969  4201 I DynamiteModule: Selected local version of com.google.android.gms.measurement.dynamite
+12-28 07:01:09.579  4372  4372 V GraphicsEnvironment: ANGLE Developer option for 'com.google.android.tv' set to: 'default'
+12-28 07:01:09.579  4372  4372 V GraphicsEnvironment: Neither updatable production driver nor prerelease driver is supported.
+12-28 07:01:09.612  4023  4221 E ActivityThread: Failed to find provider info for com.google.android.gms.chimera
+12-28 07:01:09.613  4023  4221 W ConnectionStatusConfig: Dynamic intent resolution failed: java.lang.IllegalArgumentException: Unknown authority com.google.android.gms.chimera
+12-28 07:01:09.621   566   566 W Looper  : Slow dispatch took 613ms main h=com.android.server.job.JobSchedulerService$JobHandler c=null m=6
+12-28 07:01:09.669   566   611 W Looper  : Drained
+12-28 07:01:09.811   566   566 W Looper  : Slow delivery took 641ms main h=com.android.server.job.JobSchedulerService$JobHandler c=null m=4
+12-28 07:01:09.813   566   566 W Looper  : Drained
+12-28 07:01:09.932  4372  4372 D NetworkSecurityConfig: No Network Security Config specified, using platform default
+12-28 07:01:09.939   566   624 I DropBoxManagerService: add tag=system_server_wtf isTagEnabled=true flags=0x2
+12-28 07:01:09.996  4372  4372 D NetworkSecurityConfig: No Network Security Config specified, using platform default
+12-28 07:01:10.080  4372  4383 W droid.tv.commo: Suspending all threads took: 49.814ms
+12-28 07:01:10.088   566   624 I DropBoxManagerService: add tag=system_server_wtf isTagEnabled=true flags=0x2
+12-28 07:01:10.173   566  1983 W ContentProviderHelper: Slow operation: 118ms so far, now at getContentProviderImpl: after updateOomAdj
+12-28 07:01:10.215   566  1983 W ContentProviderHelper: Slow operation: 159ms so far, now at getContentProviderImpl: done!
+12-28 07:01:10.233  4023  4221 W ConnectionStatusConfig: Dynamic lookup for intent failed for action: com.google.android.gms.presencemanager.service.INTERNAL_IDENTITY
+12-28 07:01:10.331   566  1983 W ActivityManager: Unable to start service Intent { act=com.google.android.gms.presencemanager.service.INTERNAL_IDENTITY pkg=com.google.android.gms } U=0: not found
+12-28 07:01:10.356   566  1983 W ActivityManager: Unbind failed: could not find connection for android.os.BinderProxy@b798c9b
+12-28 07:01:10.388  4023  4221 W GmsClient: unable to connect to service: com.google.android.gms.presencemanager.service.INTERNAL_IDENTITY on com.google.android.gms
+12-28 07:01:10.434   566   624 I DropBoxManagerService: add tag=system_server_wtf isTagEnabled=true flags=0x2
+12-28 07:01:10.598   566  1983 W ContentProviderHelper: Slow operation: 62ms so far, now at getContentProviderImpl: after updateOomAdj
+12-28 07:01:10.599   566  1983 W ContentProviderHelper: Slow operation: 63ms so far, now at getContentProviderImpl: done!
+12-28 07:01:10.788   566   624 I DropBoxManagerService: add tag=system_server_wtf isTagEnabled=true flags=0x2
+12-28 07:01:10.883   566  2527 W ContentProviderHelper: Slow operation: 71ms so far, now at getContentProviderImpl: after updateOomAdj
+12-28 07:01:10.883   566  2527 W ContentProviderHelper: Slow operation: 72ms so far, now at getContentProviderImpl: done!
+12-28 07:01:11.100  2166  3972 I MediaProvider: Changed schema version on internal from 0 to 1209, 0 items taking 51995ms UUID d080daa1-99f7-46eb-9e79-49a36a32b95c
+12-28 07:01:11.456  4086  4086 W ProviderHelper: Unknown dynamite feature providerinstaller.dynamite
+12-28 07:01:11.524  4086  4086 I DynamiteModule: Considering local module com.google.android.gms.providerinstaller.dynamite:1 and remote module com.google.android.gms.providerinstaller.dynamite:0
+12-28 07:01:11.525  4086  4086 I DynamiteModule: Selected local version of com.google.android.gms.providerinstaller.dynamite
+12-28 07:01:11.736   566   926 W ProcessStats: Tracking association SourceState{93cebf system/1000 BTopFgs #1013} whose proc state 2 is better than process ProcessState{ea7698c com.google.android.apps.tv.launcherx:coreservices/10056 pkg=com.google.android.apps.tv.launcherx} proc state 3 (19 skipped)
+12-28 07:01:11.737   566   926 W ContentProviderHelper: Slow operation: 171ms so far, now at getContentProviderImpl: after updateOomAdj
+12-28 07:01:11.737   566   926 W ContentProviderHelper: Slow operation: 172ms so far, now at getContentProviderImpl: done!
+12-28 07:01:12.605  2166  3972 V MediaProvider: onOpen() for internal.db
+12-28 07:01:12.756  4427  4427 D nativeloader: classloader namespace configured for unbundled product apk. library_path=/product/priv-app/Katniss/lib/x86:/product/priv-app/Katniss/Katniss.apk!/lib/x86:/product/lib:/system/product/lib
+12-28 07:01:12.840  4300  4300 I GmsApplication: Staging modules and/or updating config
+12-28 07:01:13.070  4023  4382 E MendelPackageState: Failed to fetch after encountering old config
+12-28 07:01:13.070  4023  4382 E MendelPackageState: naj: 
+12-28 07:01:13.070  4023  4382 E MendelPackageState: 	at tk_trace.PhenotypeApi.getConfigurationSnapshot(Unknown Source:0)
+12-28 07:01:13.070  4023  4382 E MendelPackageState: 	at tk_trace.Fetching experiments for device(Unknown Source:0)
+12-28 07:01:13.070  4023  4382 E MendelPackageState: 	at tk_trace.CreatePeer(Unknown Source:0)
+12-28 07:01:13.070  4023  4382 E MendelPackageState: 	at tk_trace.onCreate TvNotificationListenerService(Unknown Source:0)
+12-28 07:01:13.070  4023  4382 E MendelPackageState: 	at tk_trace.Creating TvNotificationListenerService(Unknown Source:0)
+12-28 07:01:13.070  4023  4382 E MendelPackageState: 	Suppressed: nai: 
+12-28 07:01:13.070  4023  4382 E MendelPackageState: 		at tk_trace.PhenotypeApi.getConfigurationSnapshot(unfinished)(Unknown Source:0)
+12-28 07:01:13.200  4427  4427 V GraphicsEnvironment: ANGLE Developer option for 'com.google.android.katniss' set to: 'default'
+12-28 07:01:13.201  4427  4427 V GraphicsEnvironment: Neither updatable production driver nor prerelease driver is supported.
+12-28 07:01:13.217  4086  4086 V NativeCrypto: Registering com/google/android/gms/org/conscrypt/NativeCrypto's 295 native methods...
+12-28 07:01:13.261  4086  4100 I DynamiteModule: Considering local module com.google.android.gms.googlecertificates:7 and remote module com.google.android.gms.googlecertificates:7
+12-28 07:01:13.261  4086  4100 I DynamiteModule: Selected local version of com.google.android.gms.googlecertificates
+12-28 07:01:13.324  4427  4427 D NetworkSecurityConfig: Using Network Security Config from resource network_security_config debugBuild: false
+12-28 07:01:13.457  4427  4427 D NetworkSecurityConfig: Using Network Security Config from resource network_security_config debugBuild: false
+12-28 07:01:13.844  4300  4300 D CompatibilityChangeReporter: Compat change id reported: 160794467; UID 10062; state: ENABLED
+12-28 07:01:13.965  4300  4300 I GmsApplication: Staging modules and/or updating config already complete
+12-28 07:01:14.141  4086  4108 I SnapshotHandler: Unable to retrieve flag snapshot for com.google.android.gms.fonts, using defaults.

@@ -1,0 +1,2 @@
+-keep class io.github.jack4b.leelboxpilot.helper.Main { public static void main(java.lang.String[]); }
+-dontobfuscate

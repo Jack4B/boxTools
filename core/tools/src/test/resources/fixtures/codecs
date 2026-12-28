@@ -1,0 +1,307 @@
+-rw-r--r-- 1 root root 4362 2022-11-30 10:27 /vendor/etc/media_codecs.xml
+-rw-r--r-- 1 root root 4831 2022-11-30 10:27 /vendor/etc/media_codecs_google_audio.xml
+-rw-r--r-- 1 root root  973 2022-11-30 10:27 /vendor/etc/media_codecs_google_telephony.xml
+-rw-r--r-- 1 root root 1221 2022-11-30 10:27 /vendor/etc/media_codecs_google_tv.xml
+-rw-r--r-- 1 root root 6411 2022-11-30 10:27 /vendor/etc/media_codecs_google_video.xml
+-rw-r--r-- 1 root root 6128 2022-11-30 10:27 /vendor/etc/media_codecs_performance.xml
+ 0 registered handlers:
+
+Decoder infos by media types:
+=============================
+
+Media type 'audio/3gpp':
+  Decoder "OMX.google.amrnb.decoder" supports
+    aliases: []
+    attributes: 0: [
+      encoder: 0,
+      vendor: 0,
+      software-only: 0,
+      hw-accelerated: 0 ]
+    owner: "default"
+    rank: 16
+    profile/levels: []
+    colors: []
+    details: AMessage(what = 0x00000000) = {
+        string bitrate-range = "4750-12200"
+        string max-channel-count = "1"
+        string sample-rate-ranges = "8000"
+      }
+
+Media type 'audio/amr-wb':
+  Decoder "OMX.google.amrwb.decoder" supports
+    aliases: []
+    attributes: 0: [
+      encoder: 0,
+      vendor: 0,
+      software-only: 0,
+      hw-accelerated: 0 ]
+    owner: "default"
+    rank: 16
+    profile/levels: []
+    colors: []
+    details: AMessage(what = 0x00000000) = {
+        string bitrate-range = "6600-23850"
+        string max-channel-count = "1"
+        string sample-rate-ranges = "16000"
+      }
+
+Media type 'audio/flac':
+  Decoder "OMX.google.flac.decoder" supports
+    aliases: []
+    attributes: 0: [
+      encoder: 0,
+      vendor: 0,
+      software-only: 0,
+      hw-accelerated: 0 ]
+    owner: "default"
+    rank: 16
+    profile/levels: []
+    colors: []
+    details: AMessage(what = 0x00000000) = {
+        string bitrate-range = "1-21000000"
+        string max-channel-count = "8"
+        string sample-rate-ranges = "1-655350"
+      }
+
+Media type 'audio/g711-alaw':
+  Decoder "OMX.google.g711.alaw.decoder" supports
+    aliases: []
+    attributes: 0: [
+      encoder: 0,
+      vendor: 0,
+      software-only: 0,
+      hw-accelerated: 0 ]
+    owner: "default"
+    rank: 16
+    profile/levels: []
+    colors: []
+    details: AMessage(what = 0x00000000) = {
+        string bitrate-range = "64000"
+        string max-channel-count = "1"
+        string sample-rate-ranges = "8000-48000"
+      }
+
+Media type 'audio/g711-mlaw':
+  Decoder "OMX.google.g711.mlaw.decoder" supports
+    aliases: []
+    attributes: 0: [
+      encoder: 0,
+      vendor: 0,
+      software-only: 0,
+      hw-accelerated: 0 ]
+    owner: "default"
+    rank: 16
+    profile/levels: []
+    colors: []
+    details: AMessage(what = 0x00000000) = {
+        string bitrate-range = "64000"
+        string max-channel-count = "1"
+        string sample-rate-ranges = "8000-48000"
+      }
+
+Media type 'audio/gsm':
+  Decoder "OMX.google.gsm.decoder" supports
+    aliases: []
+    attributes: 0: [
+      encoder: 0,
+      vendor: 0,
+      software-only: 0,
+      hw-accelerated: 0 ]
+    owner: "default"
+    rank: 16
+    profile/levels: []
+    colors: []
+    details: AMessage(what = 0x00000000) = {
+        string bitrate-range = "13000"
+        string max-channel-count = "1"
+        string sample-rate-ranges = "8000"
+      }
+
+Media type 'audio/mp4a-latm':
+  Decoder "OMX.google.aac.decoder" supports
+    aliases: []
+    attributes: 0: [
+      encoder: 0,
+      vendor: 0,
+      software-only: 0,
+      hw-accelerated: 0 ]
+    owner: "default"
+    rank: 16
+    profile/levels: [
+          2/    0 (LC/??),
+          5/    0 (HE/??),
+         29/    0 (HE_PS/??),
+         23/    0 (LD/??),
+         39/    0 (ELD/??),
+         20/    0 (ERScalable/??),
+         42/    0 (XHE/??) ]
+    colors: []
+    details: AMessage(what = 0x00000000) = {
+        string bitrate-range = "8000-960000"
+        string max-channel-count = "8"
+        string sample-rate-ranges = "7350,8000,11025,12000,16000,22050,24000,32000,44100,48000"
+      }
+
+Media type 'audio/mpeg':
+  Decoder "OMX.google.mp3.decoder" supports
+    aliases: []
+    attributes: 0: [
+      encoder: 0,
+      vendor: 0,
+      software-only: 0,
+      hw-accelerated: 0 ]
+    owner: "default"
+    rank: 16
+    profile/levels: []
+    colors: []
+    details: AMessage(what = 0x00000000) = {
+        string bitrate-range = "8000-320000"
+        string max-channel-count = "2"
+        string sample-rate-ranges = "8000,11025,12000,16000,22050,24000,32000,44100,48000"
+      }
+
+Media type 'audio/opus':
+  Decoder "OMX.google.opus.decoder" supports
+    aliases: []
+    attributes: 0: [
+      encoder: 0,
+      vendor: 0,
+      software-only: 0,
+      hw-accelerated: 0 ]
+    owner: "default"
+    rank: 16
+    profile/levels: []
+    colors: []
+    details: AMessage(what = 0x00000000) = {
+        string bitrate-range = "6000-510000"
+        string max-channel-count = "8"
+        string sample-rate-ranges = "48000"
+      }
+
+Media type 'audio/raw':
+  Decoder "OMX.google.raw.decoder" supports
+    aliases: []
+    attributes: 0: [
+      encoder: 0,
+      vendor: 0,
+      software-only: 0,
+      hw-accelerated: 0 ]
+    owner: "default"
+    rank: 16
+    profile/levels: []
+    colors: []
+    details: AMessage(what = 0x00000000) = {
+        string bitrate-range = "1-10000000"
+        string max-channel-count = "8"
+        string sample-rate-ranges = "8000-192000"
+      }
+
+Media type 'audio/vorbis':
+  Decoder "OMX.google.vorbis.decoder" supports
+    aliases: []
+    attributes: 0: [
+      encoder: 0,
+      vendor: 0,
+      software-only: 0,
+      hw-accelerated: 0 ]
+    owner: "default"
+    rank: 16
+    profile/levels: []
+    colors: []
+    details: AMessage(what = 0x00000000) = {
+        string bitrate-range = "32000-500000"
+        string max-channel-count = "8"
+        string sample-rate-ranges = "8000-96000"
+      }
+
+Media type 'video/3gpp':
+  Decoder "OMX.google.h263.decoder" supports
+    aliases: []
+    attributes: 0: [
+      encoder: 0,
+      vendor: 0,
+      software-only: 0,
+      hw-accelerated: 0 ]
+    owner: "default"
+    rank: 528
+    profile/levels: [
+          1/    4 (Baseline/30),
+          1/   16 (Baseline/45),
+          8/    4 (ISWV2/30),
+          8/   16 (ISWV2/45) ]
+    colors: [
+      0x7f420888 (YUV420Flexible),
+      0x13 (YUV420Planar) ]
+    details: AMessage(what = 0x00000000) = {
+        string alignment = "2x2"
+        string bitrate-range = "1-384000"
+        int32_t feature-adaptive-playback = 0
+        string measured-frame-rate-176x144-range = "1246-1390"
+        string size-range = "2x2-352x288"
+      }
+
+Media type 'video/avc':
+  Decoder "OMX.google.h264.decoder" supports
+    aliases: []
+    attributes: 0: [
+      encoder: 0,
+      vendor: 0,
+      software-only: 0,
+      hw-accelerated: 0 ]
+    owner: "default"
+    rank: 528
+    profile/levels: [
+      65536/65536 (ConstrainedBaseline/5.2),
+          1/65536 (Baseline/5.2),
+          2/65536 (Main/5.2),
+      524288/65536 (ConstrainedHigh/5.2),
+          8/65536 (High/5.2) ]
+    colors: [
+      0x7f420888 (YUV420Flexible),
+      0x13 (YUV420Planar) ]
+    details: AMessage(what = 0x00000000) = {
+        string alignment = "2x2"
+        string bitrate-range = "1-48000000"
+        string block-count-range = "1-32768"
+        string block-size = "16x16"
+        string blocks-per-second-range = "1-1966080"
+        int32_t feature-adaptive-playback = 0
+        string measured-frame-rate-1280x720-range = "75-85"
+        string measured-frame-rate-1920x1080-range = "31-34"
+        string measured-frame-rate-320x240-range = "299-629"
+        string measured-frame-rate-720x480-range = "215-250"
+        string size-range = "2x2-4080x4080"
+      }
+
+Media type 'video/hevc':
+  Decoder "OMX.google.hevc.decoder" supports
+    aliases: []
+    attributes: 0: [
+      encoder: 0,
+      vendor: 0,
+      software-only: 0,
+      hw-accelerated: 0 ]
+    owner: "default"
+    rank: 528
+    profile/levels: [
+          1/65536 (Main/Main 5.1),
+          4/65536 (MainStill/Main 5.1) ]
+    colors: [
+      0x7f420888 (YUV420Flexible),
+      0x13 (YUV420Planar) ]
+    details: AMessage(what = 0x00000000) = {
+        string alignment = "2x2"
+        string bitrate-range = "1-10000000"
+        string block-count-range = "1-196608"
+        string block-size = "8x8"
+        string blocks-per-second-range = "1-2000000"
+        int32_t feature-adaptive-playback = 0
+        string measured-frame-rate-1280x720-range = "144-157"
+        string measured-frame-rate-1920x1080-range = "74-85"
+        string measured-frame-rate-352x288-range = "754-817"
+        string measured-frame-rate-640x360-range = "323-394"
+        string measured-frame-rate-720x480-range = "349-372"
+        string size-range = "2x2-4096x4096"
+      }
+
+Failed to write while dumping service media.player: Broken pipe
