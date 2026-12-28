@@ -7,6 +7,7 @@ import android.text.TextWatcher;
 import android.util.Log;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
+import android.widget.Button;
 import android.widget.EditText;
 
 public class Main extends Activity {
@@ -15,7 +16,17 @@ public class Main extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
-        EditText field = new EditText(this);
+        if (getIntent().getBooleanExtra("button", false)) {
+            showButton();
+            return;
+        }
+        EditText field = new EditText(this) {
+            // Tu widać klawisz, zanim dostanie go klawiatura ekranowa.
+            @Override public boolean onKeyPreIme(int code, KeyEvent e) {
+                log("PRE", e);
+                return super.onKeyPreIme(code, e);
+            }
+        };
         field.setShowSoftInputOnFocus(false);
         setContentView(field);
         field.requestFocus();
@@ -26,12 +37,35 @@ public class Main extends Activity {
         });
     }
 
+    private void showButton() {
+        Button button = new Button(this);
+        button.setText("Probe");
+        button.setFocusable(true);
+        setContentView(button);
+        button.requestFocus();
+        button.setOnClickListener(v -> Log.i(TAG, "CLICK"));
+        button.setOnLongClickListener(v -> {
+            Log.i(TAG, "LONGCLICK");
+            return true;
+        });
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean focused) {
+        super.onWindowFocusChanged(focused);
+        Log.i(TAG, "FOCUS " + focused);
+    }
+
     @Override
     public boolean dispatchKeyEvent(KeyEvent e) {
-        if (e.getKeyCode() == KeyEvent.KEYCODE_DPAD_CENTER || e.getKeyCode() == KeyEvent.KEYCODE_DPAD_DOWN) {
-            Log.i(TAG, "KEY " + e.getKeyCode() + " a" + e.getAction() + " r" + e.getRepeatCount() + " long" + e.isLongPress());
-        }
+        log("KEY", e);
         return super.dispatchKeyEvent(e);
+    }
+
+    private static void log(String kind, KeyEvent e) {
+        if (e.getKeyCode() == KeyEvent.KEYCODE_DPAD_CENTER || e.getKeyCode() == KeyEvent.KEYCODE_DPAD_DOWN) {
+            Log.i(TAG, kind + " " + e.getKeyCode() + " a" + e.getAction() + " r" + e.getRepeatCount() + " long" + e.isLongPress());
+        }
     }
 
     @Override

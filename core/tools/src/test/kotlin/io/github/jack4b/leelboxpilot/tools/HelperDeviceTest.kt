@@ -57,10 +57,24 @@ class HelperDeviceTest {
         h.key(Keys.OK, KeyAction.DOWN)
         delay(900)
         h.key(Keys.OK, KeyAction.UP)
-        val lines = c.probe { l -> l.any { it.startsWith("KEY 23 a1") } }.filter { it.startsWith("KEY 23") }
+        val all = c.probe { l -> l.any { it.startsWith("KEY 23 a1") } }
+        val lines = all.filter { it.startsWith("KEY 23") }
+        println("Zdarzenia w polu tekstowym: $all")
         assertEquals("KEY 23 a0 r0 longfalse", lines.first())
         assertTrue(lines.toString(), "KEY 23 a0 r1 longtrue" in lines)
         assertEquals("KEY 23 a1 r0 longfalse", lines.last())
+    }
+
+    @Test fun `przytrzymanie OK na przycisku to dlugie klikniecie`() = withHelper { c, h ->
+        c.shell("logcat -c; am start -W --activity-clear-task -n com.example.probe/.Main --ez button true", 60_000)
+        c.probe { "FOCUS true" in it }
+        h.key(Keys.OK, KeyAction.DOWN)
+        delay(900)
+        h.key(Keys.OK, KeyAction.UP)
+        val all = c.probe { l -> l.any { it.startsWith("KEY 23 a1") } }
+        assertTrue(all.toString(), "KEY 23 a0 r1 longtrue" in all && all.last { it.startsWith("KEY 23") }.startsWith("KEY 23 a1"))
+        assertEquals(all.toString(), 1, all.count { it == "LONGCLICK" })
+        assertTrue(all.toString(), "CLICK" !in all)
     }
 
     @Test fun `mysz i dotyk docieraja do aplikacji`() = withHelper { c, h ->
