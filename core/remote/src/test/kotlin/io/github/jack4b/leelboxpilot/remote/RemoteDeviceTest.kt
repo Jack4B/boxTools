@@ -62,6 +62,10 @@ class RemoteDeviceTest {
 
     @Test fun `OK klika a przytrzymane otwiera menu`() = withRemote(button = true) { _, p, r ->
         p.lines { "FOCUS true" in it }
+        // Po dotyku albo myszy Android zużywa pierwszy klawisz na wyjście z trybu dotykowego.
+        r.key(Keys.UP, KeyDirection.CLICK)
+        p.lines { l -> l.any { it.startsWith("KEY 19 a1") } }
+        p.mark()
         r.key(Keys.OK, KeyDirection.DOWN); r.key(Keys.OK, KeyDirection.UP)
         p.lines { "CLICK" in it }.let { assertTrue("$it", "CLICK" in it) }
         p.mark()
