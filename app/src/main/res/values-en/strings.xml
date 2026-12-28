@@ -851,4 +851,6 @@
     <string name="battery_free_text">The system interrupts the background connection less often</string>
     <string name="terminal_tv">TV</string>
     <string name="terminal_phone">Phone</string>
+    <string name="codecs_unknown">This system does not list its formats</string>
+    <string name="codecs_unknown_text">Android TV 9 and older work this way. It does not mean the box cannot play them.</string>
 </resources>

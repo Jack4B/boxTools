@@ -161,7 +161,9 @@ fun CodecsScreen(onBack: () -> Unit) {
                 item { SkeletonRows(8) }
                 return@ScreenList
             }
-            if (all) {
+            // Android 9 i starsze nie podają listy. „Brak” przy każdym formacie byłby wtedy nieprawdą.
+            if (list.isEmpty()) item("no-codecs") { Banner(t(R.string.codecs_unknown), text = t(R.string.codecs_unknown_text)) }
+            if (all && list.isNotEmpty()) {
                 item { Field(query, { query = it }, t(R.string.search), Modifier.fillMaxWidth().padding(bottom = 9.dp), "hevc") }
                 val shown = list.filter { it.name.contains(query, true) || it.mime.contains(query, true) }
                 itemsIndexed(shown) { index, codec ->
@@ -181,6 +183,7 @@ fun CodecsScreen(onBack: () -> Unit) {
                     TableRow(t(R.string.modes), screen.modes.groupBy { it.width to it.height }.map { (size, modes) -> "${size.first} × ${size.second}: ${modes.joinToString { rate(it.refreshRate) }} Hz" }.joinToString("\n"), "")
                 }
             }
+            if (list.isEmpty()) return@ScreenList
             listOf(R.string.video to VIDEO, R.string.audio to AUDIO).forEach { (title, formats) ->
                 item { SectionTitle(t(title)) }
                 itemsIndexed(formats) { index, (mime, name) ->

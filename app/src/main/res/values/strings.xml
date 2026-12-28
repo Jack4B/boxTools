@@ -878,4 +878,6 @@
     <string name="battery_free_text">System rzadziej przerywa połączenie w tle</string>
     <string name="terminal_tv">TV</string>
     <string name="terminal_phone">Telefon</string>
+    <string name="codecs_unknown">Ten system nie podaje listy formatów</string>
+    <string name="codecs_unknown_text">Tak działa Android TV 9 i starszy. To nie znaczy, że przystawka ich nie obsługuje.</string>
 </resources>

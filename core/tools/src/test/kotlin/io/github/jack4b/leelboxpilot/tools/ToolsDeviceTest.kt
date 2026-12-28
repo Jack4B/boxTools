@@ -47,7 +47,8 @@ class ToolsDeviceTest {
         assertTrue(SystemCommands.parseComponents(c.shell(SystemCommands.LIST_HOMES).stdout).isNotEmpty())
         assertTrue(Processes.parseList(c.shell(Processes.LIST).stdout).any { it.packageName == "com.google.android.gms" })
         assertTrue(Processes.parsePss(c.shell(Processes.MEMINFO, 90_000).stdout).any { it.process == "system" })
-        assertTrue(Media.parseCodecs(c.shell(Media.CODECS).stdout).isNotEmpty())
+        // Android 9 nie podaje listy kodeków; aplikacja mówi o tym wprost.
+        assertEquals(DeviceSpecs.read(c).sdk >= 29, Media.parseCodecs(c.shell(Media.CODECS).stdout).isNotEmpty())
         assertTrue(c.shell(AppCommands.launch("com.android.tv.settings"), 60_000).isSuccess)
         assertFalse(c.shell(AppCommands.launch("com.android.shell")).isSuccess)
         val change = SettingChange("system", "font_scale", "1.0", "1.3")

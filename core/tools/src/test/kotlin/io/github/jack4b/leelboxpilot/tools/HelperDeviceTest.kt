@@ -55,6 +55,20 @@ class HelperDeviceTest {
         assertTrue("TEXT[$expected$long]" in c.probe { "TEXT[$expected$long]" in it })
     }
 
+    @Test fun `najszybsze pisanie nie przestawia liter`() = withHelper { c, h ->
+        val pangram = "Pchnąć w tę łódź jeża lub ośm skrzyń fig. "
+        var expected = ""
+        repeat(4) { round ->
+            pangram.forEach { h.text(it.toString()) }
+            // Poprawka z telefonu w środku pisania: kasowanie i nowe słowo.
+            h.text("gesla")
+            h.text(TextInput.delta("gesla", "gęślą "))
+            expected += pangram + "gęślą "
+            val lines = c.probe { "TEXT[$expected]" in it }
+            assertTrue("próba $round\n" + lines.joinToString("\n"), "TEXT[$expected]" in lines)
+        }
+    }
+
     @Test fun `polskie litery w tempie czlowieka`() = withHelper { c, h ->
         delay(2_000)
         "Zażółć gęślą jaźń ".forEach { h.text(it.toString()); delay(90) }
