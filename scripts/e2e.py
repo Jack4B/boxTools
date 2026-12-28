@@ -86,16 +86,18 @@ def ok(text):
 
 
 def approve_on_tv():
-    """Potwierdza na TV pytanie o debugowanie, tak jak zrobiłby to właściciel."""
-    always = find(TV, "(?i)always allow.*")
-    if not always:
+    """Potwierdza na TV pytanie o debugowanie pilotem: zaznacza „Zawsze zezwalaj” i wybiera „Zezwól”.
+
+    uiautomator nie widzi tego okna, więc rozpoznajemy je po aktywności.
+    """
+    if "UsbDebugging" not in shell(TV, "dumpsys window | grep mCurrentFocus"):
         return False
-    shot("pytanie-na-tv")
-    shell(TV, "input tap %d %d" % always)
-    allow = find(TV, "(?i)(allow|ok)")
-    if allow:
-        shell(TV, "input tap %d %d" % allow)
-    return bool(allow)
+    time.sleep(2)
+    for key in (23, 20, 23):
+        shot(f"zgoda-na-tv-przed-{key}")
+        shell(TV, f"input keyevent {key}")
+        time.sleep(1.5)
+    return True
 
 
 def probe():
@@ -193,6 +195,8 @@ end = time.time() + 90
 while time.time() < end and not find(PHONE, r"\d+ ?%.*"):
     asked = approve_on_tv() or asked
     time.sleep(0.5)
+if not find(PHONE, r"\d+ ?%.*"):
+    print("Okno na TV:", shell(TV, "dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'"), flush=True)
 see(r"\d+ ?%.*")
 shot("pulpit")
 ok("połączenie przez adres IP" + (", klucz zatwierdzony na TV" if asked else ", TV nie pytał o zgodę"))
