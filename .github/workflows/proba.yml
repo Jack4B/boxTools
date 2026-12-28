@@ -13,8 +13,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: Google TV 12 a, id: 31a, sdk: 31, image: "system-images;android-31;google-tv;x86" }
-          - { name: Google TV 12 b, id: 31b, sdk: 31, image: "system-images;android-31;google-tv;x86", options: "-feature -Wifi,-VirtioWifi" }
+          - { name: Google TV 12 a, id: 31a, sdk: 31, image: "system-images;android-31;google-tv;x86", options: "-qemu -monitor telnet:127.0.0.1:4444,server,nowait" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
