@@ -105,6 +105,11 @@ def approve_on_tv():
     return True
 
 
+def app_keys():
+    """Klucze, którymi aplikacja przedstawiła się TV od ostatniego czyszczenia logu."""
+    return set(re.findall(r"Received public key: (\S+) leelbox-pilot@", shell(TV, "logcat -d -s AdbDebuggingManager:D")))
+
+
 def probe():
     return shell(TV, "logcat -d -s Probe:I -v raw")
 
@@ -204,6 +209,11 @@ if not find(PHONE, r"\d+ ?%.*"):
     print("Okno na TV:", shell(TV, "dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'"), flush=True)
 see(r"\d+ ?%.*")
 shot("pulpit")
+KEYS = app_keys()
+# Emulator Google TV 12 nie potrafi zapisać zgody (scripts/emulator.sh). Log jest dalej czyszczony, więc sprawdzamy od razu.
+FORGETS = "EACCES" in shell(TV, "logcat -d | grep 'Error writing key'")
+if asked and len(KEYS) != 1:
+    sys.exit(f"BŁĄD: aplikacja pokazała TV {len(KEYS)} kluczy zamiast jednego")
 ok("połączenie przez adres IP" + (", klucz zatwierdzony na TV" if asked else ", TV nie pytał o zgodę"))
 
 
@@ -354,9 +364,16 @@ def _():
 @step_of("po aktualizacji zostają ustawienia i połączenie")
 def _():
     shell(PHONE, f"am start -W -n {APP}/.MainActivity")
-    see(r"\d+ ?%.*", 60)
-    if "UsbDebugging" in shell(TV, "dumpsys window | grep mCurrentFocus"):
-        sys.exit("BŁĄD: TV znowu pyta o zgodę")
+    end = time.time() + 120
+    while time.time() < end and not find(PHONE, r"\d+ ?%.*"):
+        if approve_on_tv():
+            if not FORGETS:
+                sys.exit("BŁĄD: TV znowu pyta o zgodę")
+            print("TV nie zapisuje zgód, więc zapytał ponownie", flush=True)
+        time.sleep(1)
+    see(r"\d+ ?%.*")
+    if not app_keys() <= KEYS:
+        sys.exit("BŁĄD: po aktualizacji aplikacja ma inny klucz")
     shot("po-aktualizacji")
 
 

@@ -9,6 +9,7 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.io.ByteArrayOutputStream
@@ -36,8 +37,8 @@ class DeviceTest {
         assertEquals(ShellResult(7, "out\n", "err\n"), r)
     }
 
-    /** Nowy klucz jak w nowym telefonie: TV pyta raz, a po „Zawsze zezwalaj” już nigdy. */
-    @Test fun `TV pamieta zatwierdzony klucz`() = withDevice { c ->
+    /** Nowy klucz jak w nowym telefonie: po „Zawsze zezwalaj” system nie pyta przy kolejnym połączeniu. */
+    @Test fun `system pamieta zatwierdzony klucz`() = withDevice { c ->
         val key = AdbKey.generate()
         var questions = 0
         suspend fun connect(seconds: Int) = withTimeoutOrNull(seconds.seconds) {
@@ -48,11 +49,12 @@ class DeviceTest {
             }
         }
         suspend fun focus() = c.shell("dumpsys window | grep mCurrentFocus").stdout.trim()
-        // Układ okna zależy od wersji: „Zezwól” bywa pod polem wyboru z lewej albo z prawej strony.
-        var first: AdbConnection? = null
+        c.shell("wm dismiss-keyguard")
         val log = StringBuilder()
-        for (approve in listOf("23 20 21 23", "23 20 22 23", "23 20 23")) {
-            first = coroutineScope {
+        // Układ okna zależy od wersji i urządzenia, więc próbujemy kolejnych dróg do „Zawsze zezwalaj” i „Zezwól”.
+        for (approve in listOf("23 20 21 23", "23 20 22 23", "23 20 23", "20 23 20 23", "20 23 20 22 23", "61 62 61 61 62", "61 62 61 62")) {
+            questions = 0
+            val first = coroutineScope {
                 val pending = async { connect(25) }
                 val end = System.nanoTime() + 12_000_000_000
                 while (pending.isActive && "UsbDebugging" !in focus() && System.nanoTime() < end) delay(500)
@@ -66,19 +68,22 @@ class DeviceTest {
                 pending.await()
             }
             log.appendLine("$approve: połączono=${first != null}, pytań=$questions, okno: ${focus()}")
-            if (first != null) break
+            if (first != null) {
+                assertTrue("pierwsze połączenie nowym kluczem bez pytania", questions > 0)
+                first.use { assertEquals("ok", it.shell("echo ok").stdout.trim()) }
+                delay(2_000)
+                questions = 0
+                val second = connect(15)
+                second?.close()
+                if (second != null && questions == 0) return@withDevice
+                log.appendLine("  ponownie: połączono=${second != null}, pytań=$questions")
+            }
             c.shell("input keyevent 4")
         }
-        assertTrue(log.toString(), first != null)
-        first!!.use { assertEquals("ok", it.shell("echo ok").stdout.trim()) }
-        delay(2_000)
-
-        questions = 0
-        val second = connect(15)
-        val keys = c.shell("logcat -d | grep -E 'Error writing key|nowy-telefon' | cut -c 1-120,700-1000 | tail -n 20")
-        second?.close()
-        if (second == null) c.shell("input keyevent 4")
-        assertTrue("$log pytań=$questions\n${keys.stdout}${keys.stderr}", second != null && questions == 0)
+        val system = c.shell("logcat -d | grep 'Error writing key' | tail -n 3").stdout
+        // Emulator Androida TV 12 ma plik kluczy należący do roota, więc sam system nie może go uzupełnić.
+        assumeTrue("system nie może zapisać klucza: $system", "EACCES" !in system)
+        fail(log.toString() + system)
     }
 
     @Test fun `terminal interaktywny i Ctrl C`() = withDevice { c ->

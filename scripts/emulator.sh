@@ -31,10 +31,11 @@ for _ in $(seq 1 210); do
     adb -s "$serial" shell df -h /data
     # Emulator sam tworzy plik zatwierdzonych kluczy: jako root (Android 12 nie może wtedy dopisać następnego) i bez znaku
     # końca wiersza (następny trafia do tej samej linii). Na prawdziwym urządzeniu plik tworzy system, tak jak poniżej.
+    # Obrazy Google TV nie mają roota i tam zostaje, jak było.
     keys=/data/misc/adb/adb_keys
-    echo "Klucze ADB przed: $(adb -s "$serial" shell "su 0 sh -c 'ls -lZ $keys; wc -lc $keys'" 2>&1)"
-    adb -s "$serial" shell "su 0 sh -c 'echo >> $keys; chown system:shell $keys; chmod 640 $keys; restorecon $keys'" || echo "::warning::Nie udało się poprawić pliku kluczy emulatora $name"
-    echo "Klucze ADB po: $(adb -s "$serial" shell "su 0 sh -c 'ls -lZ $keys; wc -lc $keys'" 2>&1)"
+    if adb -s "$serial" shell 'su 0 id' >/dev/null 2>&1; then
+      adb -s "$serial" shell "su 0 sh -c 'ls -lZ $keys; wc -lc $keys; echo >> $keys; chown system:shell $keys; chmod 640 $keys; restorecon $keys; ls -lZ $keys; wc -lc $keys'"
+    fi
     exit 0
   fi
   sleep 2
