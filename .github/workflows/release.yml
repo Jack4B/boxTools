@@ -60,6 +60,7 @@ jobs:
         # Bez pamięci konfiguracji, bo zapisałaby hasła na dysku.
         run: |
           ./gradlew :app:assembleRelease -Ppilot.version="$VERSION" --no-configuration-cache
+          scripts/check-release.sh
           mkdir dist
           cp app/build/outputs/apk/release/app-release.apk "dist/leelbox-pilot-$VERSION.apk"
           "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --print-certs "dist/leelbox-pilot-$VERSION.apk"

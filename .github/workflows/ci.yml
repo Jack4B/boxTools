@@ -28,7 +28,9 @@ jobs:
       - name: Testy, lint, prywatność i debug APK
         run: ./gradlew test testDebugUnitTest lint :app:checkPrivacy assembleDebug --continue
       - name: Wydanie z R8 (bez podpisu)
-        run: ./gradlew :app:assembleRelease
+        run: |
+          ./gradlew :app:assembleRelease
+          scripts/check-release.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: leelbox-pilot-debug
