@@ -2,9 +2,12 @@ package io.github.jack4b.leelboxpilot
 
 import android.os.Looper
 import androidx.compose.ui.test.ComposeTimeoutException
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.test.core.app.ApplicationProvider
@@ -89,6 +92,16 @@ class ScreensTest : ScreenTest() {
 }
 
 class ToolScreensTest : ScreenTest() {
+    @Test fun ustawienia() {
+        start()
+        compose.onNode(hasContentDescription("Ustawienia")).performClick()
+        waitText("Wygląd"); shot("ustawienia")
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Moduł Leelbox L1")); shot("ustawienia-dodatki")
+        click("Moduł Leelbox L1")
+        compose.waitUntil(15_000) { app.graph.appSettings.value?.leelboxModule == true }
+    }
+    @Test fun modulLeelbox() { runBlocking { app.graph.settings.setLeelboxModule(true) }; start(); waitText("Leelbox L1 rozpoznany"); shot("modul-leelbox") }
+    @Test fun terminalTelefonu() { runBlocking { app.graph.settings.setShizuku(true) }; start("Narzędzia", "Terminal"); waitText("Telefon"); shot("terminal-telefon") }
     @Test fun narzedzia() { start("Narzędzia"); waitText("Debloat"); shot("narzedzia") }
     @Test fun debloat() { start("Narzędzia", "Debloat"); waitText("Najpierw kopia"); shot("debloat-1"); click("Utwórz kopię"); waitText("Kopia bazowa gotowa"); shot("debloat-2") }
     @Test fun qa() { start("Narzędzia", "Konsola QA"); waitText("Wgraj ponownie"); waitText("SnapshotHandler"); shot("qa") }

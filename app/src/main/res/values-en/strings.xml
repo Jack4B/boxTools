@@ -2,7 +2,7 @@
 <resources xmlns:tools="http://schemas.android.com/tools" tools:locale="en" tools:ignore="PluralsCandidate">
     <string name="share_label">Install on TV</string>
     <string name="share_text_label">Type on TV</string>
-    <string name="tile_label">Leelbox remote</string>
+    <string name="tile_label">TV remote</string>
     <string name="widget_remote">Remote</string>
     <string name="widget_remote_description">D-pad, volume, Back and Home</string>
     <string name="widget_macros">Macros</string>
@@ -140,7 +140,7 @@
         <item quantity="other">Found %d devices</item>
     </plurals>
     <string name="adb_help_title">How to enable debugging on the TV</string>
-    <string name="adb_help_text">Settings → System → About. Click “Android TV OS build” 7 times, go back and turn on “USB debugging” in “Developer options”. If the menu has no such items, enter the IP address and just try: many boxes ship with debugging already on.</string>
+    <string name="adb_help_text">Settings → System → About. Click the build number entry, such as “Android TV OS build”, 7 times. Go back and in “Developer options” turn on “USB debugging” and, if present, “Network debugging”. If there is only “Wireless debugging”, turn it on and pair the phone with a code. If the menu has none of these, enter the IP address and try right away, because some boxes ship with debugging already on.</string>
     <string name="allow">Allow</string>
     <string name="system_settings">System settings</string>
     <string name="cancel">Cancel</string>
@@ -166,8 +166,6 @@
     <string name="snapshot_offer_title">Save the state of your box</string>
     <string name="snapshot_offer_text">A copy of the app list and settings lets you undo changes with one tap.</string>
     <string name="snapshot_create">Save state</string>
-    <string name="mismatch_title">This is not a Leelbox L1</string>
-    <string name="mismatch_text">The specs differ from what was expected. The app uses the values read from this device.</string>
     <string name="low_memory_title">The TV is low on memory</string>
     <string name="low_memory_text">%1$s left. The system may close apps.</string>
     <string name="see_what">See what uses it</string>
@@ -570,11 +568,11 @@
     <string name="about">About</string>
     <string name="privacy">Privacy</string>
     <string name="privacy_short">No ads, analytics or accounts</string>
-    <string name="privacy_1">The app connects only to devices on your local network. Public addresses are rejected.</string>
-    <string name="privacy_2">There are no ads, statistics or crash collection. Nothing is sent to any server.</string>
+    <string name="privacy_1">The app connects to boxes only on your local network. Public addresses are rejected.</string>
+    <string name="privacy_2">There are no ads, statistics or crash collection. Updates are the only exception to the local network: once you turn them on, the app downloads new versions from GitHub and sends nothing about you.</string>
     <string name="privacy_3">The ADB key is encrypted on the phone and excluded from backups.</string>
     <string name="privacy_4">Bug reports are created on the phone. You decide who gets them.</string>
-    <string name="licenses_text">The app uses only open-source libraries: AndroidX, Jetpack Compose, Kotlin, Coil. The NOTICE file in the repository has the full list with licenses.</string>
+    <string name="licenses_text">The app uses only open-source libraries, including AndroidX, Jetpack Compose, Kotlin and Shizuku API. The NOTICE file in the repository has the full list with licenses.</string>
     <string name="source_code">Source code</string>
     <string name="app_version">Version %1$s</string>
     <string name="error_not_applied">The TV accepted the command but changed nothing</string>
@@ -822,4 +820,35 @@
     <string name="screen_home">Default home screen</string>
     <string name="screen_update">System update</string>
     <string name="screen_about">About</string>
+    <string name="mismatch_title">This does not look like a Leelbox L1</string>
+    <string name="mismatch_text">The specs differ from this model. All features keep working with the values read from the box.</string>
+    <string name="leelbox_ok_title">Leelbox L1 recognized</string>
+    <string name="leelbox_ok_text">This model\'s menu hides developer options and some settings. You can open them here.</string>
+    <string name="leelbox_module">Leelbox L1 module</string>
+    <string name="leelbox_module_text">Checks that the box matches this model and adds a dashboard shortcut to hidden settings</string>
+    <string name="extras">Extras</string>
+    <string name="updates">Updates</string>
+    <string name="update_auto">Update in the background</string>
+    <string name="update_auto_text">Checks GitHub once a day. This is the only feature that uses the internet.</string>
+    <string name="update_check">Check now</string>
+    <string name="update_check_text">If there is a new version, the app installs it and closes for a moment</string>
+    <string name="update_checking">Checking…</string>
+    <string name="update_current">You have the latest version</string>
+    <string name="update_downloading">Downloading %1$s: %2$d%%</string>
+    <string name="update_installing">Installing %1$s…</string>
+    <string name="update_ready">New version %1$s</string>
+    <string name="update_ready_text">Tap to confirm the installation</string>
+    <string name="update_failed">The update failed</string>
+    <string name="update_damaged">The downloaded file is damaged or belongs to another app</string>
+    <string name="update_server">GitHub returned code %1$d</string>
+    <string name="shizuku_text">Updates without asking, phone terminal and battery</string>
+    <string name="shizuku_missing">The Shizuku app is not on this phone</string>
+    <string name="shizuku_stopped">Shizuku is not running. Start it in its app.</string>
+    <string name="shizuku_denied">No permission in Shizuku</string>
+    <string name="shizuku_ready">Ready</string>
+    <string name="shizuku_not_ready">Shizuku is not running or has not given permission</string>
+    <string name="battery_free">No battery saving</string>
+    <string name="battery_free_text">The system interrupts the background connection less often</string>
+    <string name="terminal_tv">TV</string>
+    <string name="terminal_phone">Phone</string>
 </resources>

@@ -3,6 +3,7 @@ package io.github.jack4b.leelboxpilot.feature
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.PowerManager
 import android.provider.Settings
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,9 +21,12 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.jack4b.leelboxpilot.BuildConfig
 import io.github.jack4b.leelboxpilot.R
+import io.github.jack4b.leelboxpilot.ShizukuStatus
+import io.github.jack4b.leelboxpilot.UpdateState
 import io.github.jack4b.leelboxpilot.data.AppSettings
 import io.github.jack4b.leelboxpilot.data.HelperState
 import io.github.jack4b.leelboxpilot.data.ThemeMode
@@ -38,6 +42,16 @@ fun SettingsScreen(navigator: Navigator) {
     val helper by graph.link.helper.collectAsStateWithLifecycle()
     val link = rememberLink()
     val store = graph.settings
+    val elevated = graph.elevated
+    val shizuku by elevated.status.collectAsStateWithLifecycle()
+    val update by graph.updates.state.collectAsStateWithLifecycle()
+    var batteryFree by remember { mutableStateOf(isBatteryFree(context)) }
+    // Wracamy tu z Shizuku i z ustawień Androida, gdzie te stany mogły się zmienić.
+    LifecycleResumeEffect(Unit) {
+        elevated.refresh()
+        batteryFree = isBatteryFree(context)
+        onPauseOrDispose { }
+    }
     var showHelper by remember { mutableStateOf(false) }
     var confirmKey by remember { mutableStateOf(false) }
     var showPrivacy by remember { mutableStateOf(false) }
@@ -80,6 +94,56 @@ fun SettingsScreen(navigator: Navigator) {
                 SwitchRow(t(R.string.helper_title), settings.helperAllowed == true, { if (it) showHelper = true else graph.launch { graph.link.removeHelper() } }, subtitle = status)
             }
 
+            item { SectionTitle(t(R.string.updates)) }
+            item {
+                SwitchRow(t(R.string.update_auto), settings.updates, { enabled ->
+                    graph.launch { store.setUpdates(enabled) }
+                    // Bez tej zgody Android pyta przy każdej aktualizacji. Shizuku jej nie potrzebuje.
+                    if (enabled && !settings.shizuku && !context.packageManager.canRequestPackageInstalls()) {
+                        runCatching { context.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.fromParts("package", context.packageName, null))) }
+                    }
+                }, subtitle = t(R.string.update_auto_text), shape = groupShape(0, 2))
+            }
+            item {
+                val status = when (val u = update) {
+                    UpdateState.Idle -> t(R.string.update_check_text)
+                    UpdateState.Checking -> t(R.string.update_checking)
+                    UpdateState.Current -> t(R.string.update_current)
+                    is UpdateState.Downloading -> t(R.string.update_downloading, u.version, (u.progress * 100).toInt())
+                    is UpdateState.Installing -> t(R.string.update_installing, u.version)
+                    is UpdateState.NeedsConsent -> t(R.string.update_ready_text)
+                    is UpdateState.Failed -> u.message
+                }
+                ListRow(t(R.string.update_check), subtitle = status, shape = groupShape(1, 2), leading = { IconTile(Icons.drawable.ic_sync) }, onClick = { graph.launch { graph.updates.run() } })
+            }
+
+            item { SectionTitle(t(R.string.extras)) }
+            item {
+                val status = t(when (shizuku) {
+                    ShizukuStatus.MISSING -> R.string.shizuku_missing
+                    ShizukuStatus.STOPPED -> R.string.shizuku_stopped
+                    ShizukuStatus.DENIED -> R.string.shizuku_denied
+                    ShizukuStatus.READY -> R.string.shizuku_ready
+                })
+                SwitchRow("Shizuku", settings.shizuku, { enabled ->
+                    graph.launch { store.setShizuku(enabled) }
+                    if (enabled) when (elevated.refresh()) {
+                        ShizukuStatus.DENIED -> elevated.requestPermission()
+                        ShizukuStatus.STOPPED -> elevated.openApp()
+                        else -> Unit
+                    }
+                }, subtitle = t(R.string.shizuku_text) + "\n" + status, shape = groupShape(0, 3))
+            }
+            item {
+                SwitchRow(t(R.string.battery_free), batteryFree, { enabled ->
+                    if (settings.shizuku && shizuku == ShizukuStatus.READY) graph.launch {
+                        elevated.run("cmd deviceidle whitelist ${if (enabled) "+" else "-"}${context.packageName}")
+                        batteryFree = isBatteryFree(context)
+                    } else runCatching { context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
+                }, subtitle = t(R.string.battery_free_text), shape = groupShape(1, 3))
+            }
+            item { SwitchRow(t(R.string.leelbox_module), settings.leelboxModule, { graph.launch { store.setLeelboxModule(it) } }, subtitle = t(R.string.leelbox_module_text), shape = groupShape(2, 3)) }
+
             item { SectionTitle(t(R.string.about)) }
             item { ListRow(t(R.string.privacy), subtitle = t(R.string.privacy_short), shape = groupShape(0, 3), onClick = { showPrivacy = true }, leading = { IconTile(Icons.drawable.ic_shield) }) }
             item { ListRow(t(R.string.source_code), subtitle = "github.com/Jack4B/boxTools", shape = groupShape(1, 3), leading = { IconTile(Icons.drawable.ic_code) }, onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, REPOSITORY.toUri())) } }) }
@@ -100,5 +164,7 @@ fun SettingsScreen(navigator: Navigator) {
         PillButton(t(R.string.done), { showPrivacy = false }, Modifier.fillMaxWidth(), primary = true)
     }
 }
+
+private fun isBatteryFree(context: android.content.Context) = context.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName)
 
 private const val REPOSITORY = "https://github.com/Jack4B/boxTools"

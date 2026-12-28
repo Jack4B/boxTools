@@ -60,18 +60,11 @@ data class DeviceSpecs(
     }
 }
 
-/** Czego spodziewamy się po Leelbox L1. Służy tylko do ostrzeżenia o rozbieżności. */
+/** Moduł „Leelbox L1”: porównuje przystawkę z parametrami tego modelu. Dla innych boxów jest wyłączony. */
 object LeelboxL1 {
-    const val NAME = "Leelbox L1"
     private const val ABI = "armeabi-v7a"
     private const val SDK = 31
 
-    enum class Mismatch { ABI, SDK, RAM }
-
-    fun mismatches(specs: DeviceSpecs): Set<Mismatch> = buildSet {
-        if (specs.abis.firstOrNull() != ABI) add(Mismatch.ABI)
-        if (specs.sdk != SDK) add(Mismatch.SDK)
-        // System widzi mniej niż 4 GB, bo część rezerwuje układ graficzny.
-        if (specs.ramBytes !in 3_000_000_000..4_400_000_000) add(Mismatch.RAM)
-    }
+    // System widzi mniej niż 4 GB, bo część rezerwuje układ graficzny.
+    fun matches(specs: DeviceSpecs) = specs.abis.firstOrNull() == ABI && specs.sdk == SDK && specs.ramBytes in 3_000_000_000..4_400_000_000
 }

@@ -4,7 +4,9 @@
 
 Leelbox Pilot nie zbiera i nie wysyła żadnych danych. Nie ma konta, reklam, statystyk ani zgłaszania awarii.
 
-- **Sieć**: aplikacja łączy się wyłącznie z przystawkami w sieci lokalnej. Połączenia z adresami publicznymi blokuje kod, a nie ustawienie.
+- **Sieć**: z przystawkami aplikacja łączy się wyłącznie w sieci lokalnej. Połączenia z adresami publicznymi blokuje kod, a nie ustawienie.
+- **Aktualizacje** to jedyny wyjątek i są domyślnie wyłączone. Po włączeniu aplikacja raz dziennie pyta GitHub o najnowsze wydanie i je pobiera. „Sprawdź teraz” robi to samo jednorazowo. GitHub widzi wtedy adres IP, jak przy każdej stronie, ale nie dostaje modelu telefonu ani identyfikatora. Certyfikaty innych serwerów aplikacja odrzuca.
+- **Shizuku** jest domyślnie wyłączone. Służy do instalacji aktualizacji, poleceń wpisanych w terminalu telefonu i wyłączenia oszczędzania baterii.
 - **Klucz ADB** powstaje na telefonie, jest zaszyfrowany kluczem z Android Keystore i nie trafia do kopii zapasowych.
 - **Na telefonie** zostają: adresy i nazwy przystawek, ustawienia, historia instalacji, migawki, makra i historia terminala. Usuwa je odinstalowanie aplikacji albo wyczyszczenie jej danych.
 - **Raporty i pliki** opuszczają telefon tylko wtedy, gdy je udostępnisz. Raport zastępuje adresy IP i MAC, numery seryjne, nazwy sieci i adresy e-mail, ale treść logów warto przejrzeć przed wysłaniem. Pełny `bugreport` systemu tworzy Android i nie jest anonimizowany.
@@ -17,7 +19,9 @@ Leelbox Pilot nie zbiera i nie wysyła żadnych danych. Nie ma konta, reklam, st
 | Internet, sieć lokalna, stan sieci | połączenie z przystawką; Android nie ma osobnej zgody na sam ruch lokalny |
 | Multicast Wi-Fi | wykrywanie przystawek (mDNS) |
 | Powiadomienia, usługa na pierwszym planie | utrzymanie połączenia w tle |
-| Blokada uśpienia | wymaga jej biblioteka widżetów |
+| Blokada uśpienia | wymaga jej biblioteka zadań w tle |
+| Instalowanie aplikacji, aktualizacja bez pytania, start po restarcie | aktualizacja tej aplikacji, gdy ją włączysz |
+| Shizuku | funkcje Shizuku, gdy je włączysz i zatwierdzisz |
 | Wibracje | reakcja klawiszy pilota |
 
 Każda kompilacja sprawdza tę listę (`./gradlew :app:checkPrivacy`). Nowe uprawnienie, dostępny z zewnątrz komponent albo biblioteka spoza listy przerywa budowanie.
@@ -26,7 +30,9 @@ Każda kompilacja sprawdza tę listę (`./gradlew :app:checkPrivacy`). Nowe upra
 
 Leelbox Pilot collects and sends no data. There is no account, advertising, analytics or crash reporting.
 
-- **Network**: the app connects only to boxes on the local network. Code, not a setting, blocks public addresses.
+- **Network**: the app connects to boxes only on the local network. Code, not a setting, blocks public addresses.
+- **Updates** are the only exception and are off by default. Once on, the app asks GitHub for the latest release once a day and downloads it. "Check now" does the same once. GitHub then sees your IP address, as with any website, but gets no phone model or identifier. The app rejects certificates of other servers.
+- **Shizuku** is off by default. It installs updates, runs commands you type in the phone terminal and turns off battery saving.
 - **The ADB key** is created on the phone, encrypted with a key from Android Keystore and excluded from backups.
 - **Kept on the phone**: box addresses and names, settings, install history, snapshots, macros and terminal history. Uninstalling the app or clearing its data removes them.
 - **Reports and files** leave the phone only when you share them. A report masks IP and MAC addresses, serial numbers, network names and e-mail addresses, but read the log before you send it. Android creates the full system `bugreport`, and the app does not mask it.

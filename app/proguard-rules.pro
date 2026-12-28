@@ -6,3 +6,6 @@
 -keepclassmembers class * extends androidx.room.RoomDatabase { <init>(); }
 -keepclassmembers class * extends androidx.work.InputMerger { <init>(); }
 -keepclassmembers class * implements androidx.glance.appwidget.action.ActionCallback { <init>(); }
+
+# Tę klasę tworzy Shizuku w osobnym procesie, po nazwie.
+-keep class io.github.jack4b.leelboxpilot.PhoneShellService { <init>(); }

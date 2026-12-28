@@ -3,7 +3,7 @@
     <string name="app_name" translatable="false">Leelbox Pilot</string>
     <string name="share_label">Zainstaluj na TV</string>
     <string name="share_text_label">Wpisz na TV</string>
-    <string name="tile_label">Pilot Leelbox</string>
+    <string name="tile_label">Pilot TV</string>
     <string name="widget_remote">Pilot</string>
     <string name="widget_remote_description">D-pad, głośność, Wstecz i Home</string>
     <string name="widget_macros">Makra</string>
@@ -145,7 +145,7 @@
         <item quantity="other">Znaleziono %d urządzenia</item>
     </plurals>
     <string name="adb_help_title">Jak włączyć debugowanie na TV</string>
-    <string name="adb_help_text">Ustawienia → System → Informacje. Kliknij 7 razy „Kompilacja systemu Android TV OS”, wróć i w „Opcjach programisty” włącz „Debugowanie USB”. Jeśli menu nie ma tych pozycji, wpisz adres IP i spróbuj od razu: na wielu przystawkach debugowanie jest już włączone.</string>
+    <string name="adb_help_text">Ustawienia → System → Informacje. Kliknij 7 razy ostatnią pozycję z numerem kompilacji, np. „Kompilacja systemu Android TV OS”. Wróć i w „Opcjach programisty” włącz „Debugowanie USB” oraz, jeśli jest, „Debugowanie przez sieć”. Jeśli jest tylko „Debugowanie bezprzewodowe”, włącz je i sparuj telefon kodem. Gdy menu nie ma tych pozycji, wpisz adres IP i spróbuj od razu, bo na części przystawek debugowanie jest już włączone.</string>
     <string name="allow">Zezwól</string>
     <string name="system_settings">Ustawienia systemu</string>
     <string name="cancel">Anuluj</string>
@@ -171,8 +171,6 @@
     <string name="snapshot_offer_title">Zapisz stan przystawki</string>
     <string name="snapshot_offer_text">Kopia listy aplikacji i ustawień pozwoli jednym dotknięciem cofnąć zmiany.</string>
     <string name="snapshot_create">Zapisz stan</string>
-    <string name="mismatch_title">To nie jest Leelbox L1</string>
-    <string name="mismatch_text">Parametry różnią się od oczekiwanych. Aplikacja używa wartości odczytanych z tego urządzenia.</string>
     <string name="low_memory_title">TV ma mało wolnej pamięci</string>
     <string name="low_memory_text">Zostało %1$s. System może zamykać aplikacje.</string>
     <string name="see_what">Zobacz, co ją zajmuje</string>
@@ -593,11 +591,11 @@
     <string name="about">O aplikacji</string>
     <string name="privacy">Prywatność</string>
     <string name="privacy_short">Bez reklam, analityki i kont</string>
-    <string name="privacy_1">Aplikacja łączy się tylko z urządzeniami w Twojej sieci lokalnej. Adresy publiczne odrzuca.</string>
-    <string name="privacy_2">Nie ma reklam, statystyk ani zbierania błędów. Nic nie trafia na żaden serwer.</string>
+    <string name="privacy_1">Z przystawkami aplikacja łączy się tylko w Twojej sieci lokalnej. Adresy publiczne odrzuca.</string>
+    <string name="privacy_2">Nie ma reklam, statystyk ani zbierania błędów. Jedyny wyjątek od sieci lokalnej to aktualizacje: po ich włączeniu aplikacja pobiera z GitHuba nową wersję i niczego o Tobie nie wysyła.</string>
     <string name="privacy_3">Klucz ADB jest zaszyfrowany w telefonie i nie trafia do kopii zapasowej.</string>
     <string name="privacy_4">Raport błędu powstaje na telefonie. Sam decydujesz, komu go wysłać.</string>
-    <string name="licenses_text">Aplikacja używa wyłącznie bibliotek open source: AndroidX, Jetpack Compose, Kotlin, Coil. Pełna lista z licencjami jest w pliku NOTICE w repozytorium.</string>
+    <string name="licenses_text">Aplikacja używa wyłącznie bibliotek open source, m.in. AndroidX, Jetpack Compose, Kotlin i Shizuku API. Pełna lista z licencjami jest w pliku NOTICE w repozytorium.</string>
     <string name="source_code">Kod źródłowy</string>
     <string name="app_version">Wersja %1$s</string>
     <string name="error_not_applied">TV przyjęło polecenie, ale nic nie zmieniło</string>
@@ -849,4 +847,35 @@
     <string name="screen_home">Domyślny ekran główny</string>
     <string name="screen_update">Aktualizacja systemu</string>
     <string name="screen_about">Informacje o urządzeniu</string>
+    <string name="mismatch_title">To nie wygląda na Leelbox L1</string>
+    <string name="mismatch_text">Parametry różnią się od tego modelu. Wszystkie funkcje działają dalej na wartościach odczytanych z przystawki.</string>
+    <string name="leelbox_ok_title">Leelbox L1 rozpoznany</string>
+    <string name="leelbox_ok_text">Menu tego modelu ukrywa opcje programisty i część ustawień. Otworzysz je stąd.</string>
+    <string name="leelbox_module">Moduł Leelbox L1</string>
+    <string name="leelbox_module_text">Sprawdza zgodność z tym modelem i daje na pulpicie skrót do ukrytych ustawień</string>
+    <string name="extras">Dodatki</string>
+    <string name="updates">Aktualizacje</string>
+    <string name="update_auto">Aktualizuj w tle</string>
+    <string name="update_auto_text">Raz dziennie sprawdza GitHub. Tylko ta funkcja łączy się z internetem.</string>
+    <string name="update_check">Sprawdź teraz</string>
+    <string name="update_check_text">Gdy jest nowa wersja, aplikacja zainstaluje ją i zamknie się na chwilę</string>
+    <string name="update_checking">Sprawdzam…</string>
+    <string name="update_current">Masz najnowszą wersję</string>
+    <string name="update_downloading">Pobieram %1$s: %2$d%%</string>
+    <string name="update_installing">Instaluję %1$s…</string>
+    <string name="update_ready">Nowa wersja %1$s</string>
+    <string name="update_ready_text">Dotknij, aby potwierdzić instalację</string>
+    <string name="update_failed">Aktualizacja się nie udała</string>
+    <string name="update_damaged">Pobrany plik jest uszkodzony albo pochodzi z innej aplikacji</string>
+    <string name="update_server">GitHub odpowiedział kodem %1$d</string>
+    <string name="shizuku_text">Aktualizacje bez pytania, terminal telefonu i bateria</string>
+    <string name="shizuku_missing">Nie ma aplikacji Shizuku na telefonie</string>
+    <string name="shizuku_stopped">Shizuku nie działa. Uruchom je w jego aplikacji.</string>
+    <string name="shizuku_denied">Brak zgody w Shizuku</string>
+    <string name="shizuku_ready">Gotowe</string>
+    <string name="shizuku_not_ready">Shizuku nie działa albo nie dało zgody</string>
+    <string name="battery_free">Bez oszczędzania baterii</string>
+    <string name="battery_free_text">System rzadziej przerywa połączenie w tle</string>
+    <string name="terminal_tv">TV</string>
+    <string name="terminal_phone">Telefon</string>
 </resources>

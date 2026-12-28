@@ -1,6 +1,6 @@
 name: Emulator
 
-# Testy na prawdziwym Androidzie: protokół i narzędzia na Google TV 12 oraz pełna ścieżka telefon → TV.
+# Testy na prawdziwym Androidzie: protokół i narzędzia na kilku wersjach Androida TV oraz pełna ścieżka telefon → TV.
 on:
   push:
     branches: ["**"]
@@ -20,9 +20,17 @@ env:
 
 jobs:
   tv:
-    name: Google TV 12
+    name: ${{ matrix.name }}
     runs-on: ubuntu-24.04
     timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Android TV 9, sdk: 28, image: "system-images;android-28;android-tv;x86" }
+          - { name: Google TV 12, sdk: 31, image: "system-images;android-31;google-tv;x86" }
+          - { name: Google TV 14, sdk: 34, image: "system-images;android-34;google-tv;x86" }
+          - { name: Google TV 16, sdk: 36, image: "system-images;android-36;google-tv;x86" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -39,13 +47,14 @@ jobs:
           sudo udevadm trigger --name-match=kvm
       - name: Budowanie
         run: ./gradlew :tv-probe:assembleDebug :tv-helper:assembleRelease :core:tools:testClasses :core:adb:testClasses
-      - name: Emulator Google TV 12
+      - name: Emulator
         run: |
-          scripts/emulator.sh tv "$TV_IMAGE" tv_1080p 5554
+          scripts/emulator.sh tv "${{ matrix.image }}" tv_1080p 5554
           "$ANDROID_HOME/platform-tools/adb" -s emulator-5554 install -r tv-probe/build/outputs/apk/debug/tv-probe-debug.apk
       - name: Testy na przystawce
         env:
           ADB_TEST_DEVICE: 127.0.0.1:5555
+          ADB_TEST_SDK: ${{ matrix.sdk }}
         run: |
           export ADB_BINARY="$ANDROID_HOME/platform-tools/adb"
           export TV_HELPER_APK="$PWD/tv-helper/build/outputs/apk/release/tv-helper-release-unsigned.apk"
@@ -53,7 +62,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: raport-tv
+          name: raport-tv-${{ matrix.sdk }}
           path: |
             core/*/build/reports/tests/
             emulator-*.log
@@ -61,7 +70,7 @@ jobs:
   e2e:
     name: Telefon steruje TV
     runs-on: ubuntu-24.04
-    timeout-minutes: 50
+    timeout-minutes: 65
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -78,10 +87,20 @@ jobs:
           sudo udevadm trigger --name-match=kvm
       - name: Wydanie z R8 podpisane kluczem testowym
         run: |
-          ./gradlew :app:assembleRelease :tv-probe:assembleDebug
-          ./gradlew --stop
+          # Tylko w tym teście: aktualizacje z komputera z emulatorem zamiast z GitHuba, więc po HTTP.
+          sed -i 's#cleartextTrafficPermitted="false"#cleartextTrafficPermitted="true"#' app/src/main/res/xml/network_security.xml
           keytool -genkeypair -keystore test.keystore -storepass testtest -alias test -keyalg RSA -keysize 2048 -dname CN=Test
-          "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" sign --ks test.keystore --ks-pass pass:testtest --out app-test.apk app/build/outputs/apk/release/app-release-unsigned.apk
+          mkdir updates
+          for version in 98.0.0 99.0.0 "$(sed -n 's/^pilot.version=//p' gradle.properties)"; do
+            ./gradlew :app:assembleRelease :tv-probe:assembleDebug -Ppilot.version="$version" -Ppilot.updates=http://10.0.2.2:8000
+            "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" sign --ks test.keystore --ks-pass pass:testtest --out "updates/$version.apk" app/build/outputs/apk/release/app-release-unsigned.apk
+            cp "updates/$version.apk" app-test.apk
+          done
+          ./gradlew --stop
+      - name: Shizuku
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download --repo RikkaApps/Shizuku --pattern '*.apk' --output shizuku.apk
       - name: Emulatory
         run: |
           scripts/emulator.sh tv "$TV_IMAGE" tv_1080p 5554
@@ -89,6 +108,7 @@ jobs:
           scripts/emulator.sh telefon "$PHONE_IMAGE" pixel_6 5556 -feature GLDirectMem,HasSharedSlotsHostMemoryAllocator
           "$ANDROID_HOME/platform-tools/adb" -s emulator-5554 install -r tv-probe/build/outputs/apk/debug/tv-probe-debug.apk
           "$ANDROID_HOME/platform-tools/adb" -s emulator-5556 install -r app-test.apk
+          "$ANDROID_HOME/platform-tools/adb" -s emulator-5556 install -r shizuku.apk
       - name: Pełna ścieżka
         run: PATH="$ANDROID_HOME/platform-tools:$PATH" python3 scripts/e2e.py emulator-5556 emulator-5554
       - name: Logi telefonu

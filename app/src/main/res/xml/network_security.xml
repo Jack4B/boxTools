@@ -1,7 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <network-security-config>
-    <!-- Aplikacja nie używa HTTP. Ruch ADB to własne gniazda, dopuszczane tylko do adresów lokalnych. -->
+    <!-- Żaden serwer nie jest zaufany poza adresami GitHuba, z których przychodzą aktualizacje.
+         Ruch ADB to własne gniazda, dopuszczane tylko do adresów lokalnych. -->
     <base-config cleartextTrafficPermitted="false">
         <trust-anchors />
     </base-config>
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="false">api.github.com</domain>
+        <domain includeSubdomains="false">github.com</domain>
+        <domain includeSubdomains="false">release-assets.githubusercontent.com</domain>
+        <domain includeSubdomains="false">objects.githubusercontent.com</domain>
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </domain-config>
 </network-security-config>

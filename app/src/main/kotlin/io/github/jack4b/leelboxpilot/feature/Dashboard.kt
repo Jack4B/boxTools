@@ -72,7 +72,6 @@ data class DashboardState(
     /** Ostatnie 5 minut, pomiar co 2 s. `null` to przerwa w połączeniu. */
     val history: List<LiveStats?> = emptyList(),
     val needsSnapshot: Boolean = false,
-    val mismatches: Set<LeelboxL1.Mismatch> = emptySet(),
 )
 
 class DashboardViewModel(graph: AppGraph) : PilotViewModel(graph) {
@@ -83,7 +82,7 @@ class DashboardViewModel(graph: AppGraph) : PilotViewModel(graph) {
     init {
         onLink { link ->
             if (link != null) {
-                state.value = state.value.copy(needsSnapshot = graph.snapshots.base(link) == null, mismatches = LeelboxL1.mismatches(link.specs))
+                state.value = state.value.copy(needsSnapshot = graph.snapshots.base(link) == null)
             }
         }
         viewModelScope.launch {
@@ -172,7 +171,12 @@ fun DashboardScreen(navigator: Navigator, onInstall: () -> Unit) {
                 }
             }
             if (connected != null && settings?.helperAllowed == null) item("helper") { HelperOffer() }
-            if (connected != null && state.mismatches.isNotEmpty()) item("mismatch") { Banner(t(R.string.mismatch_title), text = t(R.string.mismatch_text), icon = Icons.drawable.ic_info) }
+            if (connected != null && settings?.leelboxModule == true) item("leelbox") {
+                val matches = LeelboxL1.matches(connected.link.specs)
+                Banner(t(if (matches) R.string.leelbox_ok_title else R.string.mismatch_title), text = t(if (matches) R.string.leelbox_ok_text else R.string.mismatch_text), icon = Icons.drawable.ic_info, actions = {
+                    PillButton(t(R.string.developer_options), { navigator.openOn(Tab.TOOLS, Route.System) })
+                })
+            }
             state.stats?.let { stats ->
                 if (stats.memory.total > 0 && stats.memory.available < stats.memory.total / 8) {
                     item("memory") {

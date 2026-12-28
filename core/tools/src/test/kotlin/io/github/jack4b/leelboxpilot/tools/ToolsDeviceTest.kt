@@ -6,23 +6,29 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Pełne przejścia na prawdziwym Google TV 12. */
+/** Pełne przejścia na prawdziwym Androidzie TV. CI uruchamia je na kilku wersjach systemu. */
 class ToolsDeviceTest {
     @Test fun `debloat i powrot do migawki`() = withDevice { c ->
         val specs = DeviceSpecs.read(c)
         val guard = BootloopGuard.detect(c)
-        listOf("com.google.android.apps.tv.launcherx", "com.google.android.webview", "com.google.android.inputmethod.latin")
-            .forEach { assertTrue(it, guard.isProtected(it)) }
+        val home = SystemCommands.parseComponents(c.shell(SystemCommands.CURRENT_HOME).stdout).first()
+        val keyboard = c.shell("settings get secure default_input_method").stdout.trim()
+        listOf(home, keyboard).forEach { assertTrue(it, '/' in it && guard.isProtected(it.substringBefore('/'))) }
+        assertTrue(guard.isProtected("com.google.android.webview"))
         val base = Snapshot.take(c, specs, 0)
-        assertTrue(base.packages.size > 80 && base.settings.getValue("global").isNotEmpty())
+        // Dwa pakiety z naszej bazy, które są na tym systemie.
+        val (first, second) = listOf("com.android.printspooler", "com.google.android.play.games", "com.google.android.videos", "com.android.wallpaperbackup", "com.google.android.tts", "com.google.android.youtube.tvmusic")
+            .filter { name -> base.packages.any { it.packageName == name && it.isEnabled && it.isInstalled } }
+        println("SDK ${specs.sdk}: $home, $first, $second")
+        assertTrue(base.packages.size > 50 && base.settings.getValue("global").isNotEmpty())
 
-        val disabled = DebloatPlan.create(listOf("com.android.printspooler"), guard, RemovalMethod.DISABLE)
-        val removed = DebloatPlan.create(listOf("com.google.android.play.games"), guard, RemovalMethod.UNINSTALL_FOR_USER)
+        val disabled = DebloatPlan.create(listOf(first), guard, RemovalMethod.DISABLE)
+        val removed = DebloatPlan.create(listOf(second), guard, RemovalMethod.UNINSTALL_FOR_USER)
         (disabled.commands + removed.commands).forEach { assertTrue(it.command, c.shell(it.command, 180_000).isSuccess) }
 
         val changed = AppCatalog.list(c)
-        assertFalse(changed.single { it.packageName == "com.android.printspooler" }.isEnabled)
-        assertFalse(changed.single { it.packageName == "com.google.android.play.games" }.isInstalled)
+        assertFalse(changed.single { it.packageName == first }.isEnabled)
+        assertFalse(changed.single { it.packageName == second }.isInstalled)
 
         val plan = base.restorePlan(changed)
         assertEquals(2, plan.size)
@@ -36,7 +42,7 @@ class ToolsDeviceTest {
         val live = LiveStats.between(a, StatsSample.read(c))
         assertEquals(c.shell("nproc").stdout.trim().toInt(), live.coresPercent.size)
         assertTrue(live.memory.total > 0 && live.disk != null && live.temperature != null)
-        assertEquals("com.google.android.apps.tv.launcherx/.home.HomeActivity", SystemCommands.parseComponents(c.shell(SystemCommands.LIST_HOMES).stdout).single())
+        assertTrue(SystemCommands.parseComponents(c.shell(SystemCommands.LIST_HOMES).stdout).isNotEmpty())
         assertTrue(Processes.parseList(c.shell(Processes.LIST).stdout).any { it.packageName == "com.google.android.gms" })
         assertTrue(Processes.parsePss(c.shell(Processes.MEMINFO, 90_000).stdout).any { it.process == "system" })
         assertTrue(Media.parseCodecs(c.shell(Media.CODECS).stdout).isNotEmpty())

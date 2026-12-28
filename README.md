@@ -2,7 +2,11 @@
 
 [Polski](README.pl.md)
 
-An Android phone app that manages a Leelbox L1 box (Google TV 12, 32-bit system) over ADB on your home network. It also works with other Android TV boxes. No ads, payments, accounts or telemetry.
+A universal remote for Android TV and Google TV boxes. The phone app controls and manages the box over ADB on your home network. No ads, payments, accounts or telemetry.
+
+**[Download the latest APK](https://github.com/Jack4B/boxTools/releases/latest)** · [Install](#install) · [Turn on ADB on the box](#turn-on-adb-on-the-box) · [Troubleshooting](#troubleshooting)
+
+**Po polsku:** [instalacja](README.pl.md#instalacja) · [włączenie ADB na boxie](README.pl.md#włączenie-adb-na-boxie)
 
 | Dashboard | Remote | Keyboard | Debloat |
 |---|---|---|---|
@@ -18,26 +22,61 @@ The app is in Polish and English. The screenshots show the Polish version.
 - **Debloat**: a snapshot first, then a preview of the exact commands, then a change you can undo with one tap.
 - **Developer options** and settings screens that the box menu does not show.
 - **Tools**: QA console (logcat, crashes, report), macros, backup, memory and processes, network, codecs, launcher, private DNS, screensaver, terminal.
+- **Extras you can turn on in Settings**: background updates, Shizuku (updates without asking, phone terminal, battery saving off) and a Leelbox L1 module.
 - Widgets, a Quick Settings tile, themes including AMOLED.
 
-## Install with Obtainium
+## Install
 
-1. Install [Obtainium](https://github.com/ImranR98/Obtainium).
-2. Add an app with the URL `https://github.com/Jack4B/boxTools`.
-3. Install it. Obtainium finds later versions by itself.
+You need a phone with Android 12 or newer. You do not install anything on the TV.
 
-You need a phone with Android 12 or newer. Each release includes a `SHA256SUMS` file.
+1. On the phone, open the [latest release](https://github.com/Jack4B/boxTools/releases/latest) and download `leelbox-pilot-….apk`.
+2. Open the downloaded file. If Android asks, allow your browser to install apps.
+3. Start the app and allow local network access and notifications.
 
-## Connect to a Leelbox L1
+**Updates:** in the app, turn on Settings → Update in the background. Or add `https://github.com/Jack4B/boxTools` to [Obtainium](https://github.com/ImranR98/Obtainium). One of the two is enough.
 
-1. Put the phone and the box on the same network. A fixed IP address set in the router works best.
-2. Turn on debugging on the TV: Settings → System → About, click "Android TV OS build" 7 times, then turn on "USB debugging" in "Developer options".
-3. Enter the IP address of the box in the app. The port is usually 5555.
-4. On the TV, tick "Always allow from this computer" and choose "Allow". Pressing down may highlight "Cancel", so press left as well.
+## Turn on ADB on the box
 
-After that the app connects by itself. If the box menu has no developer options, go straight to step 3, because many boxes ship with debugging already on. Once connected, you can turn developer options on from the phone: Tools → System.
+The app cannot turn on ADB by itself. You do it once on the TV with its own remote. Menu names differ between manufacturers.
 
-**Note:** turning off the main switch on the TV's developer options screen also turns off ADB and disconnects the phone.
+1. **Unlock developer options.** Settings → System → About. Highlight the build number (such as "Android TV OS build") and press OK 7 times.
+2. **Turn on debugging.** Go back to Settings → System → Developer options and turn on "USB debugging". If there is also "Network debugging" or "ADB over network", turn that on too.
+3. **Find the IP address of the box** in Settings → Network & Internet. Ideally, give it a fixed address in the router.
+
+Then on the phone, on the same network:
+
+4. Enter the IP address in the app. The port is usually 5555. You can also scan the network.
+5. On the TV, tick "Always allow from this computer" and choose "Allow". Pressing down may highlight "Cancel", so press left as well.
+
+After that the app connects by itself.
+
+### The box only has "Wireless debugging"
+
+Turn it on, open it and choose "Pair device with pairing code". In the app, choose "Pair with code" and copy the address, port and code. The connection port differs from the pairing port and may change after the box restarts.
+
+### The menu has no developer options
+
+The Leelbox L1 is one such box. Go straight to step 4, because some boxes ship with ADB already on. Once connected, turn developer options on from the phone: Tools → System.
+
+### ADB works only over a USB cable
+
+On a computer with [Android Platform Tools](https://developer.android.com/tools/releases/platform-tools), connect the box with a USB cable and run:
+
+```sh
+adb devices
+adb tcpip 5555
+```
+
+After the first command, approve the question on the TV. Then unplug the cable and connect from the phone. You usually have to repeat this after the box restarts. Not every box has a USB port that supports this.
+
+### Troubleshooting
+
+- **The TV does not respond:** check that both devices are on the same network. A guest network or "client isolation" in the router blocks the connection.
+- **No question on the TV:** turn debugging off and on, then connect again.
+- **The connection stopped after a change on the TV:** the main switch on the developer options screen also turns off ADB. Turn it and debugging back on.
+- **The phone drops the connection in the background:** app Settings → No battery saving.
+
+ADB gives full control over the box. Approve only your own phone, and never forward port 5555 to the internet.
 
 ## TV helper
 
@@ -52,7 +91,7 @@ Android 12 cannot type characters outside its key map or use the clipboard throu
 
 ## Privacy
 
-The app connects only to addresses on the local network and rejects public ones. Details: [PRIVACY.md](PRIVACY.md).
+The app connects to boxes only on the local network and rejects public addresses. Only the app update from GitHub uses the internet, and it is off by default. Details: [PRIVACY.md](PRIVACY.md).
 
 ## Build
 
@@ -61,5 +100,9 @@ The app connects only to addresses on the local network and rejects public ones.
 ```
 
 You need JDK 21 and the Android SDK. Design documents are in Polish: [concept](docs/00-konspekt.md), [decisions](docs/adr), [mockups](docs/ux), [releases](docs/wydania.md).
+
+## Tested systems
+
+Tests run on emulators with Android TV 9 and Google TV 12, 14 and 16. Menus and manufacturer add-ons on real boxes may differ. If something does not work, [report it](https://github.com/Jack4B/boxTools/issues) with the model and Android version.
 
 This project is not affiliated with Leelbox or Google.

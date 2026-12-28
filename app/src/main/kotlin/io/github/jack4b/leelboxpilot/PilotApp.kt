@@ -1,6 +1,8 @@
 package io.github.jack4b.leelboxpilot
 
+import android.app.Activity
 import android.app.Application
+import android.os.Bundle
 import io.github.jack4b.leelboxpilot.data.LinkState
 import io.github.jack4b.leelboxpilot.system.LinkService
 import io.github.jack4b.leelboxpilot.system.updateWidgets
@@ -18,7 +20,21 @@ open class PilotApp : Application() {
         start()
     }
 
+    /** Liczy widoczne ekrany. */
+    private inner class Visibility : ActivityLifecycleCallbacks {
+        private var started = 0
+        override fun onActivityStarted(activity: Activity) { started++; graph.isVisible = true }
+        override fun onActivityStopped(activity: Activity) { started--; graph.isVisible = started > 0 }
+        override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
+        override fun onActivityResumed(activity: Activity) = Unit
+        override fun onActivityPaused(activity: Activity) = Unit
+        override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
+        override fun onActivityDestroyed(activity: Activity) = Unit
+    }
+
     protected open fun start() {
+        registerActivityLifecycleCallbacks(Visibility())
+        graph.scope.launch { graph.settings.settings.map { it.updates }.distinctUntilChanged().collect { Updates.schedule(this@PilotApp, it) } }
         graph.files.cleanCache()
         graph.scope.launch {
             combine(graph.link.state, graph.settings.settings.map { it.keepInBackground }) { state, keep -> keep && state is LinkState.Connected }

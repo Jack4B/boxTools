@@ -3,10 +3,15 @@
 
 Użycie: scripts/e2e.py <seryjny telefonu> <seryjny TV>. Zrzuty trafiają do katalogu e2e/.
 """
+import functools
+import hashlib
+import http.server
+import json
 import pathlib
 import re
 import subprocess
 import sys
+import threading
 import time
 import xml.etree.ElementTree as ET
 
@@ -260,6 +265,93 @@ for tab in ("Apps", "Files", "Dashboard"):
         tap(tab)
         time.sleep(4)
         shot(tab.lower())
+
+# Aktualizacje: ten skrypt udaje GitHuba, a paczki to ta sama aplikacja z wyższym numerem.
+UPDATES = pathlib.Path("updates")
+SHIZUKU = "moe.shizuku.privileged.api"
+handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=UPDATES)
+threading.Thread(target=http.server.ThreadingHTTPServer(("0.0.0.0", 8000), handler).serve_forever, daemon=True).start()
+
+
+def publish(version):
+    apk = (UPDATES / f"{version}.apk").read_bytes()
+    asset = {"name": f"leelbox-pilot-{version}.apk", "size": len(apk), "digest": "sha256:" + hashlib.sha256(apk).hexdigest(),
+             "browser_download_url": f"http://10.0.2.2:8000/{version}.apk"}
+    (UPDATES / "latest.json").write_text(json.dumps({"tag_name": f"v{version}", "assets": [asset]}))
+
+
+def installed(version):
+    return f"versionName={version}" in shell(PHONE, f"dumpsys package {APP}")
+
+
+def open_settings():
+    shell(PHONE, f"am start -W -n {APP}/.MainActivity")
+    tap("Dashboard")
+    if not find(PHONE, "Appearance"):
+        shell(PHONE, "input swipe 540 900 540 1900 200")
+        tap("Settings")
+    see("Appearance|Updates|Extras")
+
+
+@step_of("aktualizacja w tle bez pytania")
+def _():
+    shell(PHONE, f"appops set {APP} REQUEST_INSTALL_PACKAGES allow")
+    publish("98.0.0")
+    # Bez sieci zadanie czeka, więc zdążymy schować aplikację. Przy otwartej aktualizacja sama odkłada się na później.
+    shell(PHONE, "cmd connectivity airplane-mode enable")
+    open_settings()
+    tap("Update in the background", scroll=True)
+    time.sleep(2)
+    shot("aktualizacje")
+    shell(PHONE, "input keyevent 3")
+    shell(PHONE, "cmd connectivity airplane-mode disable")
+    wait("nowa wersja nie zainstalowała się w tle", lambda: installed("98.0.0"), 180)
+
+
+@step_of("Shizuku: zgoda i bateria")
+def _():
+    path = shell(PHONE, f"pm path {SHIZUKU}").removeprefix("package:").rsplit("/", 1)[0]
+    print(shell(PHONE, f"{path}/lib/x86_64/libshizuku.so")[-600:], flush=True)
+    shell(PHONE, f"appops set {APP} REQUEST_INSTALL_PACKAGES deny")
+    open_settings()
+    tap("Shizuku", scroll=True)
+    time.sleep(3)
+    shot("shizuku-zgoda")
+    tap("(?i)allow all the time|allow")
+    see(r"(?s).*Ready")
+    tap("No battery saving", scroll=True)
+    wait("oszczędzanie baterii nadal działa", lambda: APP in shell(PHONE, "cmd deviceidle whitelist"))
+    shot("shizuku")
+
+
+@step_of("Shizuku: terminal telefonu")
+def _():
+    open_tools()
+    tap("Terminal", scroll=True)
+    tap("Phone")
+    time.sleep(3)
+    shell(PHONE, "input tap %d %d" % field())
+    shell(PHONE, "input text id")
+    tap("Send")
+    see(r"uid=2000\(shell\).*")
+    shot("terminal-telefonu")
+    shell(PHONE, "input keyevent 4")
+
+
+@step_of("Shizuku: aktualizacja bez pytania")
+def _():
+    publish("99.0.0")
+    open_settings()
+    tap("Check now", scroll=True)
+    wait("nowa wersja nie zainstalowała się przez Shizuku", lambda: installed("99.0.0"), 90)
+
+
+@step_of("po aktualizacji zostają ustawienia i połączenie")
+def _():
+    shell(PHONE, f"am start -W -n {APP}/.MainActivity")
+    see(r"\d+ ?%.*", 60)
+    shot("po-aktualizacji")
+
 
 if failures:
     sys.exit("Nie działa: " + ", ".join(failures))

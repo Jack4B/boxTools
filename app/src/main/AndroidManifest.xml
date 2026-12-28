@@ -11,11 +11,14 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
     <uses-permission android:name="android.permission.VIBRATE" />
-    <!-- Dokłada je WorkManager z biblioteki Glance, a aplikacja nie uruchamia niczego po starcie telefonu. -->
-    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" tools:node="remove" />
+    <!-- Aktualizacja samej aplikacji z GitHuba, domyślnie wyłączona. Po restarcie telefonu WorkManager odtwarza jej harmonogram. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <!-- Lista aplikacji z telefonu, które można wysłać na TV. Bez uprawnienia QUERY_ALL_PACKAGES. -->
     <queries>
+        <package android:name="moe.shizuku.privileged.api" />
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
@@ -121,6 +124,16 @@
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_macros" />
         </receiver>
+
+        <receiver android:name=".system.UpdateReceiver" android:exported="false" />
+
+        <!-- Shizuku przekazuje tędy dostęp. Uprawnienie wpuszcza tylko system i powłokę ADB, żadnej zwykłej aplikacji. -->
+        <provider
+            android:name="rikka.shizuku.ShizukuProvider"
+            android:authorities="${applicationId}.shizuku"
+            android:exported="true"
+            android:multiprocess="false"
+            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
 
         <provider
             android:name="androidx.core.content.FileProvider"

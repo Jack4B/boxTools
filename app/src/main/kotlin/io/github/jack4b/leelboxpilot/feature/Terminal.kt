@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import io.github.jack4b.leelboxpilot.AppGraph
+import io.github.jack4b.leelboxpilot.PhoneProcess
 import io.github.jack4b.leelboxpilot.R
 import io.github.jack4b.leelboxpilot.adb.ShellSession
 import io.github.jack4b.leelboxpilot.adb.openShell
@@ -107,15 +108,16 @@ class TerminalBuffer(private val limit: Int = 5_000) {
 
 data class TerminalState(val lines: List<String> = emptyList(), val isRunning: Boolean = false)
 
-class TerminalViewModel(graph: AppGraph, private val directory: String?) : PilotViewModel(graph) {
+class TerminalViewModel(graph: AppGraph, private val directory: String?, private val onPhone: Boolean = false) : PilotViewModel(graph) {
     val state = MutableStateFlow(TerminalState())
     val history = graph.database.tools().history().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val snippets = graph.database.tools().snippets().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     private val buffer = TerminalBuffer()
     @Volatile private var session: ShellSession? = null
+    @Volatile private var phone: PhoneProcess? = null
 
     init {
-        onLink { link ->
+        if (onPhone) act { runOnPhone() } else onLink { link ->
             if (link == null) {
                 state.value = state.value.copy(isRunning = false)
                 return@onLink
@@ -148,6 +150,32 @@ class TerminalViewModel(graph: AppGraph, private val directory: String?) : Pilot
         }
     }
 
+    /** Powłoka telefonu przez Shizuku. Nie ma pseudoterminala, więc polecenia pokazujemy sami, a Ctrl+C zaczyna nową sesję. */
+    private suspend fun runOnPhone() {
+        while (true) {
+            val shell = graph.elevated.open("sh")
+            phone = shell
+            state.value = state.value.copy(isRunning = true)
+            try {
+                kotlinx.coroutines.coroutineScope {
+                    val refresh = launch { publish() }
+                    val chunk = ByteArray(16 * 1024)
+                    while (true) {
+                        val count = runInterruptible(Dispatchers.IO) { runCatching { shell.output.read(chunk) }.getOrDefault(-1) }
+                        if (count < 0) break
+                        synchronized(buffer) { buffer.append(chunk.copyOf(count)) }
+                    }
+                    refresh.cancel()
+                }
+            } finally {
+                phone = null
+                shell.close()
+                state.value = TerminalState(synchronized(buffer) { buffer.snapshot() }, false)
+            }
+            delay(300)
+        }
+    }
+
     /** Ekran odświeżamy najwyżej 20 razy na sekundę, bo `logcat` potrafi sypać tysiącami wierszy. */
     private suspend fun publish() {
         var last: List<String> = emptyList()
@@ -161,7 +189,18 @@ class TerminalViewModel(graph: AppGraph, private val directory: String?) : Pilot
         }
     }
 
-    private fun write(text: String) = act { session?.let { s -> withContext(Dispatchers.IO) { s.write(text.encodeToByteArray()) } } ?: throw IOException(graph.app.getString(R.string.error_no_link)) }
+    private fun write(text: String) = if (onPhone) writeOnPhone(text) else act { session?.let { s -> withContext(Dispatchers.IO) { s.write(text.encodeToByteArray()) } } ?: throw IOException(graph.app.getString(R.string.error_no_link)) }
+
+    private fun writeOnPhone(text: String) = act {
+        val shell = phone ?: throw IOException(graph.app.getString(R.string.shizuku_not_ready))
+        if (text == "\u0003") {
+            synchronized(buffer) { buffer.append("^C\n".encodeToByteArray()) }
+            shell.close()
+        } else {
+            synchronized(buffer) { buffer.append("$ $text".encodeToByteArray()) }
+            withContext(Dispatchers.IO) { shell.input.write(text.encodeToByteArray()); shell.input.flush() }
+        }
+    }
 
     fun send(command: String) {
         write(command + "\n")
@@ -170,7 +209,7 @@ class TerminalViewModel(graph: AppGraph, private val directory: String?) : Pilot
 
     fun interrupt() = write("\u0003")
     fun tab(text: String) = write(text + "\t")
-    fun clear() { synchronized(buffer) { buffer.clear() }; write("\n") }
+    fun clear() { synchronized(buffer) { buffer.clear() }; if (!onPhone) write("\n") }
     fun saveSnippet(snippet: Snippet) = act { graph.database.tools().saveSnippet(snippet) }
     fun deleteSnippet(snippet: Snippet) = act { graph.database.tools().deleteSnippet(snippet) }
     fun clearHistory() = act { graph.database.tools().clearHistory() }
@@ -178,12 +217,16 @@ class TerminalViewModel(graph: AppGraph, private val directory: String?) : Pilot
 
     override fun onCleared() {
         session?.close()
+        phone?.close()
     }
 }
 
 @Composable
 fun TerminalScreen(directory: String?, onBack: () -> Unit) {
-    val model = pilotViewModel("terminal") { TerminalViewModel(it, directory) }
+    val settings by LocalGraph.current.appSettings.collectAsStateWithLifecycle()
+    var phoneChosen by rememberSaveable { mutableStateOf(false) }
+    val onPhone = phoneChosen && settings?.shizuku == true
+    val model = pilotViewModel(if (onPhone) "terminal-phone" else "terminal") { TerminalViewModel(it, directory, onPhone) }
     val state by model.state.collectAsStateWithLifecycle()
     var command by rememberSaveable { mutableStateOf("") }
     var query by rememberSaveable { mutableStateOf<String?>(null) }
@@ -200,8 +243,9 @@ fun TerminalScreen(directory: String?, onBack: () -> Unit) {
             IconAction(Icons.drawable.ic_share, t(R.string.share), model::share)
             IconAction(Icons.drawable.ic_history, t(R.string.history_and_snippets), { showLibrary = true })
         }
+        if (settings?.shizuku == true) Segments(listOf(false to t(R.string.terminal_tv), true to t(R.string.terminal_phone)), onPhone, { phoneChosen = it }, Modifier.padding(horizontal = 16.dp))
         query?.let { Field(it, { q -> query = q }, t(R.string.search_output), Modifier.fillMaxWidth().padding(horizontal = 16.dp)) }
-        if (rememberLink() == null) OfflineBanner(onBack, Modifier.padding(horizontal = 16.dp))
+        if (!onPhone && rememberLink() == null) OfflineBanner(onBack, Modifier.padding(horizontal = 16.dp))
         Box(Modifier.weight(1f).fillMaxWidth().padding(16.dp, 8.dp).clip(MaterialTheme.shapes.large).background(Color(0xFF05080A))) {
             SelectionContainer {
                 LazyColumn(Modifier.fillMaxSize(), list, PaddingValues(16.dp)) { itemsIndexed(shown) { _, line -> Text(line.ifEmpty { " " }, style = Mono, color = Color(0xFFDFE8E4)) } }
@@ -209,7 +253,7 @@ fun TerminalScreen(directory: String?, onBack: () -> Unit) {
         }
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
             PillButton("Ctrl+C", { model.interrupt() }, enabled = state.isRunning)
-            PillButton("Tab", { model.tab(command); command = "" }, enabled = state.isRunning && command.isNotEmpty())
+            if (!onPhone) PillButton("Tab", { model.tab(command); command = "" }, enabled = state.isRunning && command.isNotEmpty())
             listOf("|", "/", "-", "~", ">", "*", "$").forEach { symbol -> PillButton(symbol, { command += symbol }) }
             PillButton(t(R.string.clear), { model.clear() })
         }

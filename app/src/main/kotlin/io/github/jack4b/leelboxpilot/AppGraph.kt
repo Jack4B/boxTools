@@ -98,6 +98,11 @@ class AppGraph(
     val snapshots = Snapshots(this)
     val macros = MacroCenter(this)
     val capture = Capture(this)
+    val elevated by lazy { Elevated(app) }
+    val updates = Updates(this)
+
+    /** Czy widać któryś ekran aplikacji. Aktualizacja w tle wtedy czeka. */
+    @Volatile var isVisible = false
 
     fun message(@StringRes text: Int, vararg args: Any) {
         _messages.tryEmit(UiMessage(app.getString(text, *args)))

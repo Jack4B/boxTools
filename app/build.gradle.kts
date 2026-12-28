@@ -23,6 +23,10 @@ android {
         targetSdk = 37
         versionCode = pilotVersion.substringBefore('-').split('.').fold(0) { code, part -> code * 100 + part.toInt() }
         versionName = pilotVersion
+        // Test na emulatorze podstawia własny serwer: -Ppilot.updates=http://adres
+        val updates = providers.gradleProperty("pilot.updates").orNull
+        buildConfigField("String", "UPDATE_FEED", "\"${updates?.plus("/latest.json") ?: "https://api.github.com/repos/Jack4B/boxTools/releases/latest"}\"")
+        buildConfigField("String", "UPDATE_DOWNLOADS", "\"${updates ?: "https://github.com/Jack4B/boxTools/releases/download"}/\"")
     }
     buildFeatures { buildConfig = true }
     androidResources {
@@ -135,11 +139,13 @@ abstract class CheckPrivacy : DefaultTask() {
         val PERMISSIONS = listOf(
             "INTERNET", "ACCESS_LOCAL_NETWORK", "ACCESS_NETWORK_STATE", "CHANGE_WIFI_MULTICAST_STATE", "POST_NOTIFICATIONS",
             "FOREGROUND_SERVICE", "FOREGROUND_SERVICE_CONNECTED_DEVICE", "VIBRATE", "WAKE_LOCK",
-        ).map { "android.permission.$it" }.toSet()
+            // Aktualizacje z GitHuba i Shizuku. Obie funkcje są domyślnie wyłączone.
+            "REQUEST_INSTALL_PACKAGES", "UPDATE_PACKAGES_WITHOUT_USER_ACTION", "RECEIVE_BOOT_COMPLETED",
+        ).map { "android.permission.$it" }.toSet() + "moe.shizuku.manager.permission.API_V23"
         val EXPORTED = setOf("io.github.jack4b.leelboxpilot.MainActivity", "io.github.jack4b.leelboxpilot.system.ShareActivity")
         /** Te zgody ma tylko system, więc żadna aplikacja nie otworzy takiego komponentu. */
-        val SYSTEM_ONLY = setOf("BIND_QUICK_SETTINGS_TILE", "BIND_JOB_SERVICE", "BIND_REMOTEVIEWS", "DUMP").map { "android.permission.$it" }.toSet()
-        val GROUPS = listOf("androidx", "org.jetbrains", "org.jetbrains.kotlin", "org.jetbrains.kotlinx", "com.google.guava", "org.jspecify", "com.google.errorprone", "com.squareup.okio")
+        val SYSTEM_ONLY = setOf("BIND_QUICK_SETTINGS_TILE", "BIND_JOB_SERVICE", "BIND_REMOTEVIEWS", "DUMP", "INTERACT_ACROSS_USERS_FULL").map { "android.permission.$it" }.toSet()
+        val GROUPS = listOf("androidx", "org.jetbrains", "org.jetbrains.kotlin", "org.jetbrains.kotlinx", "com.google.guava", "org.jspecify", "com.google.errorprone", "com.squareup.okio", "dev.rikka")
     }
 }
 
@@ -182,6 +188,9 @@ dependencies {
     implementation(libs.serialization.json)
     implementation(libs.glance.appwidget)
     implementation(libs.glance.material3)
+    implementation(libs.work.runtime)
+    implementation(libs.shizuku.api)
+    implementation(libs.shizuku.provider)
     debugImplementation(libs.compose.test.manifest)
     testImplementation(platform(libs.compose.bom))
     testImplementation(libs.junit)

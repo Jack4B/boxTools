@@ -26,7 +26,7 @@ class DeviceTest {
     }
 
     @Test fun `parametry i kody wyjscia`() = withDevice { c ->
-        assertEquals("31", c.shell("getprop ro.build.version.sdk").stdout.trim())
+        assertEquals(System.getenv("ADB_TEST_SDK") ?: "31", c.shell("getprop ro.build.version.sdk").stdout.trim())
         val r = c.shell("echo out; echo err >&2; exit 7")
         assertEquals(ShellResult(7, "out\n", "err\n"), r)
     }

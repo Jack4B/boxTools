@@ -23,6 +23,10 @@ data class AppSettings(
     val lastApkUri: String? = null,
     val neverTouch: Set<String> = emptySet(),
     val cinemaPlayer: String? = null,
+    /** Jedyna funkcja, która łączy się z internetem, dlatego domyślnie wyłączona. */
+    val updates: Boolean = false,
+    val shizuku: Boolean = false,
+    val leelboxModule: Boolean = false,
 )
 
 class SettingsStore(private val store: DataStore<Preferences>) {
@@ -38,6 +42,9 @@ class SettingsStore(private val store: DataStore<Preferences>) {
             lastApkUri = p[LAST_APK],
             neverTouch = p[NEVER_TOUCH].orEmpty(),
             cinemaPlayer = p[CINEMA],
+            updates = p[UPDATES] ?: false,
+            shizuku = p[SHIZUKU] ?: false,
+            leelboxModule = p[LEELBOX] ?: false,
         )
     }
 
@@ -50,6 +57,9 @@ class SettingsStore(private val store: DataStore<Preferences>) {
     suspend fun setWelcomed() = store.edit { it[WELCOMED] = true }.let {}
     suspend fun setLastApk(uri: String) = store.edit { it[LAST_APK] = uri }.let {}
     suspend fun setCinemaPlayer(value: String) = store.edit { it[CINEMA] = value }.let {}
+    suspend fun setUpdates(value: Boolean) = store.edit { it[UPDATES] = value }.let {}
+    suspend fun setShizuku(value: Boolean) = store.edit { it[SHIZUKU] = value }.let {}
+    suspend fun setLeelboxModule(value: Boolean) = store.edit { it[LEELBOX] = value }.let {}
     suspend fun setNeverTouch(packageName: String, excluded: Boolean) = store.edit {
         val current = it[NEVER_TOUCH].orEmpty()
         it[NEVER_TOUCH] = if (excluded) current + packageName else current - packageName
@@ -66,5 +76,8 @@ class SettingsStore(private val store: DataStore<Preferences>) {
         val LAST_APK = stringPreferencesKey("last_apk")
         val NEVER_TOUCH = stringSetPreferencesKey("never_touch")
         val CINEMA = stringPreferencesKey("cinema_player")
+        val UPDATES = booleanPreferencesKey("updates")
+        val SHIZUKU = booleanPreferencesKey("shizuku")
+        val LEELBOX = booleanPreferencesKey("leelbox_module")
     }
 }

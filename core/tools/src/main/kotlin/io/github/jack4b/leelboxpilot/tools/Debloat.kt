@@ -64,7 +64,7 @@ class BootloopGuard(private val inUse: Set<String> = emptySet()) {
             // Nakładki konfiguracji: bez nich system traci ustawienia producenta.
             ".*(auto_generated_rro|\\.overlay\\.|\\.resoverlay).*", ".*\\.overlay",
             // Aktualizacje systemu i sterowniki producenta układu.
-            ".*\\.(ota|fota|systemupdate|systemupdater|updater|upgrade)(\\..*)?", "com\\.(realtek|rtk|leelbox)\\..*",
+            ".*\\.(ota|fota|systemupdate|systemupdater|updater|upgrade)(\\..*)?", "com\\.(realtek|rtk|leelbox|droidlogic|amlogic|rockchip|softwinner|allwinner|mediatek|hisilicon|broadcom|nvidia|unisoc)\\..*",
         ).map(::Regex)
 
         /** Pakiety używane w tej chwili: ekran główny, klawiatura, WebView, dostawca wygaszacza. */

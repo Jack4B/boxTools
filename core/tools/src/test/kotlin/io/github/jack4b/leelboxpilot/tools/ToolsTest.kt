@@ -23,9 +23,8 @@ class ParsersTest {
         assertTrue(specs.is32Bit)
         assertEquals("12", specs.androidRelease)
         assertEquals(3044340L * 1024, specs.ramBytes)
-        assertEquals(setOf(LeelboxL1.Mismatch.ABI), LeelboxL1.mismatches(specs))
-        val real = specs.copy(abis = listOf("armeabi-v7a", "armeabi"), ramBytes = 3_900_000_000)
-        assertTrue(LeelboxL1.mismatches(real).isEmpty())
+        assertFalse(LeelboxL1.matches(specs))
+        assertTrue(LeelboxL1.matches(specs.copy(abis = listOf("armeabi-v7a", "armeabi"), ramBytes = 3_900_000_000)))
         // Brak danych nie może udawać poprawnych wartości.
         assertEquals(0, DeviceSpecs.parse("", "", "", "").sdk)
     }

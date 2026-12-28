@@ -10,7 +10,7 @@ import java.io.File
 import java.util.Base64
 import javax.net.ssl.SSLContext
 
-/** Emulator Google TV 12 wskazany przez `ADB_TEST_DEVICE`; bez zmiennej test jest pomijany. */
+/** Emulator Androida TV wskazany przez `ADB_TEST_DEVICE`; bez zmiennej test jest pomijany. */
 fun withDevice(block: suspend (AdbConnection) -> Unit) {
     val target = System.getenv("ADB_TEST_DEVICE")
     assumeTrue("brak ADB_TEST_DEVICE", target != null)
