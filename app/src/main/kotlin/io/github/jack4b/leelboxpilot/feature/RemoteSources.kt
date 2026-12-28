@@ -12,12 +12,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -195,8 +198,10 @@ fun WifiPairSheet(onDismiss: () -> Unit) = PilotSheet(onDismiss, t(R.string.wifi
                 onDismiss()
             }
         }
+        val focus = remember { FocusRequester() }
+        LaunchedEffect(Unit) { focus.requestFocus() }
         Text(t(R.string.wifi_code_text), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Field(code, { value -> code = value.uppercase().filter { it in '0'..'9' || it in 'A'..'F' }.take(6) }, t(R.string.wifi_code), Modifier.fillMaxWidth(), "A1B2C3", KeyboardType.Password, ImeAction.Done, { if (code.length == 6) finish() }, error, mono = true)
+        Field(code, { value -> code = value.uppercase().filter { it in '0'..'9' || it in 'A'..'F' }.take(6) }, t(R.string.wifi_code), Modifier.fillMaxWidth().focusRequester(focus), "A1B2C3", KeyboardType.Password, ImeAction.Done, { if (code.length == 6) finish() }, error, mono = true)
         PillButton(t(if (busy) R.string.pairing else R.string.pair), finish, Modifier.fillMaxWidth(), enabled = code.length == 6 && !busy, primary = true)
     }
 }

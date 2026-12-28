@@ -18,6 +18,7 @@ Instalacja i włączenie ADB na boxie krok po kroku: [po polsku](https://github.
 
 ### Naprawiono
 - Przytrzymanie przycisku zasilania mogło zrestartować Androida 12, a na nowszych TV wyłączało je bez pytania. Teraz przycisk tylko usypia i budzi TV.
+- Klawiatura telefonu zasłaniała pola i przyciski w wysuwanych arkuszach. Teraz arkusz podnosi się nad nią.
 
 ### Funkcje
 - Pilot, touchpad, pisanie na żywo i wklejanie, podgląd ekranu, zrzuty i nagrania.

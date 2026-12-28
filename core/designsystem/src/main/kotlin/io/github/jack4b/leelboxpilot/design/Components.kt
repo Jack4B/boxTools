@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -357,7 +358,8 @@ fun PilotSheet(onDismiss: () -> Unit, title: String? = null, scrollable: Boolean
     contentWindowInsets = { WindowInsets(0) },
 ) {
     Column(
-        (if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier).padding(horizontal = 16.dp).navigationBarsPadding().padding(bottom = 16.dp),
+        // Odstęp na klawiaturę jest poza przewijaniem, więc zaznaczone pole i przyciski zostają nad nią.
+        Modifier.imePadding().then(if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier).padding(horizontal = 16.dp).navigationBarsPadding().padding(bottom = 16.dp),
         Arrangement.spacedBy(12.dp),
     ) {
         if (title != null) Text(title, Modifier.padding(horizontal = 8.dp).semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
