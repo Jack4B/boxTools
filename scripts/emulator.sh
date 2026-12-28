@@ -1,14 +1,26 @@
 #!/usr/bin/env bash
 # Tworzy i uruchamia emulator: scripts/emulator.sh <nazwa> <obraz systemu> <profil urządzenia> <port konsoli>
 set -euo pipefail
-name=$1 image=$2 device=$3 port=$4
+name=$1 image=$2 device=$3 port=$4 serial="emulator-$4" log="emulator-$1.log"
 export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
-(yes || true) | sdkmanager --licenses >/dev/null 2>&1 || true
+# Na maszynach GitHuba avdmanager i emulator domyślnie używają różnych katalogów.
+export ANDROID_AVD_HOME="$HOME/.android/avd"
+mkdir -p "$ANDROID_AVD_HOME"
+
+(yes 2>/dev/null || true) | sdkmanager --licenses >/dev/null 2>&1 || true
 sdkmanager --install emulator platform-tools "$image" >/dev/null
 adb start-server
 echo no | avdmanager create avd --force --name "$name" --package "$image" --device "$device"
-nohup emulator -avd "$name" -port "$port" -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu swiftshader_indirect -memory 3072 >"emulator-$name.log" 2>&1 &
-timeout 420 adb -s "emulator-$port" wait-for-device
-timeout 420 bash -c "until [ \"\$(adb -s emulator-$port shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')\" = 1 ]; do sleep 2; done"
-adb -s "emulator-$port" shell input keyevent 224
-adb -s "emulator-$port" shell getprop ro.build.fingerprint
+nohup emulator -avd "$name" -port "$port" -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu swiftshader_indirect -memory 3072 >"$log" 2>&1 &
+pid=$!
+
+for _ in $(seq 1 210); do
+  if ! kill -0 "$pid" 2>/dev/null; then echo "::error::Emulator $name zakończył się przed startem"; cat "$log"; exit 1; fi
+  if [ "$(timeout 10 adb -s "$serial" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; then
+    adb -s "$serial" shell input keyevent 224
+    adb -s "$serial" shell getprop ro.build.fingerprint
+    exit 0
+  fi
+  sleep 2
+done
+echo "::error::Emulator $name nie wystartował na czas"; adb devices; tail -50 "$log"; exit 1
