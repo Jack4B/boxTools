@@ -70,10 +70,18 @@ def wait(what, check, seconds=30):
 
 
 def tap(pattern, seconds=30, scroll=False, serial=PHONE):
+    seen, up = None, False
+
     def look():
+        nonlocal seen, up
         spot = find(serial, pattern)
         if not spot and scroll:
-            shell(serial, "input swipe 540 1700 540 900 300")
+            # Lista, która już się nie rusza, jest na końcu. Element mógł dojść wyżej po wczytaniu danych.
+            now = [n.get("text") for n in nodes(serial)]
+            if now == seen:
+                up = not up
+            seen = now
+            shell(serial, "input swipe 540 900 540 1700 300" if up else "input swipe 540 1700 540 900 300")
         return spot
     x, y = wait(f"nie ma „{pattern}”", look, seconds)
     shell(serial, f"input tap {x} {y}")
