@@ -27,8 +27,14 @@ import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.KeyStore
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
+import javax.net.ssl.HttpsURLConnection
+import javax.net.ssl.SSLContext
+import javax.net.ssl.TrustManagerFactory
+
+internal fun isGitHub(host: String) = host == "github.com" || host == "api.github.com" || host.endsWith(".githubusercontent.com")
 
 data class AppRelease(val version: String, val url: String, val size: Long, val sha256: String)
 
@@ -51,7 +57,7 @@ sealed interface UpdateState {
 
 /**
  * Aktualizacja samej aplikacji z GitHub Releases. To jedyny ruch poza sieć lokalną: tylko po włączeniu
- * albo po dotknięciu „Sprawdź teraz”, a certyfikaty innych serwerów odrzuca `network_security.xml`.
+ * albo po dotknięciu „Sprawdź teraz”, a reszta aplikacji odrzuca certyfikaty wszystkich serwerów.
  * Obcej paczki nie da się podstawić, bo Android przyjmie tylko podpis tym samym kluczem.
  */
 class Updates(
@@ -91,7 +97,25 @@ class Updates(
         }
     }
 
+    /**
+     * Reszta aplikacji nie ufa żadnemu serwerowi (`network_security.xml`). Tylko to połączenie zna certyfikaty systemowe,
+     * bez dodanych przez użytkownika, i tylko dla adresów GitHuba.
+     */
+    private val sockets by lazy {
+        val system = KeyStore.getInstance("AndroidCAStore").apply { load(null) }
+        val trusted = KeyStore.getInstance(KeyStore.getDefaultType()).apply { load(null) }
+        system.aliases().asSequence().filter { it.startsWith("system:") }.forEach { trusted.setCertificateEntry(it, system.getCertificate(it)) }
+        val trust = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm()).apply { init(trusted) }
+        SSLContext.getInstance("TLS").apply { init(null, trust.trustManagers, null) }.socketFactory
+    }
+
     private fun open(url: String) = (URL(url).openConnection() as HttpURLConnection).apply {
+        if (this is HttpsURLConnection) {
+            sslSocketFactory = sockets
+            // Działa też przy każdym przekierowaniu, więc połączenie nie wyjdzie poza GitHuba.
+            val verifier = hostnameVerifier
+            setHostnameVerifier { host, session -> isGitHub(host) && verifier.verify(host, session) }
+        }
         connectTimeout = 20_000
         readTimeout = 30_000
         // Domyślny nagłówek podaje model telefonu i wersję systemu.

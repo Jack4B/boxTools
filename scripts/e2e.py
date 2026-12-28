@@ -286,6 +286,8 @@ def installed(version):
 
 def open_settings():
     shell(PHONE, f"am start -W -n {APP}/.MainActivity")
+    if not find(PHONE, "Dashboard"):
+        shell(PHONE, "input keyevent 4")  # Klawiatura zasłania zakładki.
     tap("Dashboard")
     if not find(PHONE, "Appearance"):
         shell(PHONE, "input swipe 540 900 540 1900 200")
@@ -351,6 +353,26 @@ def _():
     shell(PHONE, f"am start -W -n {APP}/.MainActivity")
     see(r"\d+ ?%.*", 60)
     shot("po-aktualizacji")
+
+
+@step_of("prawdziwy GitHub po HTTPS")
+def _():
+    # Wydanie z adresem GitHuba, a nie tego skryptu. Każda odpowiedź serwera dowodzi, że zaufanie do certyfikatów działa:
+    # 404 przychodzi przed pierwszym wydaniem, 403 po wyczerpaniu limitu zapytań wspólnego adresu.
+    adb(PHONE, "uninstall", APP)
+    print(adb(PHONE, "install", "app-github.apk"), flush=True)
+    shell(PHONE, f"am start -W -n {APP}/.MainActivity")
+    see("Get started", 60)
+    tap_until("Get started", lambda: not find(PHONE, "Get started"), "przycisk na powitaniu nie działa")
+    for _ in range(10):
+        spot = find(PHONE, "Allow|While using the app")
+        if spot:
+            shell(PHONE, "input tap %d %d" % spot)
+        time.sleep(1)
+    open_settings()
+    tap("Check now", scroll=True)
+    see("You have the latest version|GitHub returned code 40[34]|Downloading .*|Installing .*", 60)
+    shot("github")
 
 
 if failures:

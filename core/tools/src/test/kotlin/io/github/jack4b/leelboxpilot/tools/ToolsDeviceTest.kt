@@ -49,7 +49,10 @@ class ToolsDeviceTest {
         assertTrue(Processes.parsePss(c.shell(Processes.MEMINFO, 90_000).stdout).any { it.process == "system" })
         // Android 9 nie podaje listy kodeków; aplikacja mówi o tym wprost.
         assertEquals(DeviceSpecs.read(c).sdk >= 29, Media.parseCodecs(c.shell(Media.CODECS).stdout).isNotEmpty())
-        assertTrue(c.shell(AppCommands.launch("com.android.tv.settings"), 60_000).isSuccess)
+        // Ustawienia nie na każdym systemie mają ikonę, więc bierzemy pierwszą aplikację z ekranu głównego TV.
+        val onTv = SystemCommands.parseComponents(c.shell("cmd package query-activities --brief --user 0 -a android.intent.action.MAIN -c android.intent.category.LEANBACK_LAUNCHER").stdout)
+        val launched = c.shell(AppCommands.launch(onTv.first().substringBefore('/')), 60_000)
+        assertTrue("$onTv\n$launched", launched.isSuccess)
         assertFalse(c.shell(AppCommands.launch("com.android.shell")).isSuccess)
         val change = SettingChange("system", "font_scale", "1.0", "1.3")
         DeviceSettings.restoreCommands(listOf(change)).forEach { assertTrue(c.shell(it).isSuccess) }

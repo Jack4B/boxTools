@@ -1,17 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <network-security-config>
-    <!-- Żaden serwer nie jest zaufany poza adresami GitHuba, z których przychodzą aktualizacje.
+    <!-- Żaden serwer nie jest zaufany. Wyjątek dla GitHuba ma w kodzie tylko klasa Updates: reguły dla wybranych
+         adresów w tym pliku sprawiają, że Android nie uruchamia usługi Shizuku.
          Ruch ADB to własne gniazda, dopuszczane tylko do adresów lokalnych. -->
     <base-config cleartextTrafficPermitted="false">
         <trust-anchors />
     </base-config>
-    <domain-config cleartextTrafficPermitted="false">
-        <domain includeSubdomains="false">api.github.com</domain>
-        <domain includeSubdomains="false">github.com</domain>
-        <domain includeSubdomains="false">release-assets.githubusercontent.com</domain>
-        <domain includeSubdomains="false">objects.githubusercontent.com</domain>
-        <trust-anchors>
-            <certificates src="system" />
-        </trust-anchors>
-    </domain-config>
 </network-security-config>

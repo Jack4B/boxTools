@@ -63,6 +63,11 @@ class UpdatesTest {
         }
     }
 
+    @Test fun `aktualizacje lacza sie tylko z GitHubem`() {
+        listOf("github.com", "api.github.com", "release-assets.githubusercontent.com").forEach { assertTrue(it, isGitHub(it)) }
+        listOf("github.com.example.org", "evilgithub.com", "githubusercontent.com.example.org", "evilgithubusercontent.com", "example.org").forEach { assertFalse(it, isGitHub(it)) }
+    }
+
     @Test fun `ta sama wersja niczego nie pobiera`() = runBlocking {
         publish("0.9.0", ByteArray(10))
         assertFalse(updates.run())

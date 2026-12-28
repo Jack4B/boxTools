@@ -152,8 +152,18 @@ class TerminalViewModel(graph: AppGraph, private val directory: String?, private
 
     /** Powłoka telefonu przez Shizuku. Nie ma pseudoterminala, więc polecenia pokazujemy sami, a Ctrl+C zaczyna nową sesję. */
     private suspend fun runOnPhone() {
+        var failed = false
         while (true) {
-            val shell = graph.elevated.open("sh")
+            val shell = try {
+                graph.elevated.open("sh")
+            } catch (e: IOException) {
+                // O problemie mówimy raz, a potem czekamy, aż Shizuku ruszy.
+                if (!failed) graph.report(e)
+                failed = true
+                delay(3_000)
+                continue
+            }
+            failed = false
             phone = shell
             state.value = state.value.copy(isRunning = true)
             try {

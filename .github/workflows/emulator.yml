@@ -93,13 +93,16 @@ jobs:
           sudo udevadm trigger --name-match=kvm
       - name: Wydanie z R8 podpisane kluczem testowym
         run: |
+          mkdir updates
+          signer="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner"
+          keytool -genkeypair -keystore test.keystore -storepass testtest -alias test -keyalg RSA -keysize 2048 -dname CN=Test
+          ./gradlew :app:assembleRelease
+          "$signer" sign --ks test.keystore --ks-pass pass:testtest --out app-github.apk app/build/outputs/apk/release/app-release-unsigned.apk
           # Tylko w tym teście: aktualizacje z komputera z emulatorem zamiast z GitHuba, więc po HTTP.
           sed -i 's#cleartextTrafficPermitted="false"#cleartextTrafficPermitted="true"#' app/src/main/res/xml/network_security.xml
-          keytool -genkeypair -keystore test.keystore -storepass testtest -alias test -keyalg RSA -keysize 2048 -dname CN=Test
-          mkdir updates
           for version in 98.0.0 99.0.0 "$(sed -n 's/^pilot.version=//p' gradle.properties)"; do
             ./gradlew :app:assembleRelease :tv-probe:assembleDebug -Ppilot.version="$version" -Ppilot.updates=http://10.0.2.2:8000
-            "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" sign --ks test.keystore --ks-pass pass:testtest --out "updates/$version.apk" app/build/outputs/apk/release/app-release-unsigned.apk
+            "$signer" sign --ks test.keystore --ks-pass pass:testtest --out "updates/$version.apk" app/build/outputs/apk/release/app-release-unsigned.apk
             cp "updates/$version.apk" app-test.apk
           done
           ./gradlew --stop
