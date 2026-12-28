@@ -13,8 +13,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: Google TV 12 a, id: 31a, sdk: 31, image: "system-images;android-31;google-tv;x86", options: "-feature -Wifi" }
-          - { name: Google TV 12 b, id: 31b, sdk: 31, image: "system-images;android-31;google-tv;x86", options: "-feature -VirtioWifi" }
+          - { name: Google TV 12, id: 31, sdk: 31, image: "system-images;android-31;google-tv;x86", options: "-feature -Wifi,-VirtioWifi" }
           - { name: Google TV 14, id: 34, sdk: 34, image: "system-images;android-34;google-tv;x86" }
           - { name: Google TV 16, id: 36, sdk: 36, image: "system-images;android-36;google-tv;x86" }
     steps:

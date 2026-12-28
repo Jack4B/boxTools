@@ -88,11 +88,18 @@ class RemoteDeviceTest {
         val lines = p.lines { l -> l.any { it.startsWith("PRE ${Keys.MOVE_END} a1") } }
         val missing = codes.filter { code -> lines.none { it.startsWith("PRE $code a1") } }
         println("Wi-Fi, nie dotarły: $missing; głośność ${r.volume.value}")
-        for (code in listOf(Keys.GUIDE, Keys.SEARCH, Keys.ASSIST, Keys.SETTINGS, Keys.INPUT_SOURCE, Keys.APP_SWITCH, Keys.HOME)) {
+        println(c.shell("getevent -lp 2>/dev/null | grep -A45 virtual-remote").stdout)
+        suspend fun level() = c.shell("cmd media_session volume --stream 3 --get 2>&1 | grep 'volume is'; dumpsys audio | grep -A6 'STREAM_MUSIC:' | head -7 | tr '\n' ' '").stdout.trim()
+        println("głośność przed: ${r.volume.value} ${level()}")
+        for (code in listOf(Keys.VOLUME_UP, Keys.VOLUME_UP, Keys.VOLUME_UP, Keys.VOLUME_DOWN, Keys.MUTE, Keys.MUTE)) {
+            r.key(code, KeyDirection.CLICK); delay(700)
+            println("głośność po $code: ${r.volume.value} ${level().take(60)}")
+        }
+        for (code in listOf(Keys.GUIDE, Keys.SEARCH, Keys.ASSIST, Keys.SETTINGS, Keys.INPUT_SOURCE, Keys.APP_SWITCH, Keys.HDMI_1, Keys.INFO, Keys.TAB)) for (wifi in listOf(true, false)) {
             p.open(button = true)
-            r.key(code, KeyDirection.CLICK)
-            delay(2_000)
-            println("po $code: ${c.shell("dumpsys window | grep mCurrentFocus").stdout.trim()} ${p.lines { true }.filter { it.startsWith("PRE $code") }}")
+            if (wifi) r.key(code, KeyDirection.CLICK) else c.shell("input keyevent $code")
+            delay(1_500)
+            println("po $code wifi=$wifi: ${c.shell("dumpsys window | grep mCurrentFocus").stdout.trim()} ${p.lines { true }.filter { it.startsWith("PRE $code") }}")
         }
         assertTrue("$missing", (missing - setOf(Keys.VOLUME_UP, Keys.VOLUME_DOWN, Keys.MUTE)).isEmpty())
     }
