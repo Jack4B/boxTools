@@ -16,7 +16,7 @@ concurrency:
 
 env:
   TV_IMAGE: system-images;android-31;google-tv;x86
-  PHONE_IMAGE: system-images;android-37.2;google_apis_ps16k;x86_64
+  PHONE_IMAGE: system-images;android-37.2;google_apis;x86_64
 
 jobs:
   tv:
@@ -85,8 +85,8 @@ jobs:
       - name: Emulatory
         run: |
           scripts/emulator.sh tv "$TV_IMAGE" tv_1080p 5554
-          # Odczyt grafiki przez DMA przerywa pracę surfaceflingera w obrazie Androida 17, więc wyłączamy to, na czym się opiera.
-          scripts/emulator.sh telefon "$PHONE_IMAGE" pixel_6 5556 -feature -HasSharedSlotsHostMemoryAllocator,-GLDirectMem
+          # Bez GLDirectMem system telefonu pada przy każdym odczycie obrazu z ekranu, a domyślnie jest wyłączone.
+          scripts/emulator.sh telefon "$PHONE_IMAGE" pixel_6 5556 -feature GLDirectMem
           "$ANDROID_HOME/platform-tools/adb" -s emulator-5554 install -r tv-probe/build/outputs/apk/debug/tv-probe-debug.apk
           "$ANDROID_HOME/platform-tools/adb" -s emulator-5556 install -r app-test.apk
       - name: Pełna ścieżka
