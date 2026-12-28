@@ -64,7 +64,7 @@
     <string name="net_wifi_speed">%1$s, łącze %2$d Mb/s, sygnał %3$d dBm</string>
     <string name="net_ping_result">Router odpowiada średnio w %1$.1f ms, utracone pakiety: %2$d%%</string>
     <string name="approval_title">Potwierdź na TV</string>
-    <string name="approval_text">Na TV pojawiło się pytanie o debugowanie. Zaznacz „Zawsze zezwalaj z tego komputera” i wybierz „Zezwól”.</string>
+    <string name="approval_text">Na TV pojawiło się pytanie o debugowanie. Zaznacz „Zawsze zezwalaj z tego komputera” i wybierz „Zezwól”. Uwaga: przycisk w dół może podświetlić „Anuluj”, wtedy naciśnij jeszcze w lewo.</string>
     <string name="connecting_to">Łączę z %1$s</string>
     <string name="retry_now">Spróbuj teraz</string>
     <string name="connect">Połącz</string>

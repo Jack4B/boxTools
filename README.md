@@ -33,7 +33,7 @@ You need a phone with Android 12 or newer. Each release includes a `SHA256SUMS` 
 1. Put the phone and the box on the same network. A fixed IP address set in the router works best.
 2. Turn on debugging on the TV: Settings → System → About, click "Android TV OS build" 7 times, then turn on "USB debugging" in "Developer options".
 3. Enter the IP address of the box in the app. The port is usually 5555.
-4. On the TV, select "Always allow from this computer" and confirm.
+4. On the TV, tick "Always allow from this computer" and choose "Allow". Pressing down may highlight "Cancel", so press left as well.
 
 After that the app connects by itself. If the box menu has no developer options, go straight to step 3, because many boxes ship with debugging already on. Once connected, you can turn developer options on from the phone: Tools → System.
 

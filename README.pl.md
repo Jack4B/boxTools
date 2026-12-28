@@ -31,7 +31,7 @@ Wymagany jest telefon z Androidem 12 lub nowszym. Sumy kontrolne są w pliku `SH
 1. Połącz telefon i przystawkę z tą samą siecią. Przystawce najlepiej nadać w routerze stały adres IP.
 2. Na TV włącz debugowanie: Ustawienia → System → Informacje, kliknij 7 razy „Kompilacja systemu Android TV OS”, a potem w „Opcjach programisty” włącz „Debugowanie USB”.
 3. W aplikacji wpisz adres IP przystawki. Port to zwykle 5555.
-4. Na TV zaznacz „Zawsze zezwalaj z tego komputera” i zatwierdź.
+4. Na TV zaznacz „Zawsze zezwalaj z tego komputera” i wybierz „Zezwól”. Przycisk w dół może podświetlić „Anuluj”, wtedy naciśnij jeszcze w lewo.
 
 Od tej chwili aplikacja łączy się sama. Jeśli menu przystawki nie ma opcji programisty, spróbuj od razu kroku 3, bo na wielu przystawkach debugowanie jest już włączone. Gdy połączenie działa, opcje programisty włączysz z telefonu: Narzędzia → System.
 

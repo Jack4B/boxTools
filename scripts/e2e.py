@@ -93,7 +93,7 @@ def approve_on_tv():
     if "UsbDebugging" not in shell(TV, "dumpsys window | grep mCurrentFocus"):
         return False
     time.sleep(2)
-    for key in (23, 20, 23):
+    for key in (23, 20, 21, 23):  # W dół podświetla „Cancel”, dopiero w lewo jest „Allow”.
         shot(f"zgoda-na-tv-przed-{key}")
         shell(TV, f"input keyevent {key}")
         time.sleep(1.5)
