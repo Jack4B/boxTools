@@ -29,14 +29,12 @@ for _ in $(seq 1 210); do
     adb -s "$serial" shell input keyevent 224
     adb -s "$serial" shell getprop ro.build.fingerprint
     adb -s "$serial" shell df -h /data
-    # Emulator zapisuje klucz tego komputera bez znaku końca wiersza. Android dopisuje następny zatwierdzony klucz
-    # do tej samej linii, więc nigdy by go nie rozpoznał. Na prawdziwym urządzeniu każda linia kończy się poprawnie.
+    # Emulator sam tworzy plik zatwierdzonych kluczy: jako root (Android 12 nie może wtedy dopisać następnego) i bez znaku
+    # końca wiersza (następny trafia do tej samej linii). Na prawdziwym urządzeniu plik tworzy system, tak jak poniżej.
     keys=/data/misc/adb/adb_keys
-    echo "Klucze ADB: $(adb -s "$serial" shell "wc -lc $keys; tail -c 1 $keys | wc -l" 2>&1 | tr '\n' ' ')"
-    if [ "$(adb -s "$serial" shell "tail -c 1 $keys | wc -l" 2>/dev/null | tr -d '\r ')" = 0 ]; then
-      adb -s "$serial" shell "su 0 sh -c 'echo >> $keys'" || echo "::warning::Nie udało się poprawić pliku kluczy emulatora $name"
-      echo "Po poprawce: $(adb -s "$serial" shell "wc -lc $keys" 2>&1)"
-    fi
+    echo "Klucze ADB przed: $(adb -s "$serial" shell "su 0 sh -c 'ls -lZ $keys; wc -lc $keys'" 2>&1)"
+    adb -s "$serial" shell "su 0 sh -c 'echo >> $keys; chown system:shell $keys; chmod 640 $keys; restorecon $keys'" || echo "::warning::Nie udało się poprawić pliku kluczy emulatora $name"
+    echo "Klucze ADB po: $(adb -s "$serial" shell "su 0 sh -c 'ls -lZ $keys; wc -lc $keys'" 2>&1)"
     exit 0
   fi
   sleep 2

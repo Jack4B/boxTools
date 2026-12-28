@@ -75,7 +75,7 @@ class DeviceTest {
 
         questions = 0
         val second = connect(15)
-        val keys = c.shell("cut -c 1-20 /data/misc/adb/adb_keys; wc -lc /data/misc/adb/adb_keys; logcat -d | grep -iE 'AdbDebugging|UsbDebugging' | tail -n 20")
+        val keys = c.shell("logcat -d | grep -E 'Error writing key|nowy-telefon' | cut -c 1-120,700-1000 | tail -n 20")
         second?.close()
         if (second == null) c.shell("input keyevent 4")
         assertTrue("$log pytań=$questions\n${keys.stdout}${keys.stderr}", second != null && questions == 0)
