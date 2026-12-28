@@ -6,12 +6,17 @@ on:
     branches: ["**"]
   pull_request:
   workflow_dispatch:
+    inputs:
+      tylko_tv:
+        description: Tylko testy przystawek, bez telefonu
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: emulator-${{ github.ref }}
+  group: emulator-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 env:
@@ -69,6 +74,7 @@ jobs:
 
   e2e:
     name: Telefon steruje TV
+    if: ${{ !inputs.tylko_tv }}
     runs-on: ubuntu-24.04
     timeout-minutes: 65
     steps:
