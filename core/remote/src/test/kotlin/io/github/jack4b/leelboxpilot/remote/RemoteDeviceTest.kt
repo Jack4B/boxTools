@@ -41,6 +41,9 @@ class RemoteDeviceTest {
             assertTrue("nazwa TV", p.tvName.isNotBlank())
             p.finish(codeOnScreen(c))
         }
+        // Okno z kodem znika dopiero po chwili i odsłania ekran główny. Bez czekania zasłoniłby aplikację testową.
+        withTimeout(10_000) { while ("PairingCode" in c.shell("dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'").stdout) delay(200) }
+        delay(500)
         val probe = Probe(c)
         WifiRemote.connect("127.0.0.1", key, pin, port = port).use { r ->
             probe.open(button)
@@ -60,7 +63,7 @@ class RemoteDeviceTest {
     @Test fun `OK klika a przytrzymane otwiera menu`() = withRemote(button = true) { _, p, r ->
         p.lines { "FOCUS true" in it }
         r.key(Keys.OK, KeyDirection.DOWN); r.key(Keys.OK, KeyDirection.UP)
-        assertTrue("CLICK" in p.lines { "CLICK" in it })
+        p.lines { "CLICK" in it }.let { assertTrue("$it", "CLICK" in it) }
         p.mark()
         r.key(Keys.OK, KeyDirection.DOWN); delay(900); r.key(Keys.OK, KeyDirection.UP)
         val lines = p.lines { l -> l.any { it.startsWith("PRE 23 a1") } }
@@ -99,7 +102,7 @@ class RemoteDeviceTest {
         r.edit(2, "ń")
         r.edit(1, "")
         r.edit(0, "ń!")
-        assertTrue(p.lines { "TEXT[Zażółćń!]" in it }.last { it.startsWith("TEXT") } == "TEXT[Zażółćń!]")
+        p.lines { "TEXT[Zażółćń!]" in it }.let { lines -> assertEquals("$lines", "TEXT[Zażółćń!]", lines.lastOrNull { it.startsWith("TEXT") }) }
         val long = "Długi tekst ze schowka. ".repeat(80)
         r.edit(0, long)
         assertTrue("długi tekst", p.lines { l -> l.any { "TEXT[Zażółćń!$long]" == it } }.any { it == "TEXT[Zażółćń!$long]" })

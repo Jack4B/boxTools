@@ -18,8 +18,21 @@ for pair in "$2 6466" "$3 6467"; do
   if [[ "$address" == wlan0* ]]; then
     # Symulowane Wi-Fi ma w emulatorze osobną sieć, dostępną tylko z monitora QEMU
     # (opcje -qemu -monitor telnet:127.0.0.1:4444,server,nowait).
-    { sleep 1; echo "hostfwd_add virtio-wifi tcp:127.0.0.1:$host-${address#wlan0 }:$guest"; sleep 1; echo "info usernet"; sleep 1; } |
-      timeout 10 nc 127.0.0.1 4444 | tr -cd '[:print:]\n' | grep "HOST_FORWARD.* $host "
+    python3 - "$host" "${address#wlan0 }" "$guest" <<'KONIEC'
+import re, socket, sys, time
+host, address, guest = sys.argv[1:]
+with socket.create_connection(("127.0.0.1", 4444), 10) as monitor:
+    def ask(command):
+        monitor.sendall(command.encode() + b"\n")
+        time.sleep(1)
+        return monitor.recv(65536).decode(errors="replace").split("\n", 1)[-1]
+    time.sleep(1)
+    monitor.recv(65536)
+    print(ask(f"hostfwd_add virtio-wifi tcp:127.0.0.1:{host}-{address}:{guest}"))
+    state = ask("info usernet")
+    print(state)
+    sys.exit(not re.search(rf"HOST_FORWARD.*\b{host}\b", state))
+KONIEC
   else
     answer=$(adb -s "$1" emu redir add "tcp:$host:$guest" | tr -d '\r')
     echo "tcp:$host:$guest $answer"
