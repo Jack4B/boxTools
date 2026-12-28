@@ -13,6 +13,7 @@ import io.github.jack4b.leelboxpilot.data.EventRecord
 import io.github.jack4b.leelboxpilot.data.HelperDriver
 import io.github.jack4b.leelboxpilot.data.HelperState
 import io.github.jack4b.leelboxpilot.data.InputDriver
+import io.github.jack4b.leelboxpilot.data.MissingKeyException
 import io.github.jack4b.leelboxpilot.data.KeyVault
 import io.github.jack4b.leelboxpilot.data.KeystoreSealer
 import io.github.jack4b.leelboxpilot.data.Lan
@@ -110,7 +111,7 @@ class AppGraph(
     val remote: StateFlow<ActiveRemote?> = combine(wifi.state, bluetooth.state, adbDriver) { wifi, bluetoothState, adb ->
         when {
             wifi is WifiState.Connected -> ActiveRemote(RemoteSource.WIFI, WifiDriver(wifi.remote, adb))
-            bluetoothState == BluetoothState.CONNECTED -> ActiveRemote(RemoteSource.BLUETOOTH, BluetoothDriver(bluetooth) { link.link?.connection })
+            bluetoothState == BluetoothState.CONNECTED -> ActiveRemote(RemoteSource.BLUETOOTH, BluetoothDriver(bluetooth, adb))
             adb != null -> ActiveRemote(RemoteSource.ADB, adb)
             else -> null
         }
@@ -154,6 +155,11 @@ class AppGraph(
 
     /** Czy widać któryś ekran aplikacji. Aktualizacja w tle wtedy czeka. */
     @Volatile var isVisible = false
+
+    init {
+        // Utratę połączenia widać na ekranie pilota, a brakujący klawisz po prostu nic by nie zrobił.
+        scope.launch { input.failures.filterIsInstance<MissingKeyException>().collect { message(R.string.key_missing) } }
+    }
 
     fun message(@StringRes text: Int, vararg args: Any) {
         _messages.tryEmit(UiMessage(app.getString(text, *args)))

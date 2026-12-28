@@ -11,8 +11,10 @@ import io.github.jack4b.leelboxpilot.tools.Keys
 import io.github.jack4b.leelboxpilot.tools.TextDelta
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,6 +28,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -175,7 +178,7 @@ class KeyVaultTest {
 }
 
 class RemoteInputTest {
-    private class FakeDriver(override val supportsUnicode: Boolean = true) : InputDriver {
+    internal class FakeDriver(override val supportsUnicode: Boolean = true) : InputDriver {
         override val supportsMouse = true
         val log = java.util.concurrent.CopyOnWriteArrayList<String>()
         var screen = ""
@@ -240,7 +243,7 @@ class RemoteInputTest {
         val input = RemoteInput(scope) { driver }
         input.failures.test {
             input.setText("abc")
-            assertEquals("padło", awaitItem())
+            assertEquals("padło", awaitItem().message)
         }
         driver.fails = false
         input.setText("abcd")
@@ -342,6 +345,25 @@ class WifiLinkTest {
             assertTrue("POWER nigdy przytrzymany", tv.events.none { it == "key ${Keys.POWER} 1" })
         }
     }
+
+    @Test fun `klawisz spoza pilota idzie przez ADB`() = runBlocking {
+        FakeTvRemote().use { tv ->
+            val wifi = link(tv)
+            wifi.pair(tv)
+            val adb = RemoteInputTest.FakeDriver()
+            var driver = WifiDriver(wifi.connected().remote, adb)
+            tv.events.clear()
+            driver.press(Keys.INFO); driver.release(Keys.INFO); driver.click(Keys.HDMI_1)
+            assertEquals(listOf("down ${Keys.INFO}", "up ${Keys.INFO}", "click ${Keys.HDMI_1}"), adb.log)
+            assertTrue(tv.events.isEmpty())
+            driver = WifiDriver(wifi.connected().remote, null)
+            assertFalse(driver.supports(Keys.INFO))
+            val input = RemoteInput(scope) { driver }
+            val failure = async(start = CoroutineStart.UNDISPATCHED) { input.failures.first() }
+            input.click(Keys.INFO)
+            assertTrue(withTimeout(5_000) { failure.await() } is MissingKeyException)
+        }
+    }
 }
 
 class BluetoothDriverTest {
@@ -352,12 +374,14 @@ class BluetoothDriverTest {
     }
 
     private val output = Output()
-    private val driver = BluetoothDriver(output) { null }
+    private val driver = BluetoothDriver(output, null)
 
     @Test fun `kazde nacisniecie konczy sie puszczeniem`() = runBlocking {
         driver.click(Keys.UP)
         driver.power()
         driver.apply(TextDelta(1, "aż"))
+        assertFalse(driver.supports(Keys.INFO))
+        assertThrows(MissingKeyException::class.java) { runBlocking { driver.click(Keys.INFO) } }
         output.sent.groupBy { it.id }.values.forEach { reports -> assertTrue(reports.last().data.all { it == 0.toByte() }) }
         assertEquals(2 + 2 + 2 + 4, output.sent.size)
     }

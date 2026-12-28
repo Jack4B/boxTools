@@ -4,12 +4,12 @@ import io.github.jack4b.leelboxpilot.adb.AdbKey
 import io.github.jack4b.leelboxpilot.adb.PhoneKeyManager
 import java.io.Closeable
 import java.net.InetAddress
+import java.net.ServerSocket
 import java.security.cert.CertificateException
 import java.security.cert.X509Certificate
 import java.security.interfaces.RSAPublicKey
 import java.util.concurrent.CopyOnWriteArrayList
 import javax.net.ssl.SSLContext
-import javax.net.ssl.SSLServerSocket
 import javax.net.ssl.SSLSocket
 import javax.net.ssl.X509TrustManager
 import kotlin.concurrent.thread
@@ -38,7 +38,7 @@ class FakeTvRemote(private val key: AdbKey = AdbKey.generate()) : Closeable {
     fun forgetPhones() = trusted.clear()
     fun dropClient() = client?.close()
 
-    private fun server(accepts: (RSAPublicKey) -> Boolean, handle: (SSLSocket) -> Unit): SSLServerSocket {
+    private fun server(accepts: (RSAPublicKey) -> Boolean, handle: (SSLSocket) -> Unit): ServerSocket {
         val anyone = object : X509TrustManager {
             override fun checkClientTrusted(chain: Array<out X509Certificate>?, type: String?) {
                 if (!accepts(chain!![0].publicKey as RSAPublicKey)) throw CertificateException("Obcy telefon")
@@ -48,13 +48,22 @@ class FakeTvRemote(private val key: AdbKey = AdbKey.generate()) : Closeable {
             override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
         }
         val context = SSLContext.getInstance("TLS").apply { init(arrayOf(PhoneKeyManager(key)), arrayOf(anyone), null) }
-        val server = context.serverSocketFactory.createServerSocket(0, 5, InetAddress.getLoopbackAddress()) as SSLServerSocket
-        server.needClientAuth = true
-        server.enabledProtocols = arrayOf("TLSv1.2") // Tak jak prawdziwa usługa.
+        val server = ServerSocket(0, 5, InetAddress.getLoopbackAddress())
         thread(isDaemon = true) {
             while (!server.isClosed) {
-                val socket = runCatching { server.accept() as SSLSocket }.getOrNull() ?: break
-                thread(isDaemon = true) { runCatching { handle(socket) }; runCatching { socket.close() } }
+                val tcp = runCatching { server.accept() }.getOrNull() ?: break
+                thread(isDaemon = true) {
+                    runCatching {
+                        val socket = context.socketFactory.createSocket(tcp, "telefon", tcp.port, false) as SSLSocket
+                        socket.useClientMode = false
+                        socket.needClientAuth = true
+                        socket.enabledProtocols = arrayOf("TLSv1.2") // Tak jak prawdziwa usługa.
+                        handle(socket)
+                    }
+                    // Zamknięcie gniazda z nieodczytanymi danymi zgubiłoby odmowę, zanim telefon ją przeczyta.
+                    runCatching { tcp.shutdownOutput(); tcp.soTimeout = 1_000; while (tcp.getInputStream().read() >= 0) Unit }
+                    runCatching { tcp.close() }
+                }
             }
         }
         return server

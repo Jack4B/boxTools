@@ -859,6 +859,7 @@
     <string name="remote_bluetooth">Bluetooth</string>
     <string name="remote_adb">ADB</string>
     <string name="remote_connected_to">Connected: %1$s</string>
+    <string name="key_missing">Wi-Fi and Bluetooth remotes don\'t have this key. Connect ADB too and it will work.</string>
     <string name="remote_offline">The remote is not connected</string>
     <string name="remote_offline_text">Pair the phone with the TV over Wi-Fi or Bluetooth. No debugging needed.</string>
     <string name="remote_choose">Choose how</string>

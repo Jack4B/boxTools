@@ -38,25 +38,11 @@ class RemoteDeviceTest {
         val key = AdbKey.generate()
         c.shell("input keyevent 224")
         val pin = WifiPairing.start("127.0.0.1", key, "Test", port = pairingPort).use { p ->
-            println("Paruję z „${p.tvName}”")
+            assertTrue("nazwa TV", p.tvName.isNotBlank())
             p.finish(codeOnScreen(c))
         }
         val probe = Probe(c)
-        // Usługa pilota restartuje się po sparowaniu, więc pierwsze próby mogą trafić na zamknięty port.
-        var remote: WifiRemote? = null
-        for (attempt in 1..20) {
-            try {
-                remote = WifiRemote.connect("127.0.0.1", key, pin, port = port)
-                println("Połączono za $attempt. razem")
-                break
-            } catch (e: RemoteException) {
-                println("próba $attempt: $e / ${e.cause}")
-                if (attempt == 1 || attempt == 20) println(c.shell("logcat -d -t 1500 | grep -E \" ($(pidof com.google.android.tv.remote.service | tr ' ' '|')) \" | tail -120; ss -tnp | head").stdout)
-                if (attempt == 20) throw e
-                delay(500)
-            }
-        }
-        remote!!.use { r ->
+        WifiRemote.connect("127.0.0.1", key, pin, port = port).use { r ->
             probe.open(button)
             block(c, probe, r)
         }
@@ -81,37 +67,38 @@ class RemoteDeviceTest {
         assertEquals(1, lines.count { it == "LONGCLICK" })
     }
 
-    @Test fun `klawisze docieraja`() = withRemote(button = true) { c, p, r ->
+    @Test fun `kazdy klawisz z listy dziala`() = withRemote(button = true) { c, p, r ->
         p.lines { "FOCUS true" in it }
-        val codes = listOf(Keys.TAB, Keys.ENTER, Keys.MENU, Keys.PLAY_PAUSE, Keys.STOP, Keys.NEXT, Keys.PREVIOUS, Keys.REWIND, Keys.FAST_FORWARD, Keys.INFO, Keys.CHANNEL_UP, Keys.CHANNEL_DOWN, Keys.MOVE_END, Keys.VOLUME_UP, Keys.VOLUME_DOWN, Keys.MUTE)
+        // Resztą zajmuje się sam system, więc nie widzi jej żadna aplikacja.
+        val volume = listOf(Keys.VOLUME_UP, Keys.VOLUME_DOWN, Keys.MUTE)
+        val system = listOf(Keys.HOME, Keys.BACK, Keys.POWER, Keys.SEARCH, Keys.GUIDE)
+        val codes = WifiRemote.KEYS - volume.toSet() - system.toSet()
         for (code in codes) { r.key(code, KeyDirection.CLICK); delay(150) }
-        val lines = p.lines { l -> l.any { it.startsWith("PRE ${Keys.MOVE_END} a1") } }
-        val missing = codes.filter { code -> lines.none { it.startsWith("PRE $code a1") } }
-        println("Wi-Fi, nie dotarły: $missing; głośność ${r.volume.value}")
-        println(c.shell("getevent -lp 2>/dev/null | grep -A45 virtual-remote").stdout)
-        suspend fun level() = c.shell("cmd media_session volume --stream 3 --get 2>&1 | grep 'volume is'; dumpsys audio | grep -A6 'STREAM_MUSIC:' | head -7 | tr '\n' ' '").stdout.trim()
-        println("głośność przed: ${r.volume.value} ${level()}")
-        for (code in listOf(Keys.VOLUME_UP, Keys.VOLUME_UP, Keys.VOLUME_UP, Keys.VOLUME_DOWN, Keys.MUTE, Keys.MUTE)) {
-            r.key(code, KeyDirection.CLICK); delay(700)
-            println("głośność po $code: ${r.volume.value} ${level().take(60)}")
+        val last = codes.last()
+        val lines = p.lines { l -> l.any { it.startsWith("PRE $last a1") } }
+        assertEquals(emptyList<Int>(), codes.filter { code -> lines.none { it.startsWith("PRE $code a1") } })
+
+        suspend fun volume(code: Int, expected: (TvVolume) -> Boolean): TvVolume {
+            r.key(code, KeyDirection.CLICK)
+            return withTimeout(5_000) { r.volume.first { it != null && expected(it) }!! }
         }
-        for (code in listOf(Keys.GUIDE, Keys.SEARCH, Keys.ASSIST, Keys.SETTINGS, Keys.INPUT_SOURCE, Keys.APP_SWITCH, Keys.HDMI_1, Keys.INFO, Keys.TAB)) for (wifi in listOf(true, false)) {
-            p.open(button = true)
-            if (wifi) r.key(code, KeyDirection.CLICK) else c.shell("input keyevent $code")
-            delay(1_500)
-            println("po $code wifi=$wifi: ${c.shell("dumpsys window | grep mCurrentFocus").stdout.trim()} ${p.lines { true }.filter { it.startsWith("PRE $code") }}")
-        }
-        assertTrue("$missing", (missing - setOf(Keys.VOLUME_UP, Keys.VOLUME_DOWN, Keys.MUTE)).isEmpty())
+        if (r.volume.value?.muted != false) volume(Keys.VOLUME_UP) { !it.muted }
+        repeat(2) { val before = r.volume.value!!.level; volume(Keys.VOLUME_UP) { it.level > before } }
+        val loud = r.volume.value!!.level
+        volume(Keys.VOLUME_DOWN) { it.level < loud }
+        volume(Keys.MUTE) { it.muted }
+        volume(Keys.MUTE) { !it.muted }
+
+        r.key(Keys.HOME, KeyDirection.CLICK)
+        withTimeout(10_000) { while ("tv.launcherx" !in c.shell("dumpsys window | grep mCurrentFocus").stdout) delay(300) }
     }
 
     @Test fun `tekst w kolejnosci pisania`() = withRemote { _, p, r ->
         withTimeout(10_000) { r.field.first { it != null } }
-        val start = System.nanoTime()
         r.edit(0, "Zażółć 🎬")
         r.edit(2, "ń")
         r.edit(1, "")
         r.edit(0, "ń!")
-        println("4 zmiany: ${(System.nanoTime() - start) / 1_000_000} ms")
         assertTrue(p.lines { "TEXT[Zażółćń!]" in it }.last { it.startsWith("TEXT") } == "TEXT[Zażółćń!]")
         val long = "Długi tekst ze schowka. ".repeat(80)
         r.edit(0, long)
@@ -140,7 +127,6 @@ class RemoteDeviceTest {
 
     @Test fun `obcy telefon musi sie sparowac`() = withRemote { _, _, _ ->
         val error = runCatching { WifiRemote.connect("127.0.0.1", AdbKey.generate(), "00".repeat(32), port = port).close() }.exceptionOrNull()
-        println("obcy: $error / ${error?.cause}")
         assertTrue("$error", error is RemoteNotPairedException)
     }
 
@@ -166,8 +152,8 @@ class RemoteDeviceTest {
         play(HidRemote.mouse(300, 200, 0, false).map(::report) + pause(300) + codes.flatMap { listOf(report(HidRemote.press(it)!!), pause(40), report(HidRemote.release(it)!!), pause(100)) } + report(HidRemote.press(Keys.BACK)!!) + pause(50) + report(HidRemote.release(Keys.BACK)!!))
         val lines = p.lines { l -> l.any { it.startsWith("PRE 4 a") } }
         val missing = codes.filter { code -> lines.none { it.startsWith("PRE $code a1") } }
-        println("Bluetooth, nie dotarły: $missing")
         assertTrue("mysz", lines.any { "src2002" in it })
-        assertTrue("$missing", (missing - setOf(Keys.VOLUME_UP, Keys.VOLUME_DOWN, Keys.MUTE)).isEmpty())
+        // Głośność obsługuje sam system, zanim klawisz trafi do aplikacji.
+        assertEquals(setOf(Keys.VOLUME_UP, Keys.VOLUME_DOWN, Keys.MUTE), missing.toSet())
     }
 }

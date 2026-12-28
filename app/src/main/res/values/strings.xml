@@ -886,6 +886,7 @@
     <string name="remote_bluetooth">Bluetooth</string>
     <string name="remote_adb">ADB</string>
     <string name="remote_connected_to">Połączono: %1$s</string>
+    <string name="key_missing">Tego klawisza nie ma w pilocie Wi-Fi ani Bluetooth. Połącz też ADB, a zadziała.</string>
     <string name="remote_offline">Pilot nie jest połączony</string>
     <string name="remote_offline_text">Sparuj telefon z TV przez Wi-Fi albo Bluetooth. Debugowanie nie jest do tego potrzebne.</string>
     <string name="remote_choose">Wybierz sposób</string>

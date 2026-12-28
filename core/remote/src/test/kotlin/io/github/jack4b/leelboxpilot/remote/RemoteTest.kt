@@ -13,7 +13,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.IOException
 import javax.security.auth.x500.X500Principal
 
 private const val HOST = "127.0.0.1"
@@ -84,9 +83,7 @@ class RemoteTest {
             val pin = tv.pairPhone()
             assertThrows(RemoteNotPairedException::class.java) { runBlocking { WifiRemote.connect(HOST, key, "00".repeat(32), port = tv.port) } }
             tv.forgetPhones()
-            // TV zamyka gniazdo zaraz po odmowie, więc czasem widać tylko zerwanie. Aplikacja wtedy próbuje ponownie.
-            val errors = (1..10).map { runCatching { WifiRemote.connect(HOST, key, pin, port = tv.port) }.exceptionOrNull() }
-            assertTrue("$errors", errors.all { it is IOException } && errors.any { it is RemoteNotPairedException })
+            assertThrows(RemoteNotPairedException::class.java) { runBlocking { WifiRemote.connect(HOST, key, pin, port = tv.port) } }
         }
         Unit
     }

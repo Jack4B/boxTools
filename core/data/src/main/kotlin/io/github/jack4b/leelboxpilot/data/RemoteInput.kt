@@ -27,6 +27,7 @@ import java.io.IOException
 interface InputDriver {
     val supportsUnicode: Boolean
     val supportsMouse: Boolean
+    fun supports(code: Int) = true
     suspend fun click(code: Int)
     suspend fun press(code: Int)
     suspend fun release(code: Int)
@@ -107,43 +108,43 @@ class ShellDriver(private val connection: AdbConnection, private val scope: Coro
     }
 }
 
-/** Przez Wi-Fi, tak jak aplikacja Google TV. TV widzi prawdziwego pilota, więc samo powtarza przytrzymany klawisz. */
-class WifiDriver(private val remote: WifiRemote, private val mouse: InputDriver?) : InputDriver {
+/** Przez Wi-Fi, tak jak aplikacja Google TV. TV widzi prawdziwego pilota, więc samo powtarza przytrzymany klawisz. Klawisze spoza tego pilota idą przez [adb]. */
+class WifiDriver(private val remote: WifiRemote, private val adb: InputDriver?) : InputDriver {
     override val supportsUnicode get() = true
-    override val supportsMouse get() = mouse?.supportsMouse == true
-    override suspend fun click(code: Int) = remote.key(code, KeyDirection.CLICK)
-    override suspend fun press(code: Int) = remote.key(code, KeyDirection.DOWN)
-    override suspend fun release(code: Int) = remote.key(code, KeyDirection.UP)
+    override val supportsMouse get() = adb?.supportsMouse == true
+    override fun supports(code: Int) = code in WifiRemote.KEYS || adb != null
+    private fun other(code: Int) = if (code in WifiRemote.KEYS) null else adb ?: throw MissingKeyException()
+
+    override suspend fun click(code: Int) = other(code)?.click(code) ?: remote.key(code, KeyDirection.CLICK)
+    override suspend fun press(code: Int) = other(code)?.press(code) ?: remote.key(code, KeyDirection.DOWN)
+    override suspend fun release(code: Int) = other(code)?.release(code) ?: remote.key(code, KeyDirection.UP)
 
     /** Usługa pilota pomija klawisze SLEEP i WAKEUP. Krótkie POWER usypia albo budzi, a okno otwiera dopiero przytrzymane. */
     override suspend fun power() = click(Keys.POWER)
 
     override suspend fun apply(delta: TextDelta) = remote.edit(delta.deletions, delta.insertion)
 
-    override suspend fun mouse(dx: Int, dy: Int, wheel: Int, pressed: Boolean) { mouse?.mouse(dx, dy, wheel, pressed) }
+    override suspend fun mouse(dx: Int, dy: Int, wheel: Int, pressed: Boolean) { adb?.mouse(dx, dy, wheel, pressed) }
 }
 
-/** Przez Bluetooth, jak zwykły pilot i klawiatura. [adb] potrafi sprawdzić, czy TV śpi; sam Bluetooth tego nie wie. */
-class BluetoothDriver(private val output: HidOutput, private val adb: () -> AdbConnection?) : InputDriver {
+class MissingKeyException : IOException("Ten pilot nie ma tego klawisza")
+
+/** Przez Bluetooth, jak zwykły pilot i klawiatura. [adb] wysyła klawisze, których tu nie ma, i umie sprawdzić, czy TV śpi. */
+class BluetoothDriver(private val output: HidOutput, private val adb: InputDriver?) : InputDriver {
     override val supportsUnicode get() = false
     override val supportsMouse get() = true
+    override fun supports(code: Int) = code in HidRemote.supported || adb != null
 
     override suspend fun click(code: Int) {
+        if (code !in HidRemote.supported && adb != null) return adb.click(code)
         press(code)
         delay(TAP_MS)
         release(code)
     }
 
-    /** Klawisz, którego nie ma w pilocie Bluetooth, np. INFO, idzie przez ADB, gdy jest połączone. */
-    override suspend fun press(code: Int) {
-        val report = HidRemote.press(code)
-        if (report != null) return output.send(report)
-        val connection = adb() ?: throw IOException("Pilot Bluetooth nie ma tego klawisza")
-        connection.shell(Keys.command(code))
-    }
-
-    override suspend fun release(code: Int) { HidRemote.release(code)?.let { output.send(it) } }
-    override suspend fun power() { adb()?.shell(Keys.POWER_COMMAND) ?: click(Keys.POWER) }
+    override suspend fun press(code: Int) = HidRemote.press(code)?.let { output.send(it) } ?: adb?.press(code) ?: throw MissingKeyException()
+    override suspend fun release(code: Int) { HidRemote.release(code)?.let { output.send(it) } ?: adb?.release(code) }
+    override suspend fun power() = adb?.power() ?: click(Keys.POWER)
 
     override suspend fun apply(delta: TextDelta) {
         repeat(delta.deletions) { click(Keys.DELETE) }
@@ -179,8 +180,8 @@ class RemoteInput(private val scope: CoroutineScope, private val driver: () -> I
     }
 
     private val queue = Channel<Event>(Channel.UNLIMITED)
-    private val _failures = MutableSharedFlow<String>(extraBufferCapacity = 4)
-    val failures: SharedFlow<String> = _failures.asSharedFlow()
+    private val _failures = MutableSharedFlow<IOException>(extraBufferCapacity = 4)
+    val failures: SharedFlow<IOException> = _failures.asSharedFlow()
 
     private val _textStatus = MutableStateFlow(TextStatus.IDLE)
     val textStatus: StateFlow<TextStatus> = _textStatus.asStateFlow()
@@ -263,7 +264,7 @@ class RemoteInput(private val scope: CoroutineScope, private val driver: () -> I
         } catch (e: IOException) {
             if (event is Event.Text || event is Event.Paste) _textStatus.value = TextStatus.FAILED
             if (event is Event.Mouse) synchronized(lock) { mouseQueued = false; dx = 0f; dy = 0f; wheel = 0f }
-            _failures.tryEmit(e.message.orEmpty())
+            _failures.tryEmit(e)
         }
     }
 

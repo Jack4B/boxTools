@@ -56,6 +56,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import io.github.jack4b.leelboxpilot.RemoteSource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.jack4b.leelboxpilot.R
+import io.github.jack4b.leelboxpilot.data.InputDriver
 import io.github.jack4b.leelboxpilot.data.RemoteInput
 import io.github.jack4b.leelboxpilot.data.RemoteShortcut
 import io.github.jack4b.leelboxpilot.design.*
@@ -192,15 +193,16 @@ private fun DpadPanel(input: RemoteInput, enabled: Boolean, adb: Boolean, room: 
     var more by rememberSaveable { mutableStateOf(false) }
     PillButton(t(if (more) R.string.fewer_keys else R.string.more_keys), { more = !more }, Modifier.fillMaxWidth())
     if (more) {
-        KeyRow(input, enabled, Triple(Icons.drawable.ic_skip_previous, R.string.key_previous, Keys.PREVIOUS), Triple(Icons.drawable.ic_stop, R.string.key_stop, Keys.STOP), Triple(Icons.drawable.ic_skip_next, R.string.key_next, Keys.NEXT))
-        KeyRow(input, enabled, Triple(Icons.drawable.ic_settings, R.string.key_settings, Keys.SETTINGS), Triple(Icons.drawable.ic_input, R.string.key_input, Keys.INPUT_SOURCE), Triple(Icons.drawable.ic_apps, R.string.key_apps, Keys.APP_SWITCH))
-        KeyRow(input, enabled, Triple(Icons.drawable.ic_live_tv, R.string.key_guide, Keys.GUIDE), Triple(Icons.drawable.ic_search, R.string.key_search, Keys.SEARCH), Triple(Icons.drawable.ic_info, R.string.key_info, Keys.INFO))
+        val driver = rememberRemote()?.driver
+        KeyRow(input, driver, Triple(Icons.drawable.ic_skip_previous, R.string.key_previous, Keys.PREVIOUS), Triple(Icons.drawable.ic_stop, R.string.key_stop, Keys.STOP), Triple(Icons.drawable.ic_skip_next, R.string.key_next, Keys.NEXT))
+        KeyRow(input, driver, Triple(Icons.drawable.ic_settings, R.string.key_settings, Keys.SETTINGS), Triple(Icons.drawable.ic_input, R.string.key_input, Keys.INPUT_SOURCE), Triple(Icons.drawable.ic_apps, R.string.key_apps, Keys.APP_SWITCH))
+        KeyRow(input, driver, Triple(Icons.drawable.ic_live_tv, R.string.key_guide, Keys.GUIDE), Triple(Icons.drawable.ic_search, R.string.key_search, Keys.SEARCH), Triple(Icons.drawable.ic_info, R.string.key_info, Keys.INFO))
     }
 }
 
 @Composable
-private fun KeyRow(input: RemoteInput, enabled: Boolean, vararg keys: Triple<Int, Int, Int>) = Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-    keys.forEach { (icon, label, code) -> HoldKey(input, icon, label, code, enabled, Modifier.weight(1f)) }
+private fun KeyRow(input: RemoteInput, driver: InputDriver?, vararg keys: Triple<Int, Int, Int>) = Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    keys.forEach { (icon, label, code) -> HoldKey(input, icon, label, code, driver?.supports(code) == true, Modifier.weight(1f)) }
 }
 
 private enum class Direction(val code: Int, val label: Int, val icon: Int, val angle: Float) {
@@ -285,7 +287,7 @@ private fun TouchpadPanel(input: RemoteInput, enabled: Boolean, room: Dp) {
         }
     }
     NavigationKeys(input, enabled)
-    KeyRow(input, enabled, Triple(Icons.drawable.ic_volume_down, R.string.key_volume_down, Keys.VOLUME_DOWN), Triple(Icons.drawable.ic_play_pause, R.string.key_play, Keys.PLAY_PAUSE), Triple(Icons.drawable.ic_volume_up, R.string.key_volume_up, Keys.VOLUME_UP))
+    KeyRow(input, rememberRemote()?.driver, Triple(Icons.drawable.ic_volume_down, R.string.key_volume_down, Keys.VOLUME_DOWN), Triple(Icons.drawable.ic_play_pause, R.string.key_play, Keys.PLAY_PAUSE), Triple(Icons.drawable.ic_volume_up, R.string.key_volume_up, Keys.VOLUME_UP))
 }
 
 private const val LONG_PRESS_MS = 450L

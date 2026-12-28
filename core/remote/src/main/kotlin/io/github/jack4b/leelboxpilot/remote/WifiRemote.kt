@@ -275,6 +275,13 @@ class WifiRemote private constructor(private val socket: Socket, private val inp
     companion object {
         const val PORT = 6466
 
+        /** Klawisze, które usługa Google TV naprawdę wciska. Pozostałe pomija bez słowa. */
+        val KEYS: Set<Int> = setOf(
+            Keys.HOME, Keys.BACK, Keys.UP, Keys.DOWN, Keys.LEFT, Keys.RIGHT, Keys.OK, Keys.MENU, Keys.ENTER, Keys.DELETE, Keys.POWER,
+            Keys.VOLUME_UP, Keys.VOLUME_DOWN, Keys.MUTE, Keys.PLAY_PAUSE, Keys.STOP, Keys.NEXT, Keys.PREVIOUS, Keys.REWIND, Keys.FAST_FORWARD,
+            Keys.CHANNEL_UP, Keys.CHANNEL_DOWN, Keys.GUIDE, Keys.SEARCH,
+        )
+
         /** TV odzywa się co 5 s. Trzy opuszczone pytania oznaczają zerwane połączenie. */
         private const val SILENCE_MS = 16_000
 
