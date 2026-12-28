@@ -1,0 +1,101 @@
+name: Emulator
+
+# Testy na prawdziwym Androidzie: protokół i narzędzia na Google TV 12 oraz pełna ścieżka telefon → TV.
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: emulator-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  TV_IMAGE: system-images;android-31;google-tv;x86
+  PHONE_IMAGE: system-images;android-37.2;google_apis_ps16k;x86_64
+
+jobs:
+  tv:
+    name: Google TV 12
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@d9d69bd53b82c40a04b07db222e699e178d0a04e # v6.5.0
+      - name: Przyspieszenie KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Budowanie
+        run: ./gradlew :tv-probe:assembleDebug :tv-helper:assembleRelease :core:tools:testClasses :core:adb:testClasses
+      - name: Emulator Google TV 12
+        run: |
+          scripts/emulator.sh tv "$TV_IMAGE" tv_1080p 5554
+          "$ANDROID_HOME/platform-tools/adb" -s emulator-5554 install -r tv-probe/build/outputs/apk/debug/tv-probe-debug.apk
+      - name: Testy na przystawce
+        env:
+          ADB_TEST_DEVICE: 127.0.0.1:5555
+        run: |
+          export ADB_BINARY="$ANDROID_HOME/platform-tools/adb"
+          export TV_HELPER_APK="$PWD/tv-helper/build/outputs/apk/release/tv-helper-release-unsigned.apk"
+          ./gradlew :core:adb:test :core:tools:test --rerun --continue --max-workers=1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: raport-tv
+          path: |
+            core/*/build/reports/tests/
+            emulator-*.log
+
+  e2e:
+    name: Telefon steruje TV
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@d9d69bd53b82c40a04b07db222e699e178d0a04e # v6.5.0
+      - name: Przyspieszenie KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Wydanie z R8 podpisane kluczem testowym
+        run: |
+          ./gradlew :app:assembleRelease :tv-probe:assembleDebug
+          ./gradlew --stop
+          keytool -genkeypair -keystore test.keystore -storepass testtest -alias test -keyalg RSA -keysize 2048 -dname CN=Test
+          "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" sign --ks test.keystore --ks-pass pass:testtest --out app-test.apk app/build/outputs/apk/release/app-release-unsigned.apk
+      - name: Emulatory
+        run: |
+          scripts/emulator.sh tv "$TV_IMAGE" tv_1080p 5554
+          scripts/emulator.sh telefon "$PHONE_IMAGE" pixel_6 5556
+          "$ANDROID_HOME/platform-tools/adb" -s emulator-5554 install -r tv-probe/build/outputs/apk/debug/tv-probe-debug.apk
+          "$ANDROID_HOME/platform-tools/adb" -s emulator-5556 install -r app-test.apk
+      - name: Pełna ścieżka
+        run: PATH="$ANDROID_HOME/platform-tools:$PATH" python3 scripts/e2e.py emulator-5556 emulator-5554
+      - name: Logi telefonu
+        if: failure()
+        run: mkdir -p e2e && "$ANDROID_HOME/platform-tools/adb" -s emulator-5556 logcat -d > e2e/logcat-telefon.txt || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: e2e
+          path: |
+            e2e/
+            emulator-*.log

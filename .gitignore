@@ -9,3 +9,5 @@ local.properties
 *.p12
 captures/
 .DS_Store
+e2e/
+emulator-*.log

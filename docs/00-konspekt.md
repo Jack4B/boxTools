@@ -23,6 +23,7 @@ Aplikacja na telefon (realme GT 7T, Android 17), która przez ADB w sieci lokaln
 | `:core:tools` | czysty JVM | cytowanie poleceń, profil urządzenia, parsery `dumpsys`/`/proc`/`logcat`, debloat, snapshoty, makra, raporty, anonimizacja |
 | `:core:data` | Android | Room, DataStore, sejf kluczy, mDNS, skan portu, menedżer połączenia, wejście pilota |
 | `:core:designsystem` | Android | motyw M3 Expressive, komponenty, wykresy |
+| `:tv-probe` | testy | aplikacja odbierająca klawisze i tekst na emulatorze TV |
 | `:tv-helper` | dex | opcjonalny pomocnik uruchamiany na TV przez `app_process` |
 | `:app` | Android | ekrany (pakiety `feature.*`), nawigacja, Foreground Service, kafelek, widżet, odbiornik Share |
 

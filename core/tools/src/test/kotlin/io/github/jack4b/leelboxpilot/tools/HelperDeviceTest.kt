@@ -9,12 +9,12 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.io.File
 
-/** Wymaga aplikacji testowej `com.example.probe`, która loguje treść pola i zdarzenia wejścia. */
+/** Wymaga aplikacji `:tv-probe`, która loguje treść pola i zdarzenia wejścia. */
 class HelperDeviceTest {
     private fun withHelper(block: suspend (AdbConnection, TvHelper) -> Unit) = withDevice { c ->
         val binary = System.getenv("TV_HELPER_APK")
         assumeTrue("brak TV_HELPER_APK", binary != null)
-        c.shell("logcat -c; am start -W --activity-clear-task -n com.example.probe/p.Main; input keyevent 224", 60_000)
+        c.shell("logcat -c; am start -W --activity-clear-task -n com.example.probe/.Main; input keyevent 224", 60_000)
         // Na emulatorze bez KVM okno pojawia się długo po `am start`.
         var checks = 0
         while ("com.example.probe" !in c.shell("dumpsys window | grep mCurrentFocus").stdout && checks++ < 120) delay(500)
