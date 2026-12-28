@@ -1,5 +1,6 @@
 package io.github.jack4b.leelboxpilot
 
+import android.os.Looper
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -12,13 +13,16 @@ import com.github.takahirom.roborazzi.captureScreenRoboImage
 import io.github.jack4b.leelboxpilot.data.LinkState
 import io.github.jack4b.leelboxpilot.tools.FakeTv
 import io.github.jack4b.leelboxpilot.ui.PilotUi
+import java.time.Duration
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -56,7 +60,16 @@ abstract class ScreenTest {
 }
 
 class ScreensTest : ScreenTest() {
-    @Test fun pulpit() { start(); waitText("4,1 GB"); compose.waitUntil(15_000) { app.graph.link.state.value is LinkState.Connected && tv.commands.count { it == "cat /proc/uptime" } > 3 }; shot("pulpit") }
+    @Test fun pulpit() {
+        start(); waitText("4,1 GB")
+        // Zegar Robolectrica stoi, więc przerwy między odczytami trzeba przesuwać samemu.
+        compose.waitUntil(15_000) {
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(500))
+            tv.commands.count { it == "cat /proc/uptime" } > 3
+        }
+        assertTrue(app.graph.link.state.value is LinkState.Connected)
+        shot("pulpit")
+    }
     @Test fun pilot() { start("Pilot"); waitText("Touchpad"); shot("pilot") }
     @Test fun klawiatura() { start("Pilot"); waitText("Klawiatura"); click("Klawiatura"); waitText("Schowek"); shot("klawiatura") }
     @Test fun touchpad() { start("Pilot"); waitText("Touchpad"); click("Touchpad"); waitText("Dwa palce"); shot("touchpad") }
