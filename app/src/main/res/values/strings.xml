@@ -521,7 +521,7 @@
     <string name="profile_custom">Własny</string>
     <string name="profile_light_text">Tylko to, czego brak zauważy mało kto.</string>
     <string name="profile_recommended_text">Bezpieczne do wyłączenia na przystawce w domu.</string>
-    <string name="profile_custom_text">Pełna lista aplikacji systemowych. Wybierasz sam.</string>
+    <string name="profile_custom_text">Pełna lista aplikacji systemowych. Wybór należy do Ciebie.</string>
     <string name="debloat_hint">Przytrzymaj pozycję, aby zobaczyć szczegóły.</string>
     <string name="debloat_nothing">Nie ma czego wyłączać</string>
     <string name="debloat_nothing_text">Na tej przystawce nie ma aplikacji z tego profilu.</string>
