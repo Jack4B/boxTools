@@ -198,8 +198,8 @@ fun ListRow(
 }
 
 @Composable
-fun IconTile(@DrawableRes icon: Int, modifier: Modifier = Modifier, container: Color = MaterialTheme.colorScheme.surfaceContainerHigh, tint: Color = MaterialTheme.colorScheme.primary) =
-    Box(modifier.size(44.dp).background(container, RoundedCornerShape(14.dp)), Alignment.Center) { PilotIcon(icon, null, tint = tint) }
+fun IconTile(@DrawableRes icon: Int, modifier: Modifier = Modifier, container: Color = MaterialTheme.colorScheme.surfaceContainerHigh, tint: Color = MaterialTheme.colorScheme.primary, iconSize: Dp = 24.dp) =
+    Box(modifier.size(44.dp).background(container, RoundedCornerShape(14.dp)), Alignment.Center) { PilotIcon(icon, null, Modifier.size(iconSize), tint = tint) }
 
 @Composable
 fun SwitchRow(title: String, checked: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier, subtitle: String? = null, shape: Shape = groupShape(0, 1), enabled: Boolean = true) =

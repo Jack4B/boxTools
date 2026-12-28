@@ -103,17 +103,73 @@ def probe():
     return shell(TV, "logcat -d -s Probe:I -v raw")
 
 
-# Przystawka: aplikacja testowa na wierzchu, opcje programisty wyłączone jak w Leelbox L1.
-shell(TV, "settings put global development_settings_enabled 0")
-shell(TV, "am start -W -n com.example.probe/.Main")
+failures = []
 
-shell(PHONE, f"logcat -c; logcat -b crash -c; am start -W -n {APP}/.MainActivity")
+
+def step_of(name):
+    """Krok niezależny od pozostałych: błąd jest zapisany, a test idzie dalej, żeby jedno uruchomienie pokazało wszystkie."""
+    def run(body):
+        try:
+            body()
+            ok(name)
+        except SystemExit as error:
+            failures.append(name)
+            print(f"BŁĄD kroku „{name}”: {error}", flush=True)
+            shell(PHONE, f"logcat -b crash -c; am start -W -n {APP}/.MainActivity")
+        return body
+    return run
+
+
+def tap_until(pattern, check, what, attempts=5):
+    """Podaje, które dotknięcie zadziałało. Drugie i dalsze to usterka emulatora albo aplikacji, więc nie może zniknąć."""
+    for attempt in range(1, attempts + 1):
+        tap(pattern)
+        end = time.time() + 8
+        while time.time() < end:
+            if check():
+                if attempt > 1:
+                    print(f"UWAGA „{pattern}” zadziałało dopiero za {attempt}. razem", flush=True)
+                return
+            time.sleep(0.5)
+        shot(f"dotkniecie-{attempt}")
+    sys.exit(f"BŁĄD: {what}")
+
+
+def settle(serial, seconds=180):
+    """Po starcie Android długo pracuje w tle i potrafi gubić dotknięcia. Czekamy, aż obciążenie spadnie."""
+    end = time.time() + seconds
+    while time.time() < end:
+        load = float(shell(serial, "cat /proc/loadavg").split()[0])
+        cores = int(shell(serial, "nproc"))
+        if load < cores * 1.5:
+            break
+        time.sleep(5)
+    print(f"{serial}: obciążenie {load} na {cores} rdzeniach", flush=True)
+
+
+def field():
+    return wait("nie ma pola tekstowego", lambda: find(PHONE, ".*", "android.widget.EditText"))
+
+
+def open_probe(button):
+    shell(TV, f"logcat -c; am start -W --activity-clear-task -n com.example.probe/.Main --ez button {str(button).lower()}")
+    wait("aplikacja testowa na TV nie jest gotowa", lambda: "FOCUS true" in probe())
+
+
+settle(TV)
+settle(PHONE)
+# Opcje programisty wyłączone, tak jak w Leelbox L1.
+shell(TV, "settings put global development_settings_enabled 0")
+open_probe(button=False)
+
+shell(PHONE, f"logcat -b crash -c; am start -W -n {APP}/.MainActivity")
 see("Get started", 60)
 shot("powitanie")
-tap("Get started")
+tap_until("Get started", lambda: not find(PHONE, "Get started"), "przycisk na powitaniu nie działa")
 for _ in range(20):
     spot = find(PHONE, "Allow|While using the app")
     if spot:
+        shot("zgoda")
         shell(PHONE, "input tap %d %d" % spot)
     elif find(PHONE, "Enter the box address"):
         break
@@ -121,8 +177,7 @@ for _ in range(20):
 see("Enter the box address")
 ok("ekran powitalny i uprawnienia")
 
-x, y = wait("nie ma pola adresu", lambda: find(PHONE, ".*", "android.widget.EditText"))
-shell(PHONE, f"input tap {x} {y}")
+shell(PHONE, "input tap %d %d" % field())
 shell(PHONE, "input text 10.0.2.2")
 shot("adres")
 tap("Connect")
@@ -132,57 +187,69 @@ while time.time() < end and not find(PHONE, "Remote"):
     asked = approve_on_tv() or asked
     time.sleep(0.5)
 see("Remote")
+time.sleep(5)
 shot("pulpit")
 ok("połączenie przez adres IP" + (", klucz zatwierdzony na TV" if asked else ", TV nie pytał o zgodę"))
 
-tap("Remote")
-see("D-pad")
-shell(TV, "logcat -c; am start -W --activity-clear-task -n com.example.probe/.Main --ez button true")
-wait("przycisk na TV nie jest gotowy", lambda: "FOCUS true" in probe())
-tap("OK")
-wait("klawisz OK nie kliknął przycisku na TV", lambda: re.search("^CLICK$", probe(), re.M))
-shot("pilot")
-ok("klawisz OK")
-shell(TV, "logcat -c; am start -W --activity-clear-task -n com.example.probe/.Main")
-wait("pole tekstowe na TV nie jest gotowe", lambda: "FOCUS true" in probe())
 
-tap("Keyboard")
-x, y = wait("nie ma pola tekstowego", lambda: find(PHONE, ".*", "android.widget.EditText"))
-shell(PHONE, f"input tap {x} {y}")
-shell(PHONE, "input text Leelbox%sL1")
-wait("tekst nie dotarł na TV", lambda: "TEXT[Leelbox L1]" in probe())
-shell(PHONE, "input keyevent 67 67")
-wait("kasowanie nie dotarło na TV", lambda: "TEXT[Leelbox ]" in probe())
-shot("klawiatura")
-ok("pisanie na żywo i kasowanie")
-shell(PHONE, "input keyevent 4")
+@step_of("klawisz OK")
+def _():
+    open_probe(button=True)
+    tap("Remote")
+    see("D-pad")
+    tap("OK")
+    wait("klawisz OK nie kliknął przycisku na TV", lambda: re.search("^CLICK$", probe(), re.M))
+    shot("pilot")
 
-tap("Show TV screen", 10)
-time.sleep(8)
-shot("podglad")
-ok("podgląd ekranu")
 
-tap("Tools")
-tap("System", scroll=True)
-tap("Enable developer options", scroll=True)
-wait("opcje programisty nie włączyły się", lambda: shell(TV, "settings get global development_settings_enabled") == "1")
-shot("opcje-programisty")
-ok("opcje programisty")
-shell(PHONE, "input keyevent 4")
+@step_of("pisanie na żywo i kasowanie")
+def _():
+    open_probe(button=False)
+    tap("Remote")
+    tap("Keyboard")
+    shell(PHONE, "input tap %d %d" % field())
+    shell(PHONE, "input text Leelbox%sL1")
+    wait("tekst nie dotarł na TV", lambda: "TEXT[Leelbox L1]" in probe())
+    shell(PHONE, "input keyevent 67 67")
+    wait("kasowanie nie dotarło na TV", lambda: "TEXT[Leelbox ]" in probe())
+    shot("klawiatura")
+    shell(PHONE, "input keyevent 4")
+
+
+@step_of("podgląd ekranu")
+def _():
+    tap("Remote")
+    tap("Show TV screen")
+    see("Live", 40)
+    shot("podglad")
+    tap("Hide TV screen")
+
+
+@step_of("opcje programisty")
+def _():
+    tap("Tools")
+    tap("System", scroll=True)
+    tap("Enable developer options", scroll=True)
+    wait("opcje programisty nie włączyły się", lambda: shell(TV, "settings get global development_settings_enabled") == "1")
+    shot("opcje-programisty")
+
 
 for tool in ("Debloat", "QA console", "Macros", "Backup", "Memory and processes", "Network", "Picture and codecs"):
-    tap("Tools")
-    shell(PHONE, "input swipe 540 900 540 1900 200")
-    tap(re.escape(tool), scroll=True)
-    time.sleep(4)
-    shot(tool.lower().replace(" ", "-"))
-    ok(f"ekran {tool}")
-    shell(PHONE, "input keyevent 4")
-    time.sleep(1)
+    @step_of(f"ekran {tool}")
+    def _():
+        tap("Dashboard")
+        tap("Tools")
+        tap(re.escape(tool), scroll=True)
+        time.sleep(4)
+        shot(tool.lower().replace(" ", "-"))
 
 for tab in ("Apps", "Files", "Dashboard"):
-    tap(tab)
-    time.sleep(4)
-    shot(tab.lower())
-    ok(f"ekran {tab}")
+    @step_of(f"zakładka {tab}")
+    def _():
+        tap(tab)
+        time.sleep(4)
+        shot(tab.lower())
+
+if failures:
+    sys.exit("Nie działa: " + ", ".join(failures))
 print("Wszystko działa.")

@@ -117,7 +117,7 @@
     <string name="welcome_lan_title">Działa tylko w Twojej sieci</string>
     <string name="welcome_lan_text">Telefon rozmawia bezpośrednio z TV. Połączenia z adresami w internecie są zablokowane.</string>
     <string name="welcome_privacy_title">Bez reklam i śledzenia</string>
-    <string name="welcome_privacy_text">Nie ma konta, statystyk ani opłat. Nic nie opuszcza telefonu, dopóki sam czegoś nie udostępnisz.</string>
+    <string name="welcome_privacy_text">Nie ma konta, statystyk ani opłat. Nic nie opuszcza telefonu, dopóki czegoś nie udostępnisz.</string>
     <string name="welcome_key_title">Klucz zostaje w telefonie</string>
     <string name="welcome_key_text">Klucz dostępu do TV powstaje na tym telefonie i jest zaszyfrowany w jego zabezpieczonym module.</string>
     <string name="welcome_permissions">Android zapyta o dostęp do urządzeń w sieci lokalnej i o powiadomienie, które podtrzymuje połączenie.</string>

@@ -85,7 +85,7 @@ fun WelcomeScreen() {
             Column(Modifier.widthIn(max = 560.dp).fillMaxSize().padding(24.dp)) {
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), Arrangement.spacedBy(20.dp)) {
                     Spacer(Modifier.height(24.dp))
-                    IconTile(Icons.drawable.ic_gamepad_fill, Modifier.size(80.dp), MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onPrimary)
+                    IconTile(Icons.drawable.ic_gamepad_fill, Modifier.size(80.dp), MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onPrimary, 48.dp)
                     Text(t(R.string.welcome_title), style = MaterialTheme.typography.displaySmall)
                     Promise(Icons.drawable.ic_lan, R.string.welcome_lan_title, R.string.welcome_lan_text)
                     Promise(Icons.drawable.ic_visibility, R.string.welcome_privacy_title, R.string.welcome_privacy_text)
