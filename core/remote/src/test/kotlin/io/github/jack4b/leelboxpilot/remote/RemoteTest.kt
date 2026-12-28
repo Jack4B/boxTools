@@ -13,6 +13,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.IOException
+import javax.security.auth.x500.X500Principal
 
 private const val HOST = "127.0.0.1"
 
@@ -32,7 +34,7 @@ class RemoteTest {
                 r.key(Keys.UP, KeyDirection.DOWN)
                 r.key(Keys.UP, KeyDirection.UP)
                 r.field.first { it != null }
-                r.text("Zażółć 🎬")
+                r.edit(0, "Zażółć 🎬")
                 until { tv.events.size == 4 && tv.pongs == 1 }
                 assertEquals(listOf("key 19 1", "key 19 2", "text Zażółć 🎬 4/9"), tv.events.drop(1))
                 assertEquals(TvVolume(15, 100, false), r.volume.value)
@@ -42,6 +44,27 @@ class RemoteTest {
                 assertNotNull(withTimeout(5_000) { r.closed.await() })
             }
         }
+    }
+
+    @Test fun `tekst nie wyprzedza kasowania`() = runBlocking {
+        FakeTvRemote().use { tv ->
+            WifiRemote.connect(HOST, key, tv.pairPhone(), port = tv.port).use { r ->
+                r.field.first { it != null }
+                r.edit(0, "Zażółć 🎬")
+                r.edit(2, "ń")
+                r.edit(1, "")
+                r.edit(0, "ń!")
+                assertEquals("Zażółćń!", tv.screen)
+            }
+        }
+    }
+
+    @Test fun `nazwa TV pochodzi z certyfikatu`() {
+        fun name(subject: String) = WifiPairing.nameOf(X500Principal(subject, mapOf("DNQ" to "2.5.4.46")))
+        assertEquals("AOSP TV on x86", name("DNQ=sdk_google_atv/emulator_x86/AOSP TV on x86, CN=atvremote/01:00:00:BB:BB:BB"))
+        assertEquals("SHIELD Android TV", name("CN=atvremote/darcy/darcy/SHIELD Android TV/01:00:00:BB:BB:BB"))
+        assertEquals("Salon, góra", name("CN=\"atvremote/a/b/Salon, góra/01:00:00:BB:BB:BB\""))
+        assertEquals("", name("CN=inne"))
     }
 
     @Test fun `literowka w kodzie nie konczy parowania`() = runBlocking {
@@ -61,7 +84,9 @@ class RemoteTest {
             val pin = tv.pairPhone()
             assertThrows(RemoteNotPairedException::class.java) { runBlocking { WifiRemote.connect(HOST, key, "00".repeat(32), port = tv.port) } }
             tv.forgetPhones()
-            assertThrows(RemoteException::class.java) { runBlocking { WifiRemote.connect(HOST, key, pin, port = tv.port) } }
+            // TV zamyka gniazdo zaraz po odmowie, więc czasem widać tylko zerwanie. Aplikacja wtedy próbuje ponownie.
+            val errors = (1..10).map { runCatching { WifiRemote.connect(HOST, key, pin, port = tv.port) }.exceptionOrNull() }
+            assertTrue("$errors", errors.all { it is IOException } && errors.any { it is RemoteNotPairedException })
         }
         Unit
     }

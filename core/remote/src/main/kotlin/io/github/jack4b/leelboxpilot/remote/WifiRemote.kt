@@ -1,5 +1,10 @@
 package io.github.jack4b.leelboxpilot.remote
 
+import javax.security.auth.x500.X500Principal
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.delay
+import io.github.jack4b.leelboxpilot.tools.Keys
 import io.github.jack4b.leelboxpilot.adb.AdbKey
 import io.github.jack4b.leelboxpilot.adb.LanGuard
 import io.github.jack4b.leelboxpilot.adb.PhoneKeyManager
@@ -102,6 +107,7 @@ class WifiPairing private constructor(private val socket: SSLSocket, private val
         private const val SECRET = 40
         private const val SECRET_ACK = 41
         private const val STATUS_OK = 200
+        private const val DN_QUALIFIER = "2.5.4.46"
         private const val STATUS_BAD_SECRET = 402
 
         /** Po powrocie z tej funkcji TV pokazuje kod. [phoneName] widać na TV. */
@@ -112,13 +118,20 @@ class WifiPairing private constructor(private val socket: SSLSocket, private val
                 val socket = openTls(plain, InetSocketAddress(address, port), key, null)
                 fun ProtoWriter.hexCode(field: Int) = message(field) { int(1, 3); int(2, 6) }
                 socket.send(envelope { message(REQUEST) { string(1, "atvremote"); string(2, phoneName) } })
-                val name = socket.receive(REQUEST_ACK).string(1)
+                val name = socket.receive(REQUEST_ACK).string(1).ifBlank { nameOf((socket.session.peerCertificates.first() as X509Certificate).subjectX500Principal) }
                 socket.send(envelope { message(OPTIONS) { hexCode(1); int(3, 1) } })
                 socket.receive(OPTIONS)
                 socket.send(envelope { message(CONFIGURATION) { hexCode(1); int(2, 1) } })
                 socket.receive(CONFIGURATION_ACK)
                 WifiPairing(socket, key, name)
             }
+        }
+
+        /** Usługa Google podaje nazwę TV tylko w certyfikacie: „produkt/urządzenie/Nazwa TV” i „atvremote/…/Nazwa TV/MAC”. */
+        internal fun nameOf(principal: X500Principal): String {
+            val subject = principal.getName(X500Principal.RFC2253, mapOf(DN_QUALIFIER to "DNQ"))
+            fun part(key: String) = Regex("(?:^|[,+])$key=((?:\\\\.|[^,+\\\\])*)").find(subject)?.groupValues?.get(1)?.replace(Regex("\\\\(.)"), "$1")?.split('/')
+            return part("DNQ")?.last() ?: part("CN")?.dropLast(1)?.drop(1)?.lastOrNull().orEmpty()
         }
 
         private fun envelope(body: ProtoWriter.() -> Unit) = proto { int(1, 2); int(2, STATUS_OK); body() }
@@ -163,6 +176,7 @@ class WifiRemote private constructor(private val socket: Socket, private val inp
     private val _app = MutableStateFlow("")
     private val _field = MutableStateFlow<TvField?>(null)
     @Volatile private var imeCounter = 0
+    @Volatile private var lastKey = Long.MIN_VALUE / 2
 
     val closed: Deferred<Throwable?> get() = closeSignal
     val isClosed: Boolean get() = closeSignal.isCompleted
@@ -205,12 +219,42 @@ class WifiRemote private constructor(private val socket: Socket, private val inp
         }
     }
 
-    suspend fun key(code: Int, direction: KeyDirection) = runInterruptible(Dispatchers.IO) {
+    suspend fun key(code: Int, direction: KeyDirection) {
+        send(code, direction)
+        lastKey = System.nanoTime() / 1_000_000
+    }
+
+    private suspend fun send(code: Int, direction: KeyDirection) = runInterruptible(Dispatchers.IO) {
         send { message(KEY) { int(1, code); int(2, direction.value) } }
     }
 
+    /**
+     * Kasuje [deletions] znaków przed kursorem i wstawia [insertion]. Klawisze i tekst idą na TV różnymi drogami i mogą się
+     * wyprzedzić, więc po każdym kroku czekamy, aż TV pokaże jego skutek. Bez pola zostaje krótka przerwa.
+     */
+    suspend fun edit(deletions: Int, insertion: String) {
+        delay(lastKey + SETTLE_MS - System.nanoTime() / 1_000_000)
+        if (deletions > 0) {
+            val before = _field.value
+            repeat(deletions) { send(Keys.DELETE, KeyDirection.CLICK) }
+            val left = before?.run { (value.characters - deletions).coerceAtLeast(0) }
+            settle(before) { it.value.characters <= left!! }
+        }
+        if (insertion.isNotEmpty()) {
+            val before = _field.value
+            text(insertion)
+            settle(before) { it.counter != before!!.counter }
+        }
+    }
+
+    private suspend fun settle(before: TvField?, done: (TvField) -> Boolean) {
+        if (before == null) delay(SETTLE_MS) else withTimeoutOrNull(ECHO_MS) { _field.first { it == null || done(it) } }
+    }
+
+    private val String.characters get() = codePointCount(0, length)
+
     /** Dopisuje tekst w miejscu kursora. Działa tylko wtedy, gdy na TV zaznaczone jest pole. */
-    suspend fun text(value: String) = runInterruptible(Dispatchers.IO) {
+    private suspend fun text(value: String) = runInterruptible(Dispatchers.IO) {
         send {
             message(IME_EDIT) {
                 int(1, imeCounter)
@@ -233,6 +277,10 @@ class WifiRemote private constructor(private val socket: Socket, private val inp
 
         /** TV odzywa się co 5 s. Trzy opuszczone pytania oznaczają zerwane połączenie. */
         private const val SILENCE_MS = 16_000
+
+        /** Tyle po klawiszu TV potrzebuje, żeby np. przejść do innego pola. */
+        private const val SETTLE_MS = 200L
+        private const val ECHO_MS = 600L
 
         // Odpowiedzi na pytania, klawisze, tekst, zasilanie i głośność.
         private const val FEATURES = 1 or 2 or 4 or 32 or 64

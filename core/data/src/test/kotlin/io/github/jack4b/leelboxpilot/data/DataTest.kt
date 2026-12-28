@@ -337,9 +337,9 @@ class WifiLinkTest {
             input.press(Keys.POWER); input.release(Keys.POWER); input.click(Keys.POWER)
             input.setText("ąb")
             withTimeout(5_000) { while (tv.events.none { it.startsWith("text") }) kotlinx.coroutines.delay(5) }
-            assertEquals(listOf("key 21 1", "key 21 2", "key ${Keys.SLEEP} 3", "key ${Keys.SLEEP} 3"), tv.events.take(4))
+            assertEquals(listOf("key 21 1", "key 21 2", "key ${Keys.POWER} 3", "key ${Keys.POWER} 3"), tv.events.take(4))
             assertTrue(tv.events.last().startsWith("text ąb"))
-            assertTrue("nigdy sam klawisz POWER", tv.events.none { it.startsWith("key ${Keys.POWER} ") })
+            assertTrue("POWER nigdy przytrzymany", tv.events.none { it == "key ${Keys.POWER} 1" })
         }
     }
 }

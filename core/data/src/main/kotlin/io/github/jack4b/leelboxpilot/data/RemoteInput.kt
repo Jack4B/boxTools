@@ -114,12 +114,11 @@ class WifiDriver(private val remote: WifiRemote, private val mouse: InputDriver?
     override suspend fun click(code: Int) = remote.key(code, KeyDirection.CLICK)
     override suspend fun press(code: Int) = remote.key(code, KeyDirection.DOWN)
     override suspend fun release(code: Int) = remote.key(code, KeyDirection.UP)
-    override suspend fun power() = click(if (remote.isOn.value) Keys.SLEEP else Keys.WAKEUP)
 
-    override suspend fun apply(delta: TextDelta) {
-        repeat(delta.deletions) { click(Keys.DELETE) }
-        if (delta.insertion.isNotEmpty()) remote.text(delta.insertion)
-    }
+    /** Usługa pilota pomija klawisze SLEEP i WAKEUP. Krótkie POWER usypia albo budzi, a okno otwiera dopiero przytrzymane. */
+    override suspend fun power() = click(Keys.POWER)
+
+    override suspend fun apply(delta: TextDelta) = remote.edit(delta.deletions, delta.insertion)
 
     override suspend fun mouse(dx: Int, dy: Int, wheel: Int, pressed: Boolean) { mouse?.mouse(dx, dy, wheel, pressed) }
 }

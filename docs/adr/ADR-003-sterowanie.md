@@ -12,7 +12,7 @@ Klawisze idą tak, jak w zwykłych pilotach, a ADB zostaje do zadań ponad pilot
 Klawisze nie trafią do innego TV niż połączone przez ADB: pilot Wi-Fi łączy się wtedy tylko z tym samym adresem.
 
 ### Zasilanie
-Aplikacja nigdy nie wysyła przytrzymanego klawisza POWER. Na Androidzie 12 otwiera on okno wyłączania, a zamknięcie okien w tej samej chwili (np. klawiszem Home) wywraca system: `NullPointerException` w `ShutdownThread.CloseDialogReceiver`. Na Google TV 14 i 16 wyłącza TV bez pytania. Zamiast tego idzie SLEEP albo WAKEUP. Wyłączenie i restart są osobno na ekranie System.
+Aplikacja nigdy nie wysyła przytrzymanego klawisza POWER. Na Androidzie 12 otwiera on okno wyłączania, a zamknięcie okien w tej samej chwili (np. klawiszem Home) wywraca system: `NullPointerException` w `ShutdownThread.CloseDialogReceiver`. Na Google TV 14 i 16 wyłącza TV bez pytania. Przez ADB idzie SLEEP albo WAKEUP, a przez Wi-Fi i Bluetooth krótkie POWER, bo usługa pilota pomija tamte klawisze. Wyłączenie i restart są osobno na ekranie System.
 
 ### Przez ADB
 1. **Domyślnie** polecenia `input keyevent`, `input tap`, `input swipe`, `input text`. Klawisze idą jedną kolejką, więc zachowują kolejność, a szybkie zmiany tekstu łączą się w jedno polecenie.

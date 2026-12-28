@@ -22,6 +22,9 @@ class FakeTvRemote(private val key: AdbKey = AdbKey.generate()) : Closeable {
     val events = CopyOnWriteArrayList<String>()
     @Volatile var code: String? = null
         private set
+    /** Treść zaznaczonego pola. */
+    @Volatile var screen = ""
+        private set
     @Volatile var pongs = 0
         private set
     @Volatile private var client: SSLSocket? = null
@@ -47,6 +50,7 @@ class FakeTvRemote(private val key: AdbKey = AdbKey.generate()) : Closeable {
         val context = SSLContext.getInstance("TLS").apply { init(arrayOf(PhoneKeyManager(key)), arrayOf(anyone), null) }
         val server = context.serverSocketFactory.createServerSocket(0, 5, InetAddress.getLoopbackAddress()) as SSLServerSocket
         server.needClientAuth = true
+        server.enabledProtocols = arrayOf("TLSv1.2") // Tak jak prawdziwa usługa.
         thread(isDaemon = true) {
             while (!server.isClosed) {
                 val socket = runCatching { server.accept() as SSLSocket }.getOrNull() ?: break
@@ -86,6 +90,14 @@ class FakeTvRemote(private val key: AdbKey = AdbKey.generate()) : Closeable {
     private fun serve(socket: SSLSocket) {
         socket.startHandshake()
         client = socket
+        var counter = 9
+        val changes = java.util.concurrent.Executors.newSingleThreadScheduledExecutor { Thread(it).apply { isDaemon = true } }
+        // Kasowanie idzie na TV wolniejszą drogą niż tekst, tak jak naprawdę.
+        fun change(afterMs: Long, edit: (String) -> String) = changes.schedule({
+            screen = edit(screen)
+            counter++
+            socket.send { message(22) { message(2) { int(1, counter); string(2, screen); string(6, "Szukaj") } } }
+        }, afterMs, java.util.concurrent.TimeUnit.MILLISECONDS)
         socket.send { message(1) { int(1, 0x26f); message(2) { string(1, "Atrapa") } } }
         while (true) {
             val m = socket.inputStream.readMessage()
@@ -93,12 +105,16 @@ class FakeTvRemote(private val key: AdbKey = AdbKey.generate()) : Closeable {
             if (2 in m) {
                 socket.send { message(40) { int(1, 1) } }
                 socket.send { message(50) { int(6, 100); int(7, 15) } }
-                socket.send { message(20) { message(1) { int(1, 4); string(12, "com.example.probe") }; message(2) { int(1, 9); string(2, ""); string(6, "Szukaj") } } }
+                socket.send { message(20) { message(1) { int(1, 4); string(12, "com.example.probe") }; message(2) { int(1, counter); string(2, screen); string(6, "Szukaj") } } }
                 socket.send { message(8) { int(1, 77) } }
             }
             if (m.message(9)?.int(1) == 77) pongs++
-            m.message(10)?.let { events += "key ${it.int(1)} ${it.int(2)}" }
+            m.message(10)?.let { k ->
+                events += "key ${k.int(1)} ${k.int(2)}"
+                if (k.int(1) == 67 && k.int(2) != 2) change(40) { it.substring(0, it.offsetByCodePoints(it.length, -1)) }
+            }
             m.message(21)?.let { events += "text ${it.message(3)!!.message(2)!!.string(3)} ${it.int(1)}/${it.int(2)}" }
+            m.message(21)?.let { e -> val added = e.message(3)!!.message(2)!!.string(3); change(0) { it + added } }
         }
     }
 
