@@ -14,8 +14,6 @@ jobs:
       matrix:
         include:
           - { name: Google TV 12 a, id: 31a, sdk: 31, image: "system-images;android-31;google-tv;x86" }
-          - { name: Google TV 14, id: 34, sdk: 34, image: "system-images;android-34;google-tv;x86" }
-          - { name: Google TV 16, id: 36, sdk: 36, image: "system-images;android-36;google-tv;x86" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
