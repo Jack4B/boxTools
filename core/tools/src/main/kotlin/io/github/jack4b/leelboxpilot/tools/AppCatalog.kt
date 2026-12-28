@@ -30,7 +30,24 @@ data class AppDetails(
     val permissions: List<AppPermission>,
 )
 
+/** Rozmiar aplikacji w bajtach, liczony przez system raz na dobę. */
+data class AppSize(val code: Long, val data: Long, val cache: Long) {
+    val total get() = code + data
+}
+
 object AppCatalog {
+    const val DISK_STATS = "dumpsys diskstats"
+
+    /** Pusta mapa, gdy system nie policzył jeszcze rozmiarów (np. tuż po pierwszym uruchomieniu). */
+    fun parseSizes(text: String): Map<String, AppSize> {
+        fun row(name: String) = Regex("^$name: \\[(.*)]$", RegexOption.MULTILINE).find(text)?.groupValues?.get(1)?.split(',').orEmpty().map { it.trim().trim('"') }
+        val code = row("App Sizes")
+        val data = row("App Data Sizes")
+        val cache = row("Cache Sizes")
+        fun List<String>.at(i: Int) = getOrNull(i)?.toLongOrNull() ?: 0
+        return row("Package Names").withIndex().filter { it.value.isNotEmpty() }.associate { (i, name) -> name to AppSize(code.at(i), data.at(i), cache.at(i)) }
+    }
+
     suspend fun list(connection: AdbConnection): List<InstalledApp> {
         val (all, disabled, user, everything) = connection.batch(
             "pm list packages -f --show-versioncode --user 0", "pm list packages -d --user 0",
@@ -121,6 +138,9 @@ object AppCommands {
     fun setAppOp(p: String, op: String, allowed: Boolean) =
         "cmd appops set --user 0 ${Shell.pkg(p)} ${Shell.permission(op)} ${if (allowed) "allow" else "ignore"}"
     fun restrictBackground(p: String, restricted: Boolean) = setAppOp(p, "RUN_ANY_IN_BACKGROUND", !restricted)
+
+    /** Rzadsze budzenie w tle. Nie działa na aplikacje, które system sam zwolnił z oszczędzania. */
+    fun setStandby(p: String, restricted: Boolean) = "am set-standby-bucket ${Shell.pkg(p)} ${if (restricted) "restricted" else "active"}"
 
     /** Prosi system o zwolnienie cache wszystkich aplikacji. Wartość to żądane wolne miejsce, więc „jak najwięcej”. */
     const val TRIM_CACHES = "pm trim-caches 999999999999"

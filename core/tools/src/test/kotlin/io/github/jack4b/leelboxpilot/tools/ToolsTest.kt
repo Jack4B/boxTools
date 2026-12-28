@@ -268,4 +268,25 @@ class SafetyTest {
         assertTrue(events.last() is MacroEvent.Failed)
         assertNotNull(events.firstOrNull { it is MacroEvent.Finished })
     }
+
+    @Test fun `rozmiary aplikacji z diskstats`() {
+        val text = "Data-Free: 1K\nApp Size: 3\nPackage Names: [\"com.a\",\"com.b\"]\nApp Sizes: [100,200]\nApp Data Sizes: [5,6]\nCache Sizes: [7,8]\n"
+        assertEquals(mapOf("com.a" to AppSize(100, 5, 7), "com.b" to AppSize(200, 6, 8)), AppCatalog.parseSizes(text))
+        assertEquals(emptyMap<String, AppSize>(), AppCatalog.parseSizes("Data-Free: 1K"))
+    }
+
+    @Test fun `budziki, zadania i poziom uspienia`() {
+        val alarms = "  1000:android +1m running, 8 wakeups:\n  Alarm Stats:\n  1000:android +1m42s177ms running, 8 wakeups:\n    +46s 0 wakes 18 alarms, last -38s:\n  *ACTIVE* u0a36:com.android.providers.calendar 0 running, 1 wakeups:\n"
+        assertEquals(mapOf("android" to 8, "com.android.providers.calendar" to 1), Processes.parseAlarms(alarms))
+        assertEquals(mapOf("com.a" to 2, "android" to 1), Processes.parseJobs("  JOB #1000/1: 1482a31 com.a/.X\n  JOB #u0a5/2: ab com.a/.Y\n  JOB #1000/800: b03191b android/com.B\n"))
+        assertEquals(mapOf("com.a" to 45), Processes.parseStandby("com.a: 45\nbzdura"))
+    }
+
+    @Test fun `opcje programisty i ukryte ekrany`() {
+        assertEquals(setOf(DeveloperOption.MENU, DeveloperOption.STAY_AWAKE), DeveloperOptions.parse("1\n7\nnull\n0\n0.5").enabled)
+        assertEquals(DeveloperState(emptySet(), 1f), DeveloperOptions.parse("null\nnull\nnull\nnull\nnull"))
+        assertEquals("settings put global development_settings_enabled 1", DeveloperOption.MENU.set(true))
+        val found = SettingsScreen.parse("DEVELOPER com.android.tv.settings/.system.development.DevelopmentActivity\nBLUETOOTH No activity found\nSECURITY com.x/.Stubs\$Stub\nAPPS android/com.android.internal.app.ResolverActivity")
+        assertEquals(listOf(SettingsScreen.DEVELOPER), found)
+    }
 }

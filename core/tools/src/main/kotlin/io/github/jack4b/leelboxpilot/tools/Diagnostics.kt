@@ -97,6 +97,20 @@ object Processes {
         }
     }
 
+    const val ALARMS = "dumpsys alarm"
+    const val JOBS = "dumpsys jobscheduler"
+    const val STANDBY = "am get-standby-bucket"
+
+    /** Ile razy budziki aplikacji wybudziły przystawkę od jej uruchomienia. */
+    fun parseAlarms(text: String): Map<String, Int> = Regex("^\\s*(?:\\*ACTIVE\\* )?(?:u\\d+a\\d+|\\d+):([A-Za-z0-9_.]+) .*?(\\d+) wakeups:", RegexOption.MULTILINE)
+        .findAll(text.substringAfter("Alarm Stats:", "")).groupBy({ it.groupValues[1] }, { it.groupValues[2].toInt() }).mapValues { it.value.sum() }
+
+    /** Liczba zaplanowanych zadań w tle na aplikację. */
+    fun parseJobs(text: String): Map<String, Int> = Regex("^\\s*JOB #\\S+: \\S+ (?:<[^>]*> )?([A-Za-z0-9_.]+)/", RegexOption.MULTILINE).findAll(text).groupingBy { it.groupValues[1] }.eachCount()
+
+    /** Poziom uśpienia wg Androida: 10 aktywna, 45 maksymalnie ograniczona. */
+    fun parseStandby(text: String): Map<String, Int> = Regex("^([A-Za-z0-9_.]+): (\\d+)$", RegexOption.MULTILINE).findAll(text).associate { it.groupValues[1] to it.groupValues[2].toInt() }
+
     fun rank(processes: List<ProcessRow>, pss: List<PssRow>, exits: List<ProcessExit>, restarts: List<Restart> = emptyList()): List<LoadRank> {
         val memory = pss.associate { it.pid to it.pssKb }
         val apps = processes.filter { it.isApp && Shell.isPackageName(it.packageName) }.groupBy { it.packageName }

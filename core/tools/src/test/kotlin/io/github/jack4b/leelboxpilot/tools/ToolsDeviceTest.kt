@@ -18,7 +18,7 @@ class ToolsDeviceTest {
 
         val disabled = DebloatPlan.create(listOf("com.android.printspooler"), guard, RemovalMethod.DISABLE)
         val removed = DebloatPlan.create(listOf("com.google.android.play.games"), guard, RemovalMethod.UNINSTALL_FOR_USER)
-        (disabled.commands + removed.commands).forEach { assertTrue(it.command, c.shell(it.command).isSuccess) }
+        (disabled.commands + removed.commands).forEach { assertTrue(it.command, c.shell(it.command, 180_000).isSuccess) }
 
         val changed = AppCatalog.list(c)
         assertFalse(changed.single { it.packageName == "com.android.printspooler" }.isEnabled)
@@ -26,7 +26,7 @@ class ToolsDeviceTest {
 
         val plan = base.restorePlan(changed)
         assertEquals(2, plan.size)
-        plan.forEach { assertTrue(it.command, c.shell(it.command).isSuccess) }
+        plan.forEach { assertTrue(it.command, c.shell(it.command, 180_000).isSuccess) }
         fun state(apps: List<InstalledApp>) = apps.associate { it.packageName to (it.isEnabled to it.isInstalled) }
         assertEquals(state(base.packages), state(AppCatalog.list(c)))
     }
@@ -34,7 +34,7 @@ class ToolsDeviceTest {
     @Test fun `odczyty na zywym systemie`() = withDevice { c ->
         val a = StatsSample.read(c)
         val live = LiveStats.between(a, StatsSample.read(c))
-        assertEquals(4, live.coresPercent.size)
+        assertEquals(c.shell("nproc").stdout.trim().toInt(), live.coresPercent.size)
         assertTrue(live.memory.total > 0 && live.disk != null && live.temperature != null)
         assertEquals("com.google.android.apps.tv.launcherx/.home.HomeActivity", SystemCommands.parseComponents(c.shell(SystemCommands.LIST_HOMES).stdout).single())
         assertTrue(Processes.parseList(c.shell(Processes.LIST).stdout).any { it.packageName == "com.google.android.gms" })
@@ -44,5 +44,20 @@ class ToolsDeviceTest {
         assertFalse(c.shell(AppCommands.launch("com.android.shell")).isSuccess)
         val change = SettingChange("system", "font_scale", "1.0", "1.3")
         DeviceSettings.restoreCommands(listOf(change)).forEach { assertTrue(c.shell(it).isSuccess) }
+    }
+
+    @Test fun `opcje programisty`() = withDevice { c ->
+        suspend fun state() = DeveloperOptions.parse(c.shell(DeveloperOptions.STATE, 60_000).stdout)
+        val before = state()
+        for (enabled in listOf(false, true)) {
+            assertTrue(c.shell(DeveloperOption.MENU.set(enabled)).isSuccess)
+            assertEquals(enabled, DeveloperOption.MENU in state().enabled)
+        }
+        assertTrue(c.shell(DeveloperOptions.setAnimations(0.5f)).isSuccess)
+        assertEquals(0.5f, state().animationScale)
+        c.shell(DeveloperOptions.setAnimations(before.animationScale))
+        val screens = SettingsScreen.parse(c.shell(SettingsScreen.FIND, 90_000).stdout)
+        assertTrue(screens.toString(), SettingsScreen.DEVELOPER in screens && SettingsScreen.UNKNOWN_SOURCES in screens && SettingsScreen.BLUETOOTH !in screens)
+        assertTrue(c.shell(SettingsScreen.DEVELOPER.openCommand, 60_000).isSuccess)
     }
 }

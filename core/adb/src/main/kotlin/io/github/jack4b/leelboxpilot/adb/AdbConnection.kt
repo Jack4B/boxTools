@@ -125,6 +125,7 @@ class AdbConnection private constructor(
          * Łączy się i uwierzytelnia. Anulowanie korutyny zamyka gniazdo.
          *
          * @param onApprovalNeeded wywoływane, gdy na TV pojawia się pytanie o zgodę
+         * @param newSocket tworzy niepołączone gniazdo, np. związane z siecią Wi-Fi
          */
         suspend fun connect(
             host: String,
@@ -133,9 +134,10 @@ class AdbConnection private constructor(
             tls: AdbTls,
             keyName: String,
             onApprovalNeeded: () -> Unit = {},
+            newSocket: () -> Socket = ::Socket,
         ): AdbConnection {
             val address = runInterruptible(Dispatchers.IO) { LanGuard.resolve(host) }
-            val socket = Socket()
+            val socket = newSocket()
             return cancellableIo(socket) {
                 socket.tcpNoDelay = true
                 socket.keepAlive = true

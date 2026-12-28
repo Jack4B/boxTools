@@ -24,11 +24,19 @@ object AdbPairing {
     private const val PEER_RSA_KEY: Byte = 0
 
     /** @return identyfikator przystawki (GUID) używany w nazwie usługi mDNS */
-    suspend fun pair(host: String, port: Int, code: String, key: AdbKey, tls: AdbTls, keyName: String): String {
+    suspend fun pair(
+        host: String,
+        port: Int,
+        code: String,
+        key: AdbKey,
+        tls: AdbTls,
+        keyName: String,
+        newSocket: () -> Socket = ::Socket,
+    ): String {
         require(code.length == 6 && code.all { it in '0'..'9' }) { "Kod parowania ma 6 cyfr" }
         val address = LanGuard.resolve(host)
         return runInterruptible(Dispatchers.IO) {
-            Socket().use { socket ->
+            newSocket().use { socket ->
                 socket.connect(InetSocketAddress(address, port), 5_000)
                 socket.soTimeout = TIMEOUT_MS
                 val info = byteArrayOf(PEER_RSA_KEY) + key.androidPublicKey(keyName).encodeToByteArray() + 0

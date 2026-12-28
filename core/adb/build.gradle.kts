@@ -2,7 +2,7 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     alias(libs.plugins.kotlin.jvm)
-
+    `java-test-fixtures`
 }
 
 kotlin {
@@ -19,7 +19,7 @@ java {
 
 dependencies {
     api(libs.coroutines.core)
-    testImplementation(libs.conscrypt.openjdk)
+    testFixturesApi(libs.conscrypt.openjdk)
     testImplementation(libs.junit)
 }
 
