@@ -134,7 +134,14 @@ class BluetoothDriver(private val output: HidOutput, private val adb: () -> AdbC
         release(code)
     }
 
-    override suspend fun press(code: Int) = output.send(HidRemote.press(code) ?: throw IOException("Pilot Bluetooth nie ma tego klawisza"))
+    /** Klawisz, którego nie ma w pilocie Bluetooth, np. INFO, idzie przez ADB, gdy jest połączone. */
+    override suspend fun press(code: Int) {
+        val report = HidRemote.press(code)
+        if (report != null) return output.send(report)
+        val connection = adb() ?: throw IOException("Pilot Bluetooth nie ma tego klawisza")
+        connection.shell(Keys.command(code))
+    }
+
     override suspend fun release(code: Int) { HidRemote.release(code)?.let { output.send(it) } }
     override suspend fun power() { adb()?.shell(Keys.POWER_COMMAND) ?: click(Keys.POWER) }
 
