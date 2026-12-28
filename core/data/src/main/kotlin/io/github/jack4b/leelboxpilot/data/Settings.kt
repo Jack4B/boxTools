@@ -1,0 +1,70 @@
+package io.github.jack4b.leelboxpilot.data
+
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+
+enum class ThemeMode { SYSTEM, LIGHT, DARK, AMOLED }
+
+data class AppSettings(
+    val theme: ThemeMode = ThemeMode.SYSTEM,
+    val dynamicColor: Boolean = false,
+    val haptics: Boolean = true,
+    val autoConnect: Boolean = true,
+    val keepInBackground: Boolean = true,
+    /** null: użytkownik jeszcze nie zdecydował. */
+    val helperAllowed: Boolean? = null,
+    val welcomed: Boolean = false,
+    val lastApkUri: String? = null,
+    val neverTouch: Set<String> = emptySet(),
+    val cinemaPlayer: String? = null,
+)
+
+class SettingsStore(private val store: DataStore<Preferences>) {
+    val settings: Flow<AppSettings> = store.data.map { p ->
+        AppSettings(
+            theme = ThemeMode.entries.firstOrNull { it.name == p[THEME] } ?: ThemeMode.SYSTEM,
+            dynamicColor = p[DYNAMIC] ?: false,
+            haptics = p[HAPTICS] ?: true,
+            autoConnect = p[AUTO_CONNECT] ?: true,
+            keepInBackground = p[BACKGROUND] ?: true,
+            helperAllowed = p[HELPER],
+            welcomed = p[WELCOMED] ?: false,
+            lastApkUri = p[LAST_APK],
+            neverTouch = p[NEVER_TOUCH].orEmpty(),
+            cinemaPlayer = p[CINEMA],
+        )
+    }
+
+    suspend fun setTheme(value: ThemeMode) = store.edit { it[THEME] = value.name }.let {}
+    suspend fun setDynamicColor(value: Boolean) = store.edit { it[DYNAMIC] = value }.let {}
+    suspend fun setHaptics(value: Boolean) = store.edit { it[HAPTICS] = value }.let {}
+    suspend fun setAutoConnect(value: Boolean) = store.edit { it[AUTO_CONNECT] = value }.let {}
+    suspend fun setKeepInBackground(value: Boolean) = store.edit { it[BACKGROUND] = value }.let {}
+    suspend fun setHelperAllowed(value: Boolean) = store.edit { it[HELPER] = value }.let {}
+    suspend fun setWelcomed() = store.edit { it[WELCOMED] = true }.let {}
+    suspend fun setLastApk(uri: String) = store.edit { it[LAST_APK] = uri }.let {}
+    suspend fun setCinemaPlayer(value: String) = store.edit { it[CINEMA] = value }.let {}
+    suspend fun setNeverTouch(packageName: String, excluded: Boolean) = store.edit {
+        val current = it[NEVER_TOUCH].orEmpty()
+        it[NEVER_TOUCH] = if (excluded) current + packageName else current - packageName
+    }.let {}
+
+    private companion object {
+        val THEME = stringPreferencesKey("theme")
+        val DYNAMIC = booleanPreferencesKey("dynamic_color")
+        val HAPTICS = booleanPreferencesKey("haptics")
+        val AUTO_CONNECT = booleanPreferencesKey("auto_connect")
+        val BACKGROUND = booleanPreferencesKey("keep_in_background")
+        val HELPER = booleanPreferencesKey("helper_allowed")
+        val WELCOMED = booleanPreferencesKey("welcomed")
+        val LAST_APK = stringPreferencesKey("last_apk")
+        val NEVER_TOUCH = stringSetPreferencesKey("never_touch")
+        val CINEMA = stringPreferencesKey("cinema_player")
+    }
+}
