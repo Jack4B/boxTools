@@ -364,7 +364,10 @@ def _():
 @step_of("Shizuku: zgoda i bateria")
 def _():
     path = shell(PHONE, f"pm path {SHIZUKU}").removeprefix("package:").rsplit("/", 1)[0]
+    # Shizuku zgłasza się aplikacji, gdy ta wchodzi na ekran. Dlatego jak człowiek: najpierw Shizuku, potem powrót do pilota.
+    shell(PHONE, "input keyevent 3")
     print(shell(PHONE, f"{path}/lib/x86_64/libshizuku.so")[-600:], flush=True)
+    wait("Shizuku nie wystartowało", lambda: f"send binder to user app {SHIZUKU}" in shell(PHONE, "logcat -d -s Service:I"), 60)
     shell(PHONE, f"appops set {APP} REQUEST_INSTALL_PACKAGES deny")
     open_settings()
     tap("Shizuku", scroll=True)
