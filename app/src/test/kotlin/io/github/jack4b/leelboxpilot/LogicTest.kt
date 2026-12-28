@@ -1,0 +1,164 @@
+package io.github.jack4b.leelboxpilot
+
+import io.github.jack4b.leelboxpilot.feature.DebloatState
+import io.github.jack4b.leelboxpilot.feature.LogBuffer
+import io.github.jack4b.leelboxpilot.feature.TerminalBuffer
+import io.github.jack4b.leelboxpilot.feature.networkAdvice
+import io.github.jack4b.leelboxpilot.feature.parseAddress
+import io.github.jack4b.leelboxpilot.tools.BootloopGuard
+import io.github.jack4b.leelboxpilot.tools.DebloatProfile
+import io.github.jack4b.leelboxpilot.tools.InstalledApp
+import io.github.jack4b.leelboxpilot.tools.LinkType
+import io.github.jack4b.leelboxpilot.tools.NetworkReport
+import io.github.jack4b.leelboxpilot.tools.Snapshot
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+
+class LogicTest {
+    private fun nal(vararg bytes: Int) = byteArrayOf(0, 0, 0, 1) + bytes.map { it.toByte() }
+
+    @Test fun `klatki H264 skladaja sie niezaleznie od podzialu strumienia`() {
+        val config = nal(0x67, 1, 2) + nal(0x68, 3)
+        val key = nal(0x65, 0x88, 9, 9) + nal(0x65, 0x10, 8)
+        val next = nal(0x41, 0x9a, 7)
+        val stream = config + key + next
+        for (size in listOf(1, 3, 7, stream.size)) {
+            val splitter = H264Splitter()
+            val units = stream.toList().chunked(size).flatMap { splitter.feed(it.toByteArray()) } + splitter.flush()
+            assertEquals("porcje po $size", listOf(true, false, false), units.map { it.isConfig })
+            assertArrayEquals(config, units[0].data)
+            assertArrayEquals(key, units[1].data)
+            assertArrayEquals(next, units[2].data)
+        }
+    }
+
+    @Test fun `postep liczy kilka plikow i nie zalewa ekranu`() {
+        var time = 0L
+        val published = mutableListOf<Triple<Long, Long, Long>>()
+        val reporter = ProgressReporter({ time }) { done, total, speed -> published += Triple(done, total, speed) }
+        reporter.start(300)
+        time += 1_000_000_000; reporter.update(100)
+        time += 1_000_000; reporter.update(110)
+        time += 1_000_000_000; reporter.advance(200)
+        time += 1_000_000; reporter.update(100)
+        assertEquals(listOf(0L, 100L, 200L, 300L), published.map { it.first })
+        assertEquals(100L, published[1].third)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test fun `operacje ida po kolei a anulowanie nie jest bledem`() = runTest {
+        val errors = mutableListOf<Throwable>()
+        val scope = TestScope(StandardTestDispatcher(testScheduler))
+        val operations = Operations(scope, errors::add)
+        val gate = CompletableDeferred<Unit>()
+        val order = mutableListOf<Int>()
+        operations.start("a") { gate.await(); order += 1 }
+        val second = operations.start("b") { order += 2 }
+        operations.start("c") { throw IOException("x") }
+        runCurrent()
+        assertEquals(listOf(false, true, true), operations.active.value.map { it.isWaiting })
+        second.cancel()
+        gate.complete(Unit)
+        runCurrent()
+        assertEquals(listOf(1), order)
+        assertEquals(listOf("x"), errors.map { it.message })
+        assertTrue(operations.active.value.isEmpty())
+    }
+
+    @Test fun `adres przyjmuje typowe zapisy i odrzuca bledne`() {
+        assertEquals("192.168.1.50" to 5555, parseAddress(" 192.168.1.50 ", "5555"))
+        assertEquals("192.168.1.50" to 5556, parseAddress("192.168.1.50:5556", "5555"))
+        assertEquals("192.168.1.50" to 5555, parseAddress("192,168,1,50", "5555"))
+        assertEquals("leelbox.local" to 5555, parseAddress("leelbox.local", "5555"))
+        assertEquals("fe80::1%wlan0" to 5555, parseAddress("fe80::1%wlan0", "5555"))
+        listOf("192.168.1.256" to "5555", "192.168.1" to "5555", "" to "5555", "192.168.1.5" to "0", "192.168.1.5" to "70000", "a b" to "1").forEach { (host, port) ->
+            assertNull("$host:$port", parseAddress(host, port))
+        }
+    }
+
+    @Test fun `terminal obsluguje powrot karetki kolory i pociete znaki`() {
+        val terminal = TerminalBuffer(limit = 3)
+        val bytes = "\u001b[32mzażółć\u001b[0m\r\n10%\r100%\r\nabc\b\b\u001b[KX".encodeToByteArray()
+        bytes.forEach { terminal.append(byteArrayOf(it)) }
+        assertEquals(listOf("zażółć", "100%", "aX"), terminal.snapshot())
+        terminal.append("\n1\n2".encodeToByteArray())
+        assertEquals(listOf("aX", "1", "2"), terminal.snapshot())
+        terminal.append("\u001b[2J".encodeToByteArray())
+        assertEquals(listOf(""), terminal.snapshot())
+    }
+
+    @Test fun `UTF-8 pociety na bajty`() {
+        val text = "Zażółć 🎬"
+        val stream = Utf8Stream()
+        assertEquals(text, text.encodeToByteArray().joinToString("") { stream.decode(byteArrayOf(it)) })
+        assertEquals("\uFFFDa", Utf8Stream().decode(byteArrayOf(0xff.toByte(), 'a'.code.toByte())))
+    }
+
+    @Test fun `bufor logow sklada linie i trzyma limit`() {
+        val buffer = LogBuffer(limit = 2)
+        val lines = (1..3).joinToString("") { "12-28 07:01:13.26$it  1000  1001 I Tag     : wpis $it\n" }
+        lines.encodeToByteArray().toList().chunked(11).forEach { buffer.append(it.toByteArray()) }
+        assertEquals(listOf("wpis 2", "wpis 3"), buffer.snapshot().map { it.message })
+        buffer.clear()
+        assertTrue(buffer.snapshot().isEmpty())
+    }
+
+    private fun app(name: String, system: Boolean = true, enabled: Boolean = true) = InstalledApp(name, 1, "/x", system, enabled, true)
+
+    @Test fun `kopia do pliku wraca bez zmian a obcy plik daje blad`() {
+        val snapshot = Snapshot(createdAt = 5, device = "L1", fingerprint = "f", packages = listOf(app("com.a"), app("com.b", enabled = false)), settings = mapOf("global" to mapOf("k" to "wartość")))
+        val file = ByteArrayOutputStream().also { BackupArchive.write(it, snapshot, "lista") }.toByteArray()
+        assertEquals(snapshot, BackupArchive.read(ByteArrayInputStream(file)))
+        fun zip(name: String, text: String) = ByteArrayOutputStream().also { out -> ZipOutputStream(out).use { it.putNextEntry(ZipEntry(name)); it.write(text.encodeToByteArray()) } }.toByteArray()
+        listOf(byteArrayOf(1, 2, 3), zip("../../snapshot.json", "{}"), zip("snapshot.json", "nie json")).forEach { data ->
+            assertThrows(IOException::class.java) { BackupArchive.read(ByteArrayInputStream(data)) }
+        }
+        assertTrue("| a\\|b | `com.b` | 1 | wyłączona |" in BackupArchive.markdown("T", listOf(app("com.b", enabled = false) to "a|b")))
+    }
+
+    @Test fun `porada sieciowa wskazuje najwazniejszy problem`() {
+        fun report(type: LinkType, mbps: Int? = null, rssi: Int = -50, mhz: Int = 5180, loss: Int = 0, ms: Float = 1f) = NetworkReport(
+            type, "x", "192.168.1.5", "192.168.1.1", mbps, if (type == LinkType.WIFI) NetworkReport.Wifi("a", rssi, 400, 400, mhz, 5) else null, NetworkReport.Ping(ms, ms, loss),
+        )
+        assertEquals(R.string.net_good, networkAdvice(report(LinkType.ETHERNET, 1000)))
+        assertEquals(R.string.net_slow_cable, networkAdvice(report(LinkType.ETHERNET, 100)))
+        assertEquals(R.string.net_24ghz, networkAdvice(report(LinkType.WIFI, mhz = 2412)))
+        assertEquals(R.string.net_weak, networkAdvice(report(LinkType.WIFI, rssi = -80)))
+        assertEquals(R.string.net_loss, networkAdvice(report(LinkType.WIFI, mhz = 2412, loss = 40)))
+        assertEquals(R.string.net_latency, networkAdvice(report(LinkType.ETHERNET, 1000, ms = 80f)))
+    }
+
+    @Test fun `plan debloatu nigdy nie obejmuje chronionych pakietow`() {
+        val apps = listOf("com.android.printspooler", "com.android.systemui", "com.google.android.gms", "com.vendor.nieznana").map(::app)
+        val guard = BootloopGuard(setOf("com.vendor.nieznana"))
+        val names = apps.map { it.packageName }.toSet()
+        val state = DebloatState(isLoaded = true, apps = apps, guard = guard, profile = DebloatProfile.CUSTOM, picked = names)
+        assertEquals(setOf("com.android.printspooler"), state.selected)
+        assertEquals(listOf("pm disable-user --user 0 com.android.printspooler"), state.plan.commands.map { it.command })
+        assertTrue(state.copy(excluded = names).selected.isEmpty())
+        assertFalse(DebloatState(isLoaded = true, apps = apps, profile = DebloatProfile.RECOMMENDED).hasUnsafe)
+    }
+
+    @Test fun `nazwy aplikacji zgadywane z pakietu`() {
+        assertEquals("Usługi Google Play", AppLabels.guess("com.google.android.gms.persistent", polish = true))
+        assertEquals("Google Play services", AppLabels.guess("com.google.android.gms", polish = false))
+        assertEquals("YouTube Music", AppLabels.guess("com.google.android.youtube.tvmusic", polish = true))
+        assertEquals("Smarttube", AppLabels.guess("org.smarttube.tv", polish = true))
+    }
+}

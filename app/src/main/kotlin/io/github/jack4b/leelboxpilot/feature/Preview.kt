@@ -1,5 +1,6 @@
 package io.github.jack4b.leelboxpilot.feature
 
+import android.annotation.SuppressLint
 import android.graphics.BitmapFactory
 import android.graphics.SurfaceTexture
 import android.view.Surface
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -64,7 +66,7 @@ fun ScreenPreview(link: TvLink) {
     var full by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Box(Modifier.clip(MaterialTheme.shapes.large)) {
-            if (!full) Mirror(link, 540)
+            if (!full) Mirror(link, 540, Modifier.fillMaxWidth())
             Box(Modifier.align(Alignment.BottomEnd)) { IconAction(Icons.drawable.ic_fullscreen, t(R.string.full_screen), { full = true }, tint = Color.White) }
         }
         ButtonRow(Modifier.fillMaxWidth()) {
@@ -83,12 +85,17 @@ fun ScreenPreview(link: TvLink) {
 }
 
 @Composable
-private fun Mirror(link: TvLink, height: Int, modifier: Modifier = Modifier.fillMaxWidth()) {
+private fun Mirror(link: TvLink, height: Int, modifier: Modifier = Modifier) {
     val graph = LocalGraph.current
     var attempt by remember { mutableLongStateOf(0) }
     val mirror = remember(link, attempt) { ScreenMirror(link) }
     val state by mirror.state.collectAsStateWithLifecycle()
     var surface by remember { mutableStateOf<Surface?>(null) }
+    DisposableEffect(surface) {
+        // Kopia, bo przy zwalnianiu stan wskazuje już następną powierzchnię.
+        val current = surface
+        onDispose { current?.release() }
+    }
     LaunchedEffect(mirror, surface) { surface?.let { mirror.run(it, height) } }
     Box(
         modifier.aspectRatio(mirror.aspectRatio).background(Color(0xFF05080A)).pointerInput(link) {
@@ -103,6 +110,7 @@ private fun Mirror(link: TvLink, height: Int, modifier: Modifier = Modifier.fill
         AndroidView({ context ->
             TextureView(context).apply {
                 surfaceTextureListener = object : TextureView.SurfaceTextureListener {
+                    @SuppressLint("Recycle") // Zwalnia ją DisposableEffect wyżej.
                     override fun onSurfaceTextureAvailable(texture: SurfaceTexture, width: Int, height: Int) { surface = Surface(texture) }
                     override fun onSurfaceTextureSizeChanged(texture: SurfaceTexture, width: Int, height: Int) = Unit
                     override fun onSurfaceTextureUpdated(texture: SurfaceTexture) = Unit

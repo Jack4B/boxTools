@@ -2,7 +2,6 @@ package io.github.jack4b.leelboxpilot.feature
 
 import android.Manifest
 import android.content.Intent
-import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -16,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
@@ -41,6 +41,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
@@ -176,11 +177,14 @@ fun ConnectScreen(onBack: (() -> Unit)?, onSettings: () -> Unit) {
             IconAction(Icons.drawable.ic_settings, t(R.string.settings), onSettings)
         }
         ScreenList {
-            item("permission") { PermissionBanner() }
-            item("state") { ConnectionStatus(state, model) }
             val saved = profiles.orEmpty()
-            if (profiles != null && (saved.isEmpty() || showAddress)) {
-                item("address") { AddressCard(saved.isEmpty(), model::connect) }
+            // Jeden element: lista trzyma się pierwszego widocznego, więc pole dodane nad nim byłoby poza ekranem.
+            item("top") {
+                Column(Modifier.fillMaxWidth().heightIn(min = 1.dp), Arrangement.spacedBy(12.dp)) {
+                    PermissionBanner()
+                    ConnectionStatus(state, model)
+                    if (profiles != null && (saved.isEmpty() || showAddress)) AddressCard(saved.isEmpty(), model::connect)
+                }
             }
             if (saved.isNotEmpty()) {
                 item("saved") { SectionTitle(t(R.string.saved_devices)) }
@@ -271,7 +275,7 @@ private fun PermissionBanner() {
     if (!permitted) {
         Banner(t(R.string.link_no_permission), tone = Tone.WARNING, actions = {
             PillButton(t(R.string.allow), { request.launch(LINK_PERMISSIONS) }, primary = true)
-            PillButton(t(R.string.system_settings), { context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))) })
+            PillButton(t(R.string.system_settings), { context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:${context.packageName}".toUri())) })
         })
     }
 }

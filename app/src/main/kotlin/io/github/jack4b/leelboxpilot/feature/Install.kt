@@ -55,7 +55,7 @@ data class PhoneApp(val packageName: String, val label: String)
 
 private fun phoneApps(context: Context): List<PhoneApp> {
     val manager = context.packageManager
-    return manager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), PackageManager.ResolveInfoFlags.of(0))
+    return manager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
         .map { PhoneApp(it.activityInfo.packageName, it.loadLabel(manager).toString()) }.distinctBy { it.packageName }.sortedBy { it.label.lowercase() }
 }
 
@@ -172,7 +172,7 @@ private fun InstallCard(item: InstallItem, single: Boolean, onLogcat: (String) -
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(info?.label ?: item.source.name, style = MaterialTheme.typography.titleMedium)
-                if (info != null) Text("${info.packageName} · ${info.versionName.orEmpty()} (${info.versionCode})", style = Mono, color = PilotColors.onSurfaceVariant)
+                if (info != null) Text("${info.packageName} · ${info.versionName?.let { "$it (${info.versionCode})" } ?: info.versionCode}", style = Mono, color = PilotColors.onSurfaceVariant)
             }
             when {
                 item.stage == InstallStage.READING -> Tag(t(R.string.guard_checking))
@@ -245,8 +245,8 @@ private fun GuardTable(item: InstallItem) {
         TableRow("ABI", bundle.abis.joinToString().ifEmpty { t(R.string.no_native_code) }, target.abis.joinToString())
         TableRow("Android", t(R.string.min_api, info.minSdk), "API ${target.sdk}")
         TableRow(t(R.string.space), bytes(item.selected.sumOf { it.length() } + bundle.obb.sumOf { it.file.length() }), target.freeBytes?.let { t(R.string.free_space, bytes(it)) } ?: "–")
-        TableRow(t(R.string.target_sdk), "API ${info.targetSdk}", "")
-        info.certificate?.let { TableRow(t(R.string.signature), it.sha256.take(16) + "…", "") }
+        TableRow(t(R.string.target_sdk), "API ${info.targetSdk}", "–")
+        info.certificate?.let { TableRow(t(R.string.signature), it.sha256.take(16) + "…", "–") }
         if (bundle.splits.isNotEmpty()) {
             Text(t(R.string.parts_to_install), Modifier.padding(top = 12.dp), style = MaterialTheme.typography.labelLarge)
             (listOf(bundle.base) + bundle.splits).forEach { apk ->
@@ -268,9 +268,9 @@ private fun GuardTable(item: InstallItem) {
 fun TableRow(label: String, first: String, second: String, header: Boolean = false) = Column {
     Row(Modifier.padding(vertical = 9.dp), Arrangement.spacedBy(8.dp)) {
         val style = if (header) MaterialTheme.typography.labelMedium else MaterialTheme.typography.bodyMedium
-        Text(label, Modifier.weight(0.8f), style = MaterialTheme.typography.labelMedium, color = PilotColors.onSurfaceVariant)
-        Text(first, Modifier.weight(1.2f), style = style, fontWeight = if (header) FontWeight.Medium else null)
-        if (second.isNotEmpty() || header) Text(second, Modifier.weight(1.2f), style = style)
+        Text(label, Modifier.weight(0.8f).alignByBaseline(), style = MaterialTheme.typography.labelMedium, color = PilotColors.onSurfaceVariant)
+        Text(first, Modifier.weight(1.2f).alignByBaseline(), style = style, fontWeight = if (header) FontWeight.Medium else null)
+        if (second.isNotEmpty() || header) Text(second, Modifier.weight(1.2f).alignByBaseline(), style = style)
     }
     HorizontalDivider(color = PilotColors.outlineVariant)
 }

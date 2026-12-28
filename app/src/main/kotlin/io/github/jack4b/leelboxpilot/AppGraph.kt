@@ -16,6 +16,7 @@ import io.github.jack4b.leelboxpilot.data.InputDriver
 import io.github.jack4b.leelboxpilot.data.KeyVault
 import io.github.jack4b.leelboxpilot.data.KeystoreSealer
 import io.github.jack4b.leelboxpilot.data.Lan
+import io.github.jack4b.leelboxpilot.data.LanAccess
 import io.github.jack4b.leelboxpilot.data.LinkManager
 import io.github.jack4b.leelboxpilot.data.LinkState
 import io.github.jack4b.leelboxpilot.data.PilotDatabase
@@ -54,13 +55,13 @@ class AppGraph(
     val app: Application,
     val database: PilotDatabase = PilotDatabase.open(app),
     sealer: Sealer = KeystoreSealer(app),
+    val lan: LanAccess = Lan(app),
     val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
 ) {
     private val context: Context get() = app
     val settings = SettingsStore(PreferenceDataStoreFactory.create(scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)) { File(app.filesDir, "settings.preferences_pb") })
     val appSettings: StateFlow<AppSettings?> = settings.settings.stateIn(scope, SharingStarted.Eagerly, null)
 
-    val lan = Lan(app)
     val vault = KeyVault(app.noBackupFilesDir, sealer)
     private val tls = AdbTls({ SSLContext.getInstance("TLSv1.3") }) { socket, label, length -> SSLSockets.exportKeyingMaterial(socket, label, null, length) ?: throw IOException("TLS") }
 

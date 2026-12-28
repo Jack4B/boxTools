@@ -67,9 +67,28 @@ class AppLabels(scope: CoroutineScope, private val iconDirectory: File, private 
     }
 
     companion object {
+        /** Części systemu, których nazwy pakietów i procesów nic nie mówią. Obejmuje też procesy podrzędne. */
+        private val WELL_KNOWN = listOf(
+            Triple("com.google.android.gms", "Usługi Google Play", "Google Play services"),
+            Triple("com.google.android.gsf", "Usługi Google", "Google services"),
+            Triple("com.android.vending", "Sklep Play", "Play Store"),
+            Triple("com.google.android.apps.tv.launcherx", "Ekran główny Google TV", "Google TV home"),
+            Triple("com.google.android.tvlauncher", "Ekran główny Android TV", "Android TV home"),
+            Triple("com.android.systemui", "Interfejs systemu", "System UI"),
+            Triple("com.android.tv.settings", "Ustawienia", "Settings"),
+            Triple("com.android.providers.media", "Biblioteka multimediów", "Media library"),
+            Triple("com.google.android.providers.media.module", "Biblioteka multimediów", "Media library"),
+            Triple("com.android.bluetooth", "Bluetooth", "Bluetooth"),
+            Triple("com.google.android.webview", "WebView", "WebView"),
+            Triple("com.google.android.packageinstaller", "Instalator pakietów", "Package installer"),
+            Triple("com.google.android.permissioncontroller", "Uprawnienia", "Permissions"),
+            Triple("com.google.android.youtube.tv", "YouTube", "YouTube"),
+            Triple("com.google.android.youtube.tvmusic", "YouTube Music", "YouTube Music"),
+        )
         private val GENERIC = setOf("com", "org", "net", "io", "pl", "tv", "android", "app", "apps", "google", "mobile", "client", "main", "free", "androidtv", "leanback", "atv")
 
         fun guess(packageName: String, polish: Boolean = Locale.getDefault().language == "pl"): String {
+            WELL_KNOWN.firstOrNull { packageName == it.first || packageName.startsWith("${it.first}.") }?.let { return if (polish) it.second else it.third }
             DebloatDatabase.builtIn.entries.firstOrNull { it.packageName == packageName }?.let { return (if (polish) it.pl else it.en).name }
             val parts = packageName.split('.')
             val best = parts.drop(1).lastOrNull { it.lowercase() !in GENERIC } ?: parts.last()

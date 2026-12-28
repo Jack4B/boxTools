@@ -28,12 +28,14 @@ for name in ICONS:
     assert 'viewBox="0 -960 960 960"' in svg and paths, name
     body = "".join(f'\n        <path android:fillColor="#FF000000" android:pathData="{p}" />' for p in paths)
     mirrored = '\n    android:autoMirrored="true"' if name in ("arrow_back", "chevron_right", "send", "keyboard_return", "backspace") else ""
+    # Symbol play_pause wypełnia tylko pół pola, więc obok innych klawiszy pilota wyglądał na mniejszy.
+    enlarged = ' android:pivotX="480" android:pivotY="-480" android:scaleX="1.3" android:scaleY="1.3"' if name == "play_pause" else ""
     (target / f"ic_{name.replace('-', '_')}.xml").write_text(f'''<vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"{mirrored}
     android:viewportWidth="960"
     android:viewportHeight="960">
-    <group android:translateY="960">{body}
+    <group android:translateY="960"{enlarged}>{body}
     </group>
 </vector>
 ''')

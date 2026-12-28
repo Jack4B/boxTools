@@ -1,0 +1,140 @@
+package io.github.jack4b.leelboxpilot
+
+import android.content.Intent
+import android.net.Uri
+import android.os.Looper
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performTextInput
+import app.cash.turbine.test
+import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
+import io.github.jack4b.leelboxpilot.data.DiscoveryKind
+import io.github.jack4b.leelboxpilot.data.LinkState
+import io.github.jack4b.leelboxpilot.data.ThemeMode
+import io.github.jack4b.leelboxpilot.feature.ConnectViewModel
+import io.github.jack4b.leelboxpilot.feature.InstallSheet
+import io.github.jack4b.leelboxpilot.packages.TestApk
+import io.github.jack4b.leelboxpilot.system.Incoming
+import io.github.jack4b.leelboxpilot.ui.PilotUi
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+
+/** Najważniejsze ścieżki od dotknięcia do polecenia na przystawce. */
+@OptIn(ExperimentalRoborazziApi::class)
+class FlowTest : ScreenTest() {
+    @get:Rule val tmp = TemporaryFolder()
+
+    private fun open() = compose.setContent { PilotRoot(app.graph) { PilotUi(emptyFlow()) } }
+
+    @Test fun `pierwsze polaczenie po adresie IP`() {
+        runBlocking { app.graph.settings.setWelcomed() }
+        open()
+        waitText("Podaj adres")
+        compose.onNodeWithText("Adres IP").performTextInput("127.0.0.1:${tv.adbd.port}")
+        compose.onAllNodes(hasText("Połącz")).onFirst().assertIsEnabled()
+        click("Połącz", first = true)
+        waitText("Android 12")
+        assertTrue(app.graph.link.state.value is LinkState.Connected)
+    }
+
+    private fun check(file: java.io.File) {
+        app.connect(tv)
+        app.graph.installer.add(listOf(PackageSource.Local(listOf(file), file.name)))
+        compose.setContent { PilotRoot(app.graph) { InstallSheet({}, {}) } }
+    }
+
+    @Test fun `Guard blokuje paczke 64-bitowa`() {
+        check(TestApk.apk(tmp.root, "player.apk", abis = listOf("arm64-v8a")))
+        waitText("arm64-v8a")
+        shot("guard-blokada")
+        assertEquals(0, app.graph.installer.queue.value.ready)
+        assertTrue(compose.onAllNodes(hasText("Zainstaluj")).fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test fun `Guard przepuszcza paczke 32-bitowa`() {
+        check(TestApk.apk(tmp.root, "player.apk", abis = listOf("armeabi-v7a")))
+        waitText("Zainstaluj")
+        shot("guard-ok")
+        assertEquals(1, app.graph.installer.queue.value.ready)
+        assertTrue("nic nie poszło na TV bez zgody", tv.adbd.services.none { "install" in it })
+    }
+
+    @Test fun `debloat pokazuje polecenia zanim cokolwiek zmieni`() {
+        start("Narzędzia", "Debloat")
+        waitText("Utwórz kopię"); click("Utwórz kopię")
+        waitText("Wyłącz 6 aplikacji"); click("Wyłącz 6 aplikacji")
+        waitText("pm disable-user --user 0 com.android.printspooler")
+        shot("debloat-dry-run")
+        assertTrue(tv.disabled.isEmpty())
+        click("Wyłącz 6 aplikacji")
+        compose.waitUntil(15_000) { tv.disabled.size == 6 }
+        assertTrue("com.android.printspooler" in tv.disabled)
+    }
+
+    @Test fun `opcje programisty wlaczaja sie jednym przelacznikiem`() {
+        start("Narzędzia", "System")
+        waitText("Włącz opcje programisty"); click("Włącz opcje programisty")
+        compose.waitUntil(15_000) { tv.settings["global/development_settings_enabled"] == "1" }
+    }
+
+    @Test fun `zmiana motywu dziala od razu i zostaje`() {
+        start()
+        for (mode in listOf(ThemeMode.LIGHT, ThemeMode.AMOLED)) {
+            runBlocking { app.graph.settings.setTheme(mode); withTimeout(5_000) { app.graph.appSettings.filter { it?.theme == mode }.first() } }
+            waitText("Procesor")
+            shot("motyw-${mode.name.lowercase()}")
+        }
+    }
+
+    @Test @Config(qualifiers = "en-w411dp-h891dp-night-420dpi")
+    fun `angielski interfejs`() {
+        app.connect(tv)
+        open()
+        waitText("Dashboard"); click("Tools"); waitText("Memory and processes")
+        shot("en-tools")
+    }
+
+    @Test @Config(qualifiers = "pl-w411dp-h891dp-night-420dpi", fontScale = 1.5f)
+    fun `duza czcionka miesci sie na ekranie`() { start("Pilot"); waitText("OK"); shot("duza-czcionka") }
+
+    @Test @Config(qualifiers = "pl-w1000dp-h700dp-night-240dpi")
+    fun `szeroki ekran`() { start("Narzędzia"); waitText("Debloat"); shot("szeroki") }
+
+    @Test fun `skan pokazuje znalezione urzadzenia`() = runBlocking {
+        val model = ConnectViewModel(app.graph)
+        model.scan.test {
+            assertNull(awaitItem().progress)
+            model.startScan()
+            shadowOf(Looper.getMainLooper()).idle()
+            val done = expectMostRecentItem()
+            assertEquals(false, done.isRunning)
+            assertEquals(DiscoveryKind.ADB, done.progress!!.found.single().kind)
+        }
+    }
+
+    @Test fun `tresc z zewnatrz jest sprawdzana`() = runBlocking {
+        suspend fun parse(intent: Intent) = Incoming.parse(intent, app.graph.files)
+        assertNull("makro bez znacznika procesu", parse(Intent(Incoming.ACTION_MACRO).putExtra(Incoming.EXTRA_MACRO, 1L)))
+        assertEquals(Incoming.Macro(1), parse(Incoming.macroIntent(app, 1)))
+        val private = Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, Uri.parse("file:///data/data/io.github.jack4b.leelboxpilot/no_backup/adb.key"))
+        assertEquals(Incoming.Packages(emptyList(), 1), parse(private))
+        val own = Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, Uri.parse("content://io.github.jack4b.leelboxpilot.files/x.apk"))
+        assertEquals(Incoming.Packages(emptyList(), 1), parse(own))
+        assertEquals(10_000, (parse(Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_TEXT, "a".repeat(50_000))) as Incoming.Text).value.length)
+        assertNull(parse(Intent(Intent.ACTION_SEND)))
+        assertNull(parse(Intent("cokolwiek")))
+    }
+}

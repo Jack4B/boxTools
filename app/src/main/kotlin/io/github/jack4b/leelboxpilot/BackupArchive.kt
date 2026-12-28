@@ -2,6 +2,7 @@ package io.github.jack4b.leelboxpilot
 
 import io.github.jack4b.leelboxpilot.tools.InstalledApp
 import io.github.jack4b.leelboxpilot.tools.Snapshot
+import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
@@ -27,7 +28,7 @@ object BackupArchive {
         repeat(64) {
             val entry = zip.nextEntry ?: throw IOException("Brak $DATA")
             if (entry.name != DATA) return@repeat
-            val bytes = zip.readNBytes(MAX_SIZE + 1)
+            val bytes = zip.readAtMost(MAX_SIZE + 1)
             if (bytes.size > MAX_SIZE) throw IOException("Za duży plik")
             return try {
                 Snapshot.decode(bytes.decodeToString())
@@ -36,6 +37,18 @@ object BackupArchive {
             }
         }
         throw IOException("Brak $DATA")
+    }
+
+    /** `readNBytes` jest w Androidzie dopiero od wersji 13. */
+    private fun InputStream.readAtMost(limit: Int): ByteArray {
+        val output = ByteArrayOutputStream()
+        val buffer = ByteArray(64 * 1024)
+        while (output.size() < limit) {
+            val read = read(buffer, 0, minOf(buffer.size, limit - output.size()))
+            if (read < 0) break
+            output.write(buffer, 0, read)
+        }
+        return output.toByteArray()
     }
 
     fun markdown(title: String, apps: List<Pair<InstalledApp, String>>): String = buildString {

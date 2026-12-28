@@ -75,7 +75,7 @@ class Operations(private val scope: CoroutineScope, private val onError: (Throwa
     @Synchronized
     fun start(title: String, exclusive: Boolean = true, block: suspend (ProgressReporter) -> Unit): Job {
         val id = nextId++
-        _active.update { it + Operation(id, title, isWaiting = exclusive && turn.isLocked) }
+        _active.update { it + Operation(id, title, isWaiting = exclusive) }
         val job = scope.launch {
             try {
                 if (exclusive) turn.withLock { run(id, block) } else run(id, block)

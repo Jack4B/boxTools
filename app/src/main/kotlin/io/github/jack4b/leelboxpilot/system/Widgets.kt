@@ -8,6 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.net.toUri
 import androidx.glance.ColorFilter
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
@@ -123,8 +124,8 @@ class MacroWidget : GlanceAppWidget() {
         val macros by context.graph.macros.macros.collectAsState(emptyList())
         Row(GlanceModifier.fillMaxSize().background(GlanceTheme.colors.widgetBackground).cornerRadius(28.dp).padding(8.dp)) {
             macros.filter { it.onDashboard }.take(3).forEach { saved ->
-                val open = Intent(context, MainActivity::class.java).setAction(Incoming.ACTION_MACRO).putExtra(Incoming.EXTRA_MACRO, saved.id)
-                    .setData(android.net.Uri.parse("macro:${saved.id}"))
+                val open = Intent(context, MacroActivity::class.java).setAction(Incoming.ACTION_MACRO).putExtra(Incoming.EXTRA_MACRO, saved.id)
+                    .setData("macro:${saved.id}".toUri())
                 Box(GlanceModifier.defaultWeight().fillMaxHeight().padding(2.dp)) {
                     Box(GlanceModifier.fillMaxSize().background(GlanceTheme.colors.secondaryContainer).cornerRadius(18.dp).clickable(actionStartActivity(open)).padding(6.dp), Alignment.Center) {
                         Text(saved.macro.name, style = TextStyle(GlanceTheme.colors.onSecondaryContainer, 13.sp, FontWeight.Medium), maxLines = 2)

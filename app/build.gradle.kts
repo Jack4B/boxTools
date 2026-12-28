@@ -1,4 +1,7 @@
+import com.android.build.api.artifact.SingleArtifact
 import com.android.build.api.variant.ApplicationAndroidComponentsExtension
+import org.w3c.dom.Element
+import javax.xml.parsers.DocumentBuilderFactory
 
 plugins {
     alias(libs.plugins.android.application)
@@ -54,13 +57,17 @@ android {
     }
     lint {
         warningsAsErrors = true
+        lintConfig = file("lint.xml")
         abortOnError = true
         // Wersje bibliotek aktualizujemy świadomie, a nie przez czerwony build.
         disable += setOf("GradleDependency", "NewerVersionAvailable", "AndroidGradlePluginVersion")
     }
     testOptions {
         unitTests.isIncludeAndroidResources = true
-        unitTests.all { it.maxHeapSize = "2g" }
+        unitTests.all {
+            it.maxHeapSize = "2g"
+            it.maxParallelForks = 2
+        }
     }
     packaging {
         resources.excludes += setOf("/META-INF/{AL2.0,LGPL2.1}", "/META-INF/versions/9/OSGI-INF/**", "DebugProbesKt.bin")
@@ -88,9 +95,76 @@ val bundleHelper = tasks.register<BundleHelper>("bundleHelper") {
     helper = rootProject.layout.projectDirectory.file("tv-helper/build/outputs/apk/release/tv-helper-release-unsigned.apk")
 }
 
-extensions.configure<ApplicationAndroidComponentsExtension> {
-    onVariants { it.sources.assets?.addGeneratedSourceDirectory(bundleHelper, BundleHelper::output) }
+/**
+ * Obietnica prywatności sprawdzana na gotowym wydaniu: scalony manifest i wszystkie biblioteki.
+ * Listy są dozwolone, nie zakazane, więc każda nowa zgoda albo biblioteka wymaga świadomej zmiany tutaj.
+ */
+abstract class CheckPrivacy : DefaultTask() {
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val manifest: RegularFileProperty
+
+    @get:Input
+    abstract val libraries: SetProperty<String>
+
+    @get:OutputFile
+    abstract val report: RegularFileProperty
+
+    @TaskAction
+    fun check() {
+        val android = "http://schemas.android.com/apk/res/android"
+        val root = DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }.newDocumentBuilder().parse(manifest.get().asFile).documentElement
+        fun elements(vararg tags: String) = tags.flatMap { tag -> root.getElementsByTagName(tag).let { list -> (0 until list.length).map { list.item(it) as Element } } }
+        fun Element.name() = getAttributeNS(android, "name")
+        val problems = buildList {
+            elements("uses-permission", "uses-permission-sdk-23").map { it.name() }
+                .filterNot { it in PERMISSIONS || it.endsWith(".DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION") }.forEach { add("Uprawnienie: $it") }
+            elements("activity", "activity-alias", "service", "receiver", "provider")
+                .filter { it.getAttributeNS(android, "exported") == "true" && it.name() !in EXPORTED && it.getAttributeNS(android, "permission") !in SYSTEM_ONLY }
+                .forEach { add("Dostępny z zewnątrz: ${it.name()}") }
+            val application = elements("application").single()
+            if (application.getAttributeNS(android, "allowBackup") != "false") add("allowBackup musi być wyłączone")
+            if (application.getAttributeNS(android, "debuggable") == "true") add("Wydanie nie może być debugowalne")
+            libraries.get().filterNot { id -> GROUPS.any { id.startsWith("$it:") || id.startsWith("$it.") } }.forEach { add("Biblioteka: $it") }
+        }
+        report.get().asFile.writeText((libraries.get().sorted() + problems).joinToString("\n"))
+        if (problems.isNotEmpty()) throw GradleException("Naruszenie zasad prywatności:\n" + problems.joinToString("\n") { "- $it" })
+    }
+
+    private companion object {
+        val PERMISSIONS = listOf(
+            "INTERNET", "ACCESS_LOCAL_NETWORK", "ACCESS_NETWORK_STATE", "CHANGE_WIFI_MULTICAST_STATE", "POST_NOTIFICATIONS",
+            "FOREGROUND_SERVICE", "FOREGROUND_SERVICE_CONNECTED_DEVICE", "VIBRATE", "WAKE_LOCK",
+        ).map { "android.permission.$it" }.toSet()
+        val EXPORTED = setOf("io.github.jack4b.leelboxpilot.MainActivity", "io.github.jack4b.leelboxpilot.system.ShareActivity")
+        /** Te zgody ma tylko system, więc żadna aplikacja nie otworzy takiego komponentu. */
+        val SYSTEM_ONLY = setOf("BIND_QUICK_SETTINGS_TILE", "BIND_JOB_SERVICE", "BIND_REMOTEVIEWS", "DUMP").map { "android.permission.$it" }.toSet()
+        val GROUPS = listOf("androidx", "org.jetbrains", "org.jetbrains.kotlin", "org.jetbrains.kotlinx", "com.google.guava", "org.jspecify", "com.google.errorprone", "com.squareup.okio")
+    }
 }
+
+extensions.configure<ApplicationAndroidComponentsExtension> {
+    onVariants { variant ->
+        variant.sources.assets?.addGeneratedSourceDirectory(bundleHelper, BundleHelper::output)
+        if (variant.buildType == "release") tasks.register<CheckPrivacy>("checkPrivacy") {
+            group = "verification"
+            description = "Sprawdza uprawnienia, komponenty i biblioteki wydania."
+            manifest = variant.artifacts.get(SingleArtifact.MERGED_MANIFEST)
+            libraries = variant.runtimeConfiguration.incoming.resolutionResult.rootComponent.map { root ->
+                val seen = LinkedHashSet<ResolvedComponentResult>()
+                val queue = ArrayDeque(listOf(root))
+                while (queue.isNotEmpty()) {
+                    val next = queue.removeFirst()
+                    if (seen.add(next)) next.dependencies.filterIsInstance<ResolvedDependencyResult>().forEach { queue += it.selected }
+                }
+                seen.map { it.id }.filterIsInstance<ModuleComponentIdentifier>().map { it.displayName }.toSet()
+            }
+            report = layout.buildDirectory.file("reports/privacy.txt")
+        }
+    }
+}
+
+tasks.named("check") { dependsOn("checkPrivacy") }
 
 dependencies {
     implementation(project(":core:data"))
@@ -117,6 +191,6 @@ dependencies {
     testImplementation(libs.roborazzi.compose)
     testImplementation(libs.coroutines.test)
     testImplementation(libs.turbine)
-    testImplementation(libs.mockk)
-    testImplementation(testFixtures(project(":core:adb")))
+    testImplementation(testFixtures(project(":core:tools")))
+    testImplementation(testFixtures(project(":core:packages")))
 }

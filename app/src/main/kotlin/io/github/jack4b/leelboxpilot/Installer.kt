@@ -3,6 +3,7 @@ package io.github.jack4b.leelboxpilot
 import android.content.Context
 import android.content.pm.PackageManager
 import android.net.Uri
+import androidx.core.net.toUri
 import io.github.jack4b.leelboxpilot.adb.ApkSource
 import io.github.jack4b.leelboxpilot.adb.InstallException
 import io.github.jack4b.leelboxpilot.adb.InstallOptions
@@ -167,7 +168,7 @@ class Installer(
             listOf(target)
         }
         is PackageSource.PhoneApp -> try {
-            val info = context.packageManager.getApplicationInfo(source.packageName, PackageManager.ApplicationInfoFlags.of(0))
+            val info = context.packageManager.getApplicationInfo(source.packageName, 0)
             (listOf(info.sourceDir) + info.splitSourceDirs.orEmpty()).map(::File)
         } catch (_: PackageManager.NameNotFoundException) {
             throw IOException(context.getString(R.string.error_app_gone))
@@ -235,7 +236,7 @@ class Installer(
     suspend fun lastSource(): PackageSource.Document? {
         val uri = settings.settings.first().lastApkUri ?: return null
         return try {
-            files.describe(Uri.parse(uri)).let { PackageSource.Document(it.uri, it.name, it.size) }
+            files.describe(uri.toUri()).let { PackageSource.Document(it.uri, it.name, it.size) }
         } catch (_: IOException) {
             null
         } catch (_: SecurityException) {

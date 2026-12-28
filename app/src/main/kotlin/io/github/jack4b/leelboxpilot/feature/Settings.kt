@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.jack4b.leelboxpilot.BuildConfig
 import io.github.jack4b.leelboxpilot.R
@@ -81,7 +82,7 @@ fun SettingsScreen(navigator: Navigator) {
 
             item { SectionTitle(t(R.string.about)) }
             item { ListRow(t(R.string.privacy), subtitle = t(R.string.privacy_short), shape = groupShape(0, 3), onClick = { showPrivacy = true }, leading = { IconTile(Icons.drawable.ic_shield) }) }
-            item { ListRow(t(R.string.source_code), subtitle = "github.com/Jack4B/boxTools", shape = groupShape(1, 3), leading = { IconTile(Icons.drawable.ic_code) }, onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(REPOSITORY))) } }) }
+            item { ListRow(t(R.string.source_code), subtitle = "github.com/Jack4B/boxTools", shape = groupShape(1, 3), leading = { IconTile(Icons.drawable.ic_code) }, onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, REPOSITORY.toUri())) } }) }
             item { ListRow(t(R.string.app_name), subtitle = t(R.string.app_version, BuildConfig.VERSION_NAME), shape = groupShape(2, 3), leading = { IconTile(Icons.drawable.ic_info) }) }
         }
     }

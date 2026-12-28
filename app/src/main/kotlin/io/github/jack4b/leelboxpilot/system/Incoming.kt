@@ -2,15 +2,18 @@ package io.github.jack4b.leelboxpilot.system
 
 import android.app.Activity
 import android.content.ClipData
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import androidx.core.content.IntentCompat
 import io.github.jack4b.leelboxpilot.Installer
 import io.github.jack4b.leelboxpilot.MainActivity
 import io.github.jack4b.leelboxpilot.PackageSource
 import io.github.jack4b.leelboxpilot.PhoneFiles
 import io.github.jack4b.leelboxpilot.R
 import java.io.IOException
+import java.util.UUID
 
 /** Treść, z którą otwarto aplikację. Pochodzi z zewnątrz, więc każde pole jest sprawdzane. */
 sealed interface Incoming {
@@ -23,13 +26,21 @@ sealed interface Incoming {
         const val ACTION_REMOTE = "io.github.jack4b.leelboxpilot.REMOTE"
         const val ACTION_MACRO = "io.github.jack4b.leelboxpilot.MACRO"
         const val EXTRA_MACRO = "macro"
+        const val EXTRA_TOKEN = "token"
+
+        /** Zna go tylko ten proces, więc obca aplikacja nie uruchomi makra przez główne okno. */
+        private val token = UUID.randomUUID().toString()
+
+        fun macroIntent(context: Context, id: Long): Intent =
+            Intent(context, MainActivity::class.java).setAction(ACTION_MACRO).putExtra(EXTRA_MACRO, id).putExtra(EXTRA_TOKEN, token)
+
         private const val MAX_FILES = 50
         private const val MAX_SIZE = 4L * 1024 * 1024 * 1024
         private const val MAX_TEXT = 10_000
 
         suspend fun parse(intent: Intent, files: PhoneFiles): Incoming? = when (intent.action) {
             ACTION_REMOTE -> Remote
-            ACTION_MACRO -> intent.getLongExtra(EXTRA_MACRO, 0).takeIf { it > 0 }?.let(::Macro)
+            ACTION_MACRO -> intent.getLongExtra(EXTRA_MACRO, 0).takeIf { it > 0 && intent.getStringExtra(EXTRA_TOKEN) == token }?.let(::Macro)
             Intent.ACTION_SEND, Intent.ACTION_SEND_MULTIPLE -> {
                 val uris = uris(intent)
                 val text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
@@ -59,8 +70,17 @@ sealed interface Incoming {
         }
 
         private fun uris(intent: Intent): List<Uri> =
-            if (intent.action == Intent.ACTION_SEND) listOfNotNull(intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java))
-            else intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java).orEmpty().filterNotNull()
+            if (intent.action == Intent.ACTION_SEND) listOfNotNull(IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java))
+            else IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java).orEmpty().filterNotNull()
+    }
+}
+
+/** Stuknięcie makra na widżecie. Nie jest eksportowana, więc może ją otworzyć tylko nasz widżet. */
+class MacroActivity : Activity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        startActivity(Incoming.macroIntent(this, intent.getLongExtra(Incoming.EXTRA_MACRO, 0)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        finish()
     }
 }
 
@@ -69,8 +89,8 @@ class ShareActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val streams = when (intent.action) {
-            Intent.ACTION_SEND -> listOfNotNull(intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java))
-            Intent.ACTION_SEND_MULTIPLE -> intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java).orEmpty().filterNotNull()
+            Intent.ACTION_SEND -> listOfNotNull(IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java))
+            Intent.ACTION_SEND_MULTIPLE -> IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java).orEmpty().filterNotNull()
             else -> emptyList()
         }
         val forward = Intent(this, MainActivity::class.java).setAction(intent.action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

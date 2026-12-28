@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<lint>
+    <!-- Ścieżki /sdcard/ dotyczą przystawki, nie telefonu, na którym działa aplikacja. -->
+    <issue id="SdCardPath" severity="ignore" />
+    <!-- adbd losuje certyfikat przy każdym starcie. Uzasadnienie i zabezpieczenie: Tls.kt i ADR-002. -->
+    <issue id="TrustAllX509TrustManager">
+        <ignore regexp="core/adb" />
+    </issue>
+</lint>
