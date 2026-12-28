@@ -3,8 +3,13 @@
 # Usługa pilota odrzuca połączenia z adresów samego TV, a z takich przychodzą te przekazane przez ADB. Dlatego idą
 # przez sieć emulatora.
 set -euo pipefail
-address=$(adb -s "$1" shell ip -o -4 addr | tr -d '\r' | awk '$2 != "lo" {split($4, a, "/"); print $2, a[1]; exit}')
-echo "Sieć TV: $address"
+# Google TV 12 sam nie włącza sieci, przez którą dochodzą połączenia z komputera. Robi to aplikacja testowa.
+online() { adb -s "$1" shell ip -o -4 addr | grep -q ' 10\.0\.2\.15/'; }
+if ! online "$1"; then
+  adb -s "$1" shell 'CLASSPATH=$(pm path com.example.probe | cut -d: -f2) nohup app_process / com.example.probe.Ethernet >/data/local/tmp/ethernet.txt 2>&1 </dev/null &'
+  for i in $(seq 1 15); do online "$1" && break; sleep 2; done
+  online "$1" || { adb -s "$1" shell 'cat /data/local/tmp/ethernet.txt; ip -o -4 addr'; echo "::error::TV nie ma sieci emulatora"; exit 1; }
+fi
 # Usługa po pierwszym starcie długo tworzy certyfikat. Android TV 9 w ogóle jej nie ma.
 if adb -s "$1" shell pm list packages | grep -q com.google.android.tv.remote.service; then
   for i in $(seq 1 60); do
@@ -13,29 +18,8 @@ if adb -s "$1" shell pm list packages | grep -q com.google.android.tv.remote.ser
     sleep 2
   done
 fi
-for pair in "$2 6466" "$3 6467"; do
-  read -r host guest <<<"$pair"
-  if [[ "$address" == wlan0* ]]; then
-    # Symulowane Wi-Fi ma w emulatorze osobną sieć, dostępną tylko z monitora QEMU
-    # (opcje -qemu -monitor telnet:127.0.0.1:4444,server,nowait).
-    python3 - "$host" "${address#wlan0 }" "$guest" <<'KONIEC'
-import re, socket, sys, time
-host, address, guest = sys.argv[1:]
-with socket.create_connection(("127.0.0.1", 4444), 10) as monitor:
-    def ask(command):
-        monitor.sendall(command.encode() + b"\n")
-        time.sleep(1)
-        return monitor.recv(65536).decode(errors="replace").split("\n", 1)[-1]
-    time.sleep(1)
-    monitor.recv(65536)
-    print(ask(f"hostfwd_add virtio-wifi tcp:127.0.0.1:{host}-{address}:{guest}"))
-    state = ask("info usernet")
-    print(state)
-    sys.exit(not re.search(rf"HOST_FORWARD.*\b{host}\b", state))
-KONIEC
-  else
-    answer=$(adb -s "$1" emu redir add "tcp:$host:$guest" | tr -d '\r')
-    echo "tcp:$host:$guest $answer"
-    [[ "$answer" == *OK* ]]
-  fi
+for pair in "$2:6466" "$3:6467"; do
+  answer=$(adb -s "$1" emu redir add "tcp:$pair" | tr -d '\r')
+  echo "tcp:$pair $answer"
+  [[ "$answer" == *OK* ]]
 done

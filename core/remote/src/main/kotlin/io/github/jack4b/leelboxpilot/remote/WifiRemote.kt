@@ -176,6 +176,7 @@ class WifiRemote private constructor(private val socket: Socket, private val inp
     private val _app = MutableStateFlow("")
     private val _field = MutableStateFlow<TvField?>(null)
     @Volatile private var imeCounter = 0
+    @Volatile private var echoes = true
     @Volatile private var lastKey = Long.MIN_VALUE / 2
 
     val closed: Deferred<Throwable?> get() = closeSignal
@@ -243,12 +244,16 @@ class WifiRemote private constructor(private val socket: Socket, private val inp
         if (insertion.isNotEmpty()) {
             val before = _field.value
             text(insertion)
-            settle(before) { it.counter != before!!.counter }
+            // Sama zmiana licznika nie wystarczy: mogła to być spóźniona odpowiedź na poprzedni krok.
+            val expected = before?.run { value.characters + insertion.characters }
+            settle(before) { it.value.characters >= expected!! }
         }
     }
 
     private suspend fun settle(before: TvField?, done: (TvField) -> Boolean) {
-        if (before == null) delay(SETTLE_MS) else withTimeoutOrNull(ECHO_MS) { _field.first { it == null || done(it) } }
+        if (before == null) return delay(SETTLE_MS)
+        // Pole, które nie pokazuje treści, np. z limitem znaków, spowalnia pisanie tylko raz.
+        echoes = withTimeoutOrNull(if (echoes) ECHO_MS else SETTLE_MS) { _field.first { it == null || done(it) } } != null || _field.value == null
     }
 
     private val String.characters get() = codePointCount(0, length)
@@ -287,7 +292,7 @@ class WifiRemote private constructor(private val socket: Socket, private val inp
 
         /** Tyle po klawiszu TV potrzebuje, żeby np. przejść do innego pola. */
         private const val SETTLE_MS = 200L
-        private const val ECHO_MS = 600L
+        private const val ECHO_MS = 2_000L
 
         // Odpowiedzi na pytania, klawisze, tekst, zasilanie i głośność.
         private const val FEATURES = 1 or 2 or 4 or 32 or 64

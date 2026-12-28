@@ -147,7 +147,7 @@ class RemoteDeviceTest {
         val p = Probe(c)
         p.open()
         play(HidRemote.type("Ala ma 2 \"koty\"! ~\\|{}").flatMap { listOf(report(it), pause(15)) })
-        assertTrue("tekst", "TEXT[Ala ma 2 \"koty\"! ~\\|{}]" in p.lines { "TEXT[Ala ma 2 \"koty\"! ~\\|{}]" in it })
+        p.lines { "TEXT[Ala ma 2 \"koty\"! ~\\|{}]" in it }.let { assertTrue("$it", "TEXT[Ala ma 2 \"koty\"! ~\\|{}]" in it) }
 
         // Te klawisze otwierają inne okna albo obsługuje je sam system.
         val codes = (HidRemote.supported - setOf(Keys.HOME, Keys.POWER, Keys.SLEEP, Keys.APP_SWITCH, Keys.BACK, Keys.SEARCH, Keys.GUIDE)).toList()
