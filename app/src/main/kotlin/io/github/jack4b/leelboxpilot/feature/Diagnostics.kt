@@ -31,6 +31,7 @@ import io.github.jack4b.leelboxpilot.tools.Media
 import io.github.jack4b.leelboxpilot.tools.NetworkReport
 import io.github.jack4b.leelboxpilot.tools.batch
 import io.github.jack4b.leelboxpilot.ui.*
+import java.text.NumberFormat
 import kotlinx.coroutines.flow.MutableStateFlow
 import io.github.jack4b.leelboxpilot.design.R as Icons
 
@@ -106,7 +107,7 @@ private fun NetworkCard(r: NetworkReport) = PilotCard {
         if (r.active == LinkType.WIFI && wifi != null) {
             TableRow(t(R.string.link_speed), "↓ ${wifi.rxMbps} · ↑ ${wifi.txMbps} Mb/s", "")
             TableRow(t(R.string.signal), "${wifi.rssi} dBm", "")
-            TableRow(t(R.string.band), when { wifi.frequencyMhz >= 5_925 -> "6 GHz"; wifi.frequencyMhz >= 4_900 -> "5 GHz"; else -> "2,4 GHz" }, "")
+            TableRow(t(R.string.band), when { wifi.frequencyMhz >= 5_925 -> "6 GHz"; wifi.frequencyMhz >= 4_900 -> "5 GHz"; else -> "${NumberFormat.getNumberInstance().format(2.4)} GHz" }, "")
         }
         r.ping?.let {
             TableRow(t(R.string.router_latency), t(R.string.latency_value, it.averageMs, it.maxMs), "")

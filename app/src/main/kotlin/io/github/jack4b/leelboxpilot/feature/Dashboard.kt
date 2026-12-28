@@ -239,7 +239,7 @@ private fun DeviceCard(state: LinkState, onClick: () -> Unit) {
         if (specs != null) {
             val tag = scheme.surface.copy(alpha = 0.28f)
             FlowRow(Modifier.padding(top = 16.dp), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) {
-                listOf(specs.abis.firstOrNull().orEmpty(), t(R.string.ram_amount, bytes(roundRam(specs.ramBytes))), "${profile.host}:${profile.port}").filter { it.isNotEmpty() }
+                listOf(specs.abis.firstOrNull().orEmpty(), t(R.string.ram_amount, "${roundRam(specs.ramBytes)} GB"), "${profile.host}:${profile.port}").filter { it.isNotEmpty() }
                     .forEach { Tag(it, container = tag, content = scheme.onPrimaryContainer) }
             }
         }
@@ -249,7 +249,7 @@ private fun DeviceCard(state: LinkState, onClick: () -> Unit) {
 /** Jądro rezerwuje część pamięci, więc 3,7 GB w systemie to kość 4 GB. */
 private fun roundRam(value: Long): Long {
     val gigabyte = 1_000_000_000L
-    return ((value + gigabyte * 6 / 10) / gigabyte).coerceAtLeast(1) * gigabyte
+    return ((value + gigabyte * 6 / 10) / gigabyte).coerceAtLeast(1)
 }
 
 private val oneDecimal get() = NumberFormat.getNumberInstance().apply { maximumFractionDigits = 1; minimumFractionDigits = 1 }

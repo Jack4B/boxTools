@@ -1,6 +1,6 @@
 # Checklista QA: Leelbox L1 + realme GT 7T
 
-Wypełnia właściciel na prawdziwym sprzęcie. Wyniki: OK / BŁĄD / N.D. Żaden punkt nie jest jeszcze sprawdzony.
+Wypełnia właściciel na prawdziwym sprzęcie. Wyniki: OK / BŁĄD / N.D. Żaden punkt nie jest jeszcze sprawdzony na Leelbox L1. Na emulatorach (telefon z Androidem 17 i Google TV 12) CI sprawdza połączenie, zgodę na TV, pilota, pisanie, podgląd, opcje programisty i otwieranie ekranów.
 
 | # | Test | Wynik | Uwagi |
 |---|---|---|---|

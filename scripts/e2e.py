@@ -241,6 +241,8 @@ def _():
     tap("System", scroll=True)
     tap("Enable developer options", scroll=True)
     wait("opcje programisty nie włączyły się", lambda: shell(TV, "settings get global development_settings_enabled") == "1")
+    wait("przełącznik nie pokazuje nowego stanu", lambda: any(
+        n.get("checked") == "true" and any(c.get("text") == "Enable developer options" for c in n.iter("node")) for n in nodes(PHONE)))
     shot("opcje-programisty")
 
 

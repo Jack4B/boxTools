@@ -83,7 +83,19 @@ class SystemViewModel(graph: AppGraph) : PilotViewModel(graph) {
     fun enableSaver(enabled: Boolean) = change(SystemCommands.enableScreensaver(enabled)) { it.saverEnabled == enabled }
     fun setSaver(component: String) = change(SystemCommands.setScreensaver(component)) { it.saver == component }
     fun setTimeout(minutes: Int) = change(SystemCommands.setScreenTimeout(minutes)) { it.timeoutMinutes == minutes }
-    fun developer(option: DeveloperOption, enabled: Boolean) = change(option.set(enabled)) { (option in it.developer.enabled) == enabled }
+    /** Odczyt wszystkich ustawień trwa, więc przełącznik zmienia się od razu, a po błędzie wraca. */
+    fun developer(option: DeveloperOption, enabled: Boolean) = act {
+        val before = state.value
+        state.value = before?.copy(developer = before.developer.copy(enabled = if (enabled) before.developer.enabled + option else before.developer.enabled - option))
+        try {
+            graph.run(option.set(enabled))
+            load(graph.requireLink())
+        } catch (e: IOException) {
+            state.value = before
+            throw e
+        }
+        if ((option in state.value?.developer?.enabled.orEmpty()) != enabled) throw IOException(graph.app.getString(R.string.error_not_applied))
+    }
     fun animations(scale: Float) = change(DeveloperOptions.setAnimations(scale)) { it.developer.animationScale == scale }
     fun open(screen: SettingsScreen) = act {
         graph.run(screen.openCommand)
