@@ -13,8 +13,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: Google TV 12, sdk: 31, image: "system-images;android-31;google-tv;x86" }
-          - { name: Google TV 14, sdk: 34, image: "system-images;android-34;google-tv;x86" }
+          - { name: Google TV 12 a, id: 31a, sdk: 31, image: "system-images;android-31;google-tv;x86", options: "-feature -Wifi" }
+          - { name: Google TV 12 b, id: 31b, sdk: 31, image: "system-images;android-31;google-tv;x86", options: "-feature -VirtioWifi" }
+          - { name: Google TV 14, id: 34, sdk: 34, image: "system-images;android-34;google-tv;x86" }
+          - { name: Google TV 16, id: 36, sdk: 36, image: "system-images;android-36;google-tv;x86" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -33,7 +35,7 @@ jobs:
         run: ./gradlew :tv-probe:assembleDebug :tv-helper:assembleRelease :core:tools:testClasses :core:adb:testClasses :core:remote:testClasses
       - name: Emulator
         run: |
-          scripts/emulator.sh tv "${{ matrix.image }}" "tv_1080p" 5554
+          scripts/emulator.sh tv "${{ matrix.image }}" "tv_1080p" 5554 ${{ matrix.options }}
           "$ANDROID_HOME/platform-tools/adb" -s emulator-5554 install -r tv-probe/build/outputs/apk/debug/tv-probe-debug.apk
       - name: Próba
         env:
@@ -43,7 +45,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: proba-${{ matrix.sdk }}
+          name: proba-${{ matrix.id }}
           path: |
             proba/
             core/remote/build/reports/tests/

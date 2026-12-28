@@ -39,7 +39,7 @@ object HidRemote {
         Keys.OK to 0x41, Keys.BACK to 0x224, Keys.HOME to 0x223, Keys.MENU to 0x40, Keys.SEARCH to 0x221,
         Keys.VOLUME_UP to 0xe9, Keys.VOLUME_DOWN to 0xea, Keys.MUTE to 0xe2,
         Keys.PLAY_PAUSE to 0xcd, Keys.STOP to 0xb7, Keys.NEXT to 0xb5, Keys.PREVIOUS to 0xb6, Keys.FAST_FORWARD to 0xb3, Keys.REWIND to 0xb4,
-        Keys.CHANNEL_UP to 0x9c, Keys.CHANNEL_DOWN to 0x9d, Keys.GUIDE to 0x8d, Keys.INFO to 0x60, Keys.APP_SWITCH to 0x1a2,
+        Keys.CHANNEL_UP to 0x9c, Keys.CHANNEL_DOWN to 0x9d, Keys.GUIDE to 0x8d, Keys.APP_SWITCH to 0x1a2,
         Keys.POWER to 0x30, Keys.SLEEP to 0x32,
     )
 

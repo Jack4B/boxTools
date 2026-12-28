@@ -1,14 +1,10 @@
 #!/usr/bin/env bash
 # Udostępnia pilota Wi-Fi z emulatora na komputerze: scripts/remote-ports.sh <seryjny TV> <port pilota> <port parowania>
-# Usługa pilota odrzuca połączenia z 127.0.0.1, a tak przychodzą te przekazane przez ADB. Dlatego na TV działa
-# przekaźnik, który łączy się z adresem sieciowym samego TV.
+# Usługa pilota odrzuca połączenia z adresów samego TV, a z takich przychodzą te przekazane przez ADB. Dlatego idą
+# przez sieć emulatora. Ta trafia pod 10.0.2.15, więc TV nie może używać symulowanego Wi-Fi (opcja -feature -Wifi).
 set -euo pipefail
-serial=$1
-address=$(adb -s "$serial" shell 'ip -o -4 addr' | tr -d '\r' | awk '$2 != "lo" {split($4, a, "/"); print a[1]; exit}')
-relay() {
-  adb -s "$serial" shell "nohup toybox nc -p $2 -L toybox nc $address $1 >/dev/null 2>&1 </dev/null &"
-  adb -s "$serial" forward "tcp:$3" "tcp:$2"
-}
-relay 6466 17466 "$2"
-relay 6467 17467 "$3"
-sleep 1
+for pair in "$2:6466" "$3:6467"; do
+  answer=$(adb -s "$1" emu redir add "tcp:$pair" | tr -d '\r')
+  echo "tcp:$pair $answer"
+  [[ "$answer" == *OK* ]] || exit 1
+done
