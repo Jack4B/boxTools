@@ -286,7 +286,10 @@ def installed(version):
 
 def open_settings():
     shell(PHONE, f"am start -W -n {APP}/.MainActivity")
-    if not find(PHONE, "Dashboard"):
+    def keyboard():
+        return "mInputShown=true" in shell(PHONE, "dumpsys input_method")
+    wait("aplikacja się nie otworzyła", lambda: find(PHONE, "Dashboard") or keyboard())
+    if keyboard():
         shell(PHONE, "input keyevent 4")  # Klawiatura zasłania zakładki.
     tap("Dashboard")
     if not find(PHONE, "Appearance"):
@@ -352,6 +355,8 @@ def _():
 def _():
     shell(PHONE, f"am start -W -n {APP}/.MainActivity")
     see(r"\d+ ?%.*", 60)
+    if "UsbDebugging" in shell(TV, "dumpsys window | grep mCurrentFocus"):
+        sys.exit("BŁĄD: TV znowu pyta o zgodę")
     shot("po-aktualizacji")
 
 

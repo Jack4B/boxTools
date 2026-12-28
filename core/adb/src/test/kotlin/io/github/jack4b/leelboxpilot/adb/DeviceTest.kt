@@ -1,6 +1,10 @@
 package io.github.jack4b.leelboxpilot.adb
 
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
@@ -11,6 +15,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.Base64
 import kotlin.random.Random
+import kotlin.time.Duration.Companion.seconds
 
 /** Prawdziwe urządzenie lub emulator: `ADB_TEST_DEVICE=host:port`, klucz z `~/.android/adbkey`. */
 class DeviceTest {
@@ -29,6 +34,51 @@ class DeviceTest {
         assertEquals(System.getenv("ADB_TEST_SDK") ?: "31", c.shell("getprop ro.build.version.sdk").stdout.trim())
         val r = c.shell("echo out; echo err >&2; exit 7")
         assertEquals(ShellResult(7, "out\n", "err\n"), r)
+    }
+
+    /** Nowy klucz jak w nowym telefonie: TV pyta raz, a po „Zawsze zezwalaj” już nigdy. */
+    @Test fun `TV pamieta zatwierdzony klucz`() = withDevice { c ->
+        val key = AdbKey.generate()
+        var questions = 0
+        suspend fun connect(seconds: Int) = withTimeoutOrNull(seconds.seconds) {
+            try {
+                AdbConnection.connect(target!!.substringBefore(':'), target.substringAfter(':').toInt(), key, testTls, "nowy-telefon", { questions++ })
+            } catch (_: AdbAuthException) {
+                null
+            }
+        }
+        suspend fun focus() = c.shell("dumpsys window | grep mCurrentFocus").stdout.trim()
+        // Układ okna zależy od wersji: „Zezwól” bywa pod polem wyboru z lewej albo z prawej strony.
+        var first: AdbConnection? = null
+        val log = StringBuilder()
+        for (approve in listOf("23 20 21 23", "23 20 22 23", "23 20 23")) {
+            first = coroutineScope {
+                val pending = async { connect(25) }
+                val end = System.nanoTime() + 12_000_000_000
+                while (pending.isActive && "UsbDebugging" !in focus() && System.nanoTime() < end) delay(500)
+                if (pending.isActive) {
+                    delay(1_500)
+                    for (code in approve.split(' ')) {
+                        c.shell("input keyevent $code")
+                        delay(1_000)
+                    }
+                }
+                pending.await()
+            }
+            log.appendLine("$approve: połączono=${first != null}, pytań=$questions, okno: ${focus()}")
+            if (first != null) break
+            c.shell("input keyevent 4")
+        }
+        assertTrue(log.toString(), first != null)
+        first!!.use { assertEquals("ok", it.shell("echo ok").stdout.trim()) }
+        delay(2_000)
+
+        questions = 0
+        val second = connect(15)
+        val keys = c.shell("cut -c 1-20 /data/misc/adb/adb_keys; wc -lc /data/misc/adb/adb_keys; logcat -d | grep -iE 'AdbDebugging|UsbDebugging' | tail -n 20")
+        second?.close()
+        if (second == null) c.shell("input keyevent 4")
+        assertTrue("$log pytań=$questions\n${keys.stdout}${keys.stderr}", second != null && questions == 0)
     }
 
     @Test fun `terminal interaktywny i Ctrl C`() = withDevice { c ->

@@ -122,7 +122,10 @@ jobs:
         run: PATH="$ANDROID_HOME/platform-tools:$PATH" python3 scripts/e2e.py emulator-5556 emulator-5554
       - name: Logi telefonu
         if: failure()
-        run: mkdir -p e2e && "$ANDROID_HOME/platform-tools/adb" -s emulator-5556 logcat -d > e2e/logcat-telefon.txt || true
+        run: |
+          mkdir -p e2e
+          "$ANDROID_HOME/platform-tools/adb" -s emulator-5556 logcat -d > e2e/logcat-telefon.txt || true
+          "$ANDROID_HOME/platform-tools/adb" -s emulator-5554 logcat -d > e2e/logcat-tv.txt || true
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
