@@ -3,7 +3,6 @@ package io.github.jack4b.leelboxpilot
 import android.app.Activity
 import android.app.Application
 import android.os.Bundle
-import io.github.jack4b.leelboxpilot.data.LinkState
 import io.github.jack4b.leelboxpilot.system.LinkService
 import io.github.jack4b.leelboxpilot.system.updateWidgets
 import kotlinx.coroutines.flow.combine
@@ -37,11 +36,11 @@ open class PilotApp : Application() {
         graph.scope.launch { graph.settings.settings.map { it.updates }.distinctUntilChanged().collect { Updates.schedule(this@PilotApp, it) } }
         graph.files.cleanCache()
         graph.scope.launch {
-            combine(graph.link.state, graph.settings.settings.map { it.keepInBackground }) { state, keep -> keep && state is LinkState.Connected }
+            combine(graph.remote, graph.settings.settings.map { it.keepInBackground }) { remote, keep -> keep && remote != null }
                 .distinctUntilChanged().collect { if (it) LinkService.start(this@PilotApp) }
         }
         graph.scope.launch {
-            graph.link.state.map { it is LinkState.Connected }.distinctUntilChanged().collect { updateWidgets(this@PilotApp) }
+            graph.remote.map { it != null }.distinctUntilChanged().collect { updateWidgets(this@PilotApp) }
         }
     }
 }

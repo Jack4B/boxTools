@@ -5,7 +5,6 @@ import io.github.jack4b.leelboxpilot.adb.AdbConnection
 import io.github.jack4b.leelboxpilot.adb.AdbException
 import io.github.jack4b.leelboxpilot.adb.AdbPairing
 import io.github.jack4b.leelboxpilot.adb.AdbTls
-import io.github.jack4b.leelboxpilot.adb.PublicAddressException
 import io.github.jack4b.leelboxpilot.adb.shell
 import io.github.jack4b.leelboxpilot.tools.DeviceSpecs
 import io.github.jack4b.leelboxpilot.tools.TvHelper
@@ -256,15 +255,12 @@ class LinkManager(
     }
 
     private fun classify(error: IOException): LinkError = when {
-        error is PublicAddressException -> LinkError.PUBLIC_ADDRESS
         error is AdbAuthException -> when (error.reason) {
             AdbAuthException.Reason.NOT_APPROVED -> LinkError.NOT_APPROVED
             AdbAuthException.Reason.NOT_PAIRED -> LinkError.NOT_PAIRED
         }
-        !lan.isPermitted -> LinkError.NO_PERMISSION
-        !lan.isAvailable -> LinkError.NO_LAN
-        error is AdbException -> LinkError.PROTOCOL
-        else -> LinkError.UNREACHABLE
+        error is AdbException && lan.isPermitted && lan.isAvailable -> LinkError.PROTOCOL
+        else -> lan.explain(error)
     }
 
     private companion object {

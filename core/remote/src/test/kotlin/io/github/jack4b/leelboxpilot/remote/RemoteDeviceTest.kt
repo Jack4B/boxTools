@@ -40,7 +40,20 @@ class RemoteDeviceTest {
             p.finish(codeOnScreen(c))
         }
         val probe = Probe(c)
-        WifiRemote.connect("127.0.0.1", key, pin, port = port).use { r ->
+        // Usługa pilota restartuje się po sparowaniu, więc pierwsze próby mogą trafić na zamknięty port.
+        var remote: WifiRemote? = null
+        for (attempt in 1..20) {
+            try {
+                remote = WifiRemote.connect("127.0.0.1", key, pin, port = port)
+                println("Połączono za $attempt. razem")
+                break
+            } catch (e: RemoteException) {
+                println("próba $attempt: $e / ${e.cause}")
+                if (attempt == 20) throw e
+                delay(500)
+            }
+        }
+        remote!!.use { r ->
             probe.open(button)
             block(c, probe, r)
         }
@@ -110,7 +123,9 @@ class RemoteDeviceTest {
             listOf(report(HidRemote.press(Keys.BACK)!!), pause(50), report(HidRemote.release(Keys.BACK)!!), pause(500))
         val script = commands.joinToString("\n")
         c.shell("cat > /data/local/tmp/pilot.json <<'KONIEC'\n$script\nKONIEC")
-        println(c.shell("hid /data/local/tmp/pilot.json; rm /data/local/tmp/pilot.json", 60_000))
+        c.shell("logcat -c")
+        println(c.shell("ls -l /dev/uhid; id; wc /data/local/tmp/pilot.json; head -c 300 /data/local/tmp/pilot.json; (sleep 2.5; getevent -pl; dumpsys input | grep -A25 'Pilot') & hid /data/local/tmp/pilot.json; wait; rm /data/local/tmp/pilot.json", 60_000).stdout)
+        println(c.shell("logcat -d | grep -iE 'hid|EventHub|InputReader|InputDispatcher' | tail -60; dmesg 2>&1 | grep -iE 'hid|input' | tail -20").stdout)
         val lines = p.lines { l -> l.any { it.startsWith("PRE 4 a1") } }
         val seen = lines.mapNotNull { Regex("PRE (\\d+) a0 .*").matchEntire(it)?.groupValues?.get(1)?.toInt() }.toSet()
         println("Nie dotarły do aplikacji: ${codes - seen}; mysz: ${lines.any { "src2002" in it }}")

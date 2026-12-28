@@ -27,6 +27,10 @@ data class AppSettings(
     val updates: Boolean = false,
     val shizuku: Boolean = false,
     val leelboxModule: Boolean = false,
+    /** Ostatnio używane TV przez Bluetooth. */
+    val bluetoothTv: BluetoothTv? = null,
+    /** Propozycja pilota przez Wi-Fi została odrzucona albo przyjęta. */
+    val wifiOfferSeen: Boolean = false,
 )
 
 class SettingsStore(private val store: DataStore<Preferences>) {
@@ -45,6 +49,8 @@ class SettingsStore(private val store: DataStore<Preferences>) {
             updates = p[UPDATES] ?: false,
             shizuku = p[SHIZUKU] ?: false,
             leelboxModule = p[LEELBOX] ?: false,
+            wifiOfferSeen = p[WIFI_OFFER] ?: false,
+            bluetoothTv = p[BLUETOOTH]?.let { BluetoothTv(it.substringBefore('|'), it.substringAfter('|')) },
         )
     }
 
@@ -60,6 +66,8 @@ class SettingsStore(private val store: DataStore<Preferences>) {
     suspend fun setUpdates(value: Boolean) = store.edit { it[UPDATES] = value }.let {}
     suspend fun setShizuku(value: Boolean) = store.edit { it[SHIZUKU] = value }.let {}
     suspend fun setLeelboxModule(value: Boolean) = store.edit { it[LEELBOX] = value }.let {}
+    suspend fun setWifiOfferSeen() = store.edit { it[WIFI_OFFER] = true }.let {}
+    suspend fun setBluetoothTv(value: BluetoothTv?) = store.edit { if (value == null) it.remove(BLUETOOTH) else it[BLUETOOTH] = "${value.address}|${value.name}" }.let {}
     suspend fun setNeverTouch(packageName: String, excluded: Boolean) = store.edit {
         val current = it[NEVER_TOUCH].orEmpty()
         it[NEVER_TOUCH] = if (excluded) current + packageName else current - packageName
@@ -78,6 +86,8 @@ class SettingsStore(private val store: DataStore<Preferences>) {
         val CINEMA = stringPreferencesKey("cinema_player")
         val UPDATES = booleanPreferencesKey("updates")
         val SHIZUKU = booleanPreferencesKey("shizuku")
+        val WIFI_OFFER = booleanPreferencesKey("wifi_offer_seen")
+        val BLUETOOTH = stringPreferencesKey("bluetooth_tv")
         val LEELBOX = booleanPreferencesKey("leelbox_module")
     }
 }

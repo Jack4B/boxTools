@@ -61,7 +61,7 @@ class SendKey : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
         val code = parameters[KEY] ?: return
         val graph = context.graph
-        if (graph.ensureLink()) graph.input.click(code)
+        if (graph.ensureRemote()) graph.input.click(code)
     }
 }
 

@@ -24,6 +24,14 @@ import io.github.jack4b.leelboxpilot.data.RemoteInput
 import io.github.jack4b.leelboxpilot.data.Sealer
 import io.github.jack4b.leelboxpilot.data.SettingsStore
 import io.github.jack4b.leelboxpilot.data.ShellDriver
+import io.github.jack4b.leelboxpilot.data.BluetoothDriver
+import io.github.jack4b.leelboxpilot.data.BluetoothLink
+import io.github.jack4b.leelboxpilot.data.BluetoothState
+import io.github.jack4b.leelboxpilot.data.WifiDriver
+import io.github.jack4b.leelboxpilot.data.WifiLink
+import io.github.jack4b.leelboxpilot.data.WifiState
+import io.github.jack4b.leelboxpilot.remote.WifiPairing
+import io.github.jack4b.leelboxpilot.remote.WifiRemote
 import io.github.jack4b.leelboxpilot.data.TvLink
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -35,6 +43,9 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.stateIn
@@ -44,6 +55,11 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.io.IOException
 import javax.net.ssl.SSLContext
+
+enum class RemoteSource { WIFI, BLUETOOTH, ADB }
+
+/** Droga, którą teraz idą klawisze. */
+class ActiveRemote(val source: RemoteSource, val driver: InputDriver)
 
 data class UiMessage(val text: String, val isError: Boolean = false)
 
@@ -56,6 +72,8 @@ class AppGraph(
     val database: PilotDatabase = PilotDatabase.open(app),
     sealer: Sealer = KeystoreSealer(app),
     val lan: LanAccess = Lan(app),
+    /** Port pilota i port parowania; inne tylko w testach. */
+    wifiPorts: Pair<Int, Int> = WifiRemote.PORT to WifiPairing.PORT,
     val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
 ) {
     private val context: Context get() = app
@@ -70,17 +88,50 @@ class AppGraph(
         helperBinary = { runInterruptible(Dispatchers.IO) { app.assets.open("tv-helper.apk").use { it.readBytes() } } },
     )
 
-    /** Sterownik jest wspólny dla całego połączenia, bo pamięta przytrzymane klawisze. */
-    private val driver: StateFlow<InputDriver?> = combine(link.state, link.helper) { state, helper ->
+    val wifi = WifiLink(
+        scope, vault, lan, database.wifiTvs(), link.state.map { it.profile?.host }.distinctUntilChanged(),
+        app.getString(R.string.app_name), wifiPorts.first, wifiPorts.second,
+    )
+    val bluetooth = BluetoothLink(app)
+
+    private val adbDriver: StateFlow<InputDriver?> = combine(link.state, link.helper) { state, helper ->
         val current = (state as? LinkState.Connected)?.link
         when {
             current == null -> null
-            helper is HelperState.Ready -> HelperDriver(helper.helper)
+            helper is HelperState.Ready -> HelperDriver(helper.helper, current.connection)
             else -> ShellDriver(current.connection, scope)
         }
     }.stateIn(scope, SharingStarted.Eagerly, null)
-    val inputDriver: StateFlow<InputDriver?> get() = driver
-    val input = RemoteInput(scope) { driver.value }
+
+    /**
+     * Klawisze idą drogą zwykłych pilotów: Wi-Fi, potem Bluetooth. ADB zastępuje je tylko wtedy, gdy nic innego nie działa.
+     * Sterownik jest wspólny dla całego połączenia, bo pamięta przytrzymane klawisze.
+     */
+    val remote: StateFlow<ActiveRemote?> = combine(wifi.state, bluetooth.state, adbDriver) { wifi, bluetoothState, adb ->
+        when {
+            wifi is WifiState.Connected -> ActiveRemote(RemoteSource.WIFI, WifiDriver(wifi.remote, adb))
+            bluetoothState == BluetoothState.CONNECTED -> ActiveRemote(RemoteSource.BLUETOOTH, BluetoothDriver(bluetooth) { link.link?.connection })
+            adb != null -> ActiveRemote(RemoteSource.ADB, adb)
+            else -> null
+        }
+    }.stateIn(scope, SharingStarted.Eagerly, null)
+    val input = RemoteInput(scope) { remote.value?.driver }
+
+    /** Łączy wszystko, co użytkownik wcześniej sparował. */
+    suspend fun autoConnect() {
+        val current = settings.settings.first()
+        if (current.autoConnect) {
+            wifi.start()
+            current.bluetoothTv?.let(bluetooth::connect)
+        } else wifi.retryNow()
+        link.autoConnect()
+    }
+
+    suspend fun disconnect() {
+        wifi.stop()
+        bluetooth.disconnect()
+        link.disconnect()
+    }
 
     private val _messages = MutableSharedFlow<UiMessage>(extraBufferCapacity = 8)
     val messages: SharedFlow<UiMessage> = _messages.asSharedFlow()
@@ -142,7 +193,14 @@ class AppGraph(
         database.tools().trimEvents()
     }
 
-    /** Dla kafelka i widżetów: łączy z ostatnią przystawką, jeśli trzeba. */
+    /** Dla widżetu: łączy pilota z ostatnim TV, jeśli trzeba. */
+    suspend fun ensureRemote(timeoutMs: Long = 8_000): Boolean {
+        if (remote.value != null) return true
+        autoConnect()
+        return withTimeoutOrNull(timeoutMs) { remote.filterNotNull().first() } != null
+    }
+
+    /** Dla kafelka i makr: łączy przez ADB z ostatnią przystawką, jeśli trzeba. */
     suspend fun ensureLink(timeoutMs: Long = 8_000): Boolean {
         if (link.link != null) return true
         link.autoConnect()

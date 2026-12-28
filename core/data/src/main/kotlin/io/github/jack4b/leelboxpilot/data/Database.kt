@@ -1,6 +1,7 @@
 package io.github.jack4b.leelboxpilot.data
 
 import android.content.Context
+import androidx.room3.AutoMigration
 import androidx.room3.Dao
 import androidx.room3.Database
 import androidx.room3.Delete
@@ -26,6 +27,16 @@ data class DeviceProfile(
     val summary: String = "",
     val color: Int = 0,
     val lastConnected: Long = 0,
+)
+
+/** TV sparowane z pilotem przez Wi-Fi. */
+@Entity(tableName = "wifi_tvs")
+data class WifiTv(
+    @PrimaryKey val host: String,
+    val name: String,
+    /** Skrót klucza TV z parowania; inny klucz pod tym adresem oznacza obce urządzenie. */
+    val pin: String,
+    val lastUsed: Long,
 )
 
 @Entity(tableName = "installs")
@@ -89,6 +100,13 @@ interface ProfileDao {
 }
 
 @Dao
+interface WifiTvDao {
+    @Query("SELECT * FROM wifi_tvs ORDER BY lastUsed DESC") fun all(): Flow<List<WifiTv>>
+    @Upsert suspend fun save(tv: WifiTv)
+    @Delete suspend fun delete(tv: WifiTv)
+}
+
+@Dao
 interface SnapshotDao {
     @Query("SELECT id, device, time, isBase, packageCount, '' AS json FROM snapshots WHERE device = :device ORDER BY time DESC")
     fun list(device: String): Flow<List<SnapshotRecord>>
@@ -134,12 +152,14 @@ interface ToolsDao {
 @Database(
     entities = [
         DeviceProfile::class, InstallRecord::class, SnapshotRecord::class, DebloatSession::class, MacroRecord::class,
-        Snippet::class, ShellHistory::class, RemoteShortcut::class, EventRecord::class,
+        Snippet::class, ShellHistory::class, RemoteShortcut::class, EventRecord::class, WifiTv::class,
     ],
-    version = 1,
+    version = 2,
+    autoMigrations = [AutoMigration(1, 2)],
 )
 abstract class PilotDatabase : RoomDatabase() {
     abstract fun profiles(): ProfileDao
+    abstract fun wifiTvs(): WifiTvDao
     abstract fun snapshots(): SnapshotDao
     abstract fun tools(): ToolsDao
 

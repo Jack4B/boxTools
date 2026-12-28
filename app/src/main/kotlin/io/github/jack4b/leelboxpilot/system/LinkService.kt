@@ -15,7 +15,9 @@ import androidx.core.app.ServiceCompat
 import io.github.jack4b.leelboxpilot.MainActivity
 import io.github.jack4b.leelboxpilot.Operation
 import io.github.jack4b.leelboxpilot.R
+import io.github.jack4b.leelboxpilot.data.LinkError
 import io.github.jack4b.leelboxpilot.data.LinkState
+import io.github.jack4b.leelboxpilot.data.WifiState
 import io.github.jack4b.leelboxpilot.graph
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -24,6 +26,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
@@ -40,21 +43,24 @@ class LinkService : Service() {
         )
         ServiceCompat.startForeground(this, ID, notification(graph.link.state.value, null), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
         scope.launch {
-            combine(graph.link.state, graph.operations.active.map { it.firstOrNull() }, graph.settings.settings.map { it.keepInBackground }, ::Triple)
+            val waiting = combine(graph.link.state, graph.wifi.state, graph.remote) { adb, wifi, remote ->
+                remote != null || adb is LinkState.Connected || adb is LinkState.Connecting || (adb as? LinkState.Disconnected)?.retryInMs != null ||
+                    wifi is WifiState.Connecting || (wifi as? WifiState.Failed)?.let { it.error != LinkError.NOT_PAIRED } == true
+            }.distinctUntilChanged()
+            combine(graph.link.state, graph.operations.active.map { it.firstOrNull() }, graph.settings.settings.map { it.keepInBackground }, waiting, graph.remote) { state, operation, keep, wait, _ -> Triple(state, operation, keep && wait) }
                 .collectLatest { (state, operation, keep) ->
                     getSystemService(NotificationManager::class.java).notify(ID, notification(state, operation))
-                    val waiting = state is LinkState.Connected || state is LinkState.Connecting || (state as? LinkState.Disconnected)?.retryInMs != null
-                    if (!keep || !waiting) stopSelf()
+                    if (!keep) stopSelf()
                     // Powiadomienie najwyżej raz na pół sekundy, resztę postępu pomijamy.
                     if (operation != null) delay(500)
                 }
         }
         scope.launch {
             // TV bywa wyłączone na noc. Po kwadransie bez połączenia nie ma sensu trzymać usługi.
-            graph.link.state.map { it is LinkState.Connected }.collectLatest { connected ->
+            combine(graph.link.state, graph.remote) { state, remote -> state is LinkState.Connected || remote != null }.distinctUntilChanged().collectLatest { connected ->
                 if (!connected) {
                     delay(15 * 60_000L)
-                    graph.link.disconnect()
+                    graph.disconnect()
                     stopSelf()
                 }
             }
@@ -62,7 +68,7 @@ class LinkService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_DISCONNECT) graph.launch { graph.link.disconnect() }
+        if (intent?.action == ACTION_DISCONNECT) graph.launch { graph.disconnect() }
         return START_NOT_STICKY
     }
 
@@ -72,10 +78,10 @@ class LinkService : Service() {
     }
 
     private fun notification(state: LinkState, operation: Operation?): Notification {
-        val name = state.profile?.name.orEmpty().ifEmpty { getString(R.string.app_name) }
+        val name = state.profile?.name.orEmpty().ifEmpty { (graph.wifi.state.value as? WifiState.Connected)?.tv?.name ?: getString(R.string.app_name) }
         val text = when {
             operation != null -> operation.title
-            state is LinkState.Connected -> getString(R.string.state_connected)
+            state is LinkState.Connected || graph.remote.value != null -> getString(R.string.state_connected)
             else -> getString(R.string.state_reconnecting)
         }
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)

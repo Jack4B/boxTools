@@ -35,7 +35,7 @@ val ShortcutType.icon: Int
 
 fun shortcutCommand(shortcut: RemoteShortcut): String = when (shortcut.type) {
     ShortcutType.APP -> AppCommands.launch(shortcut.value)
-    ShortcutType.KEY -> "input keyevent ${shortcut.value.toInt()}"
+    ShortcutType.KEY -> Keys.command(shortcut.value.toInt())
     ShortcutType.SHELL -> shortcut.value
     ShortcutType.INTENT ->
         if (':' in shortcut.value) "am start -a android.intent.action.VIEW -d ${Shell.quote(shortcut.value)}"

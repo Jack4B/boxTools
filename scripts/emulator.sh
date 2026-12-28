@@ -9,7 +9,12 @@ export ANDROID_AVD_HOME="$HOME/.android/avd"
 mkdir -p "$ANDROID_AVD_HOME"
 
 (yes 2>/dev/null || true) | sdkmanager --licenses >/dev/null 2>&1 || true
-sdkmanager --install emulator platform-tools "$image" >/dev/null
+# Pobieranie bywa ucięte („unknown archive”), a wtedy wystarczy je powtórzyć.
+for attempt in 1 2 3; do
+  sdkmanager --install emulator platform-tools "$image" >/dev/null && break
+  [ "$attempt" = 3 ] && { echo "::error::Nie udało się pobrać emulatora"; exit 1; }
+  sleep 10
+done
 adb start-server
 echo no | avdmanager create avd --force --name "$name" --package "$image" --device "$device"
 # Domyślna partycja danych jest tak mała, że Android 17 odmawia instalacji aplikacji.

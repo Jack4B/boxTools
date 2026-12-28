@@ -33,7 +33,7 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) receive(intent)
         lifecycleScope.launch {
             // Przy każdym powrocie do aplikacji połączenie ma być gotowe, zanim użytkownik po nie sięgnie.
-            repeatOnLifecycle(Lifecycle.State.STARTED) { graph.link.autoConnect() }
+            repeatOnLifecycle(Lifecycle.State.STARTED) { graph.autoConnect() }
         }
         setContent { PilotRoot(graph) { PilotUi(incoming.receiveAsFlow()) } }
     }

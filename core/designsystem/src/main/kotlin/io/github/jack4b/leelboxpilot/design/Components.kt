@@ -410,6 +410,7 @@ fun RemoteKey(
     idleCorner: Dp = 20.dp,
     pressedCorner: Dp = 32.dp,
     textStyle: TextStyle = LocalTextStyle.current,
+    iconSize: Dp = 28.dp,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
@@ -422,7 +423,7 @@ fun RemoteKey(
             Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
             Alignment.CenterHorizontally,
         ) {
-            if (icon != null) PilotIcon(icon, null, Modifier.size(26.dp))
+            if (icon != null) PilotIcon(icon, null, Modifier.size(iconSize))
             if (text != null) Text(text, style = if (icon == null) textStyle else MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }

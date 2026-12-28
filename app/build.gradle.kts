@@ -139,6 +139,8 @@ abstract class CheckPrivacy : DefaultTask() {
         val PERMISSIONS = listOf(
             "INTERNET", "ACCESS_LOCAL_NETWORK", "ACCESS_NETWORK_STATE", "CHANGE_WIFI_MULTICAST_STATE", "POST_NOTIFICATIONS",
             "FOREGROUND_SERVICE", "FOREGROUND_SERVICE_CONNECTED_DEVICE", "VIBRATE", "WAKE_LOCK",
+            // Pilot Bluetooth. Bez zgody na wyszukiwanie urządzeń.
+            "BLUETOOTH_CONNECT",
             // Aktualizacje z GitHuba i Shizuku. Obie funkcje są domyślnie wyłączone.
             "REQUEST_INSTALL_PACKAGES", "UPDATE_PACKAGES_WITHOUT_USER_ACTION", "RECEIVE_BOOT_COMPLETED",
         ).map { "android.permission.$it" }.toSet() + "moe.shizuku.manager.permission.API_V23"

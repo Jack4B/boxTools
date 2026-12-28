@@ -47,7 +47,7 @@ sealed interface MacroStep {
     val preview: String?
         get() = when (this) {
             is Run -> command
-            is Key -> "input keyevent $code"
+            is Key -> Keys.command(code)
             is Launch -> AppCommands.launch(packageName)
             is Stop -> AppCommands.stop(packageName)
             ClearCache -> AppCommands.TRIM_CACHES

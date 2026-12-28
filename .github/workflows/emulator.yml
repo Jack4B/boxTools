@@ -71,9 +71,6 @@ jobs:
           export TV_HELPER_APK="$PWD/tv-helper/build/outputs/apk/release/tv-helper-release-unsigned.apk"
           # --rerun dotyczy tylko zadania tuż przed nim. Bez niego wynik mógłby pochodzić z pamięci innego urządzenia.
           ./gradlew :core:adb:test --rerun ${{ !matrix.device && ':core:tools:test --rerun :core:remote:test --rerun' || '' }} --continue --max-workers=1
-      - name: Eksperyment
-        if: always()
-        run: bash scripts/eksperyment.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

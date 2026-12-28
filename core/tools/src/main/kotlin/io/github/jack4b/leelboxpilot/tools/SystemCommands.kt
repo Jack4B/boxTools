@@ -7,6 +7,8 @@ object SystemCommands {
     const val REBOOT_BOOTLOADER = "reboot bootloader"
     const val SHUTDOWN = "reboot -p"
 
+    const val BLUETOOTH_ADDRESS = "settings get secure bluetooth_address"
+
     const val CURRENT_HOME = "cmd package resolve-activity --brief --user 0 -a android.intent.action.MAIN -c android.intent.category.HOME | tail -n 1"
     const val LIST_HOMES = "cmd package query-activities --brief --user 0 -a android.intent.action.MAIN -c android.intent.category.HOME"
     fun setHome(component: String) = "cmd package set-home-activity --user 0 ${Shell.component(component)}"

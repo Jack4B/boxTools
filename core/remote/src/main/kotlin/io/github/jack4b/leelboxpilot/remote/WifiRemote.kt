@@ -260,7 +260,7 @@ class WifiRemote private constructor(private val socket: Socket, private val inp
                     tls.soTimeout = SILENCE_MS
                     WifiRemote(tls, tls.inputStream.buffered())
                 } catch (e: SSLException) {
-                    throw RemoteNotPairedException(e)
+                    throw refusal(e)
                 }
             }
             thread(name = "wifi-remote", isDaemon = true) { remote.readLoop() }
@@ -270,12 +270,22 @@ class WifiRemote private constructor(private val socket: Socket, private val inp
                 remote.close()
                 // W TLS 1.3 odrzucenie certyfikatu telefonu widać dopiero przy pierwszym odczycie.
                 throw when (e) {
-                    is SSLException -> RemoteNotPairedException(e)
+                    is SSLException -> refusal(e)
                     is EOFException -> RemoteClosedException("TV zamknęło połączenie", e)
                     else -> e
                 }
             }
             return remote
+        }
+
+        /**
+         * Obcy telefon dostaje od TV alarm TLS. Samo zerwane połączenie znaczy co innego: usługa pilota właśnie się restartuje,
+         * co robi po każdym sparowaniu.
+         */
+        private fun refusal(e: SSLException): RemoteException {
+            val causes = generateSequence<Throwable>(e) { it.cause }.take(8).toList()
+            val refused = causes.any { it is CertificateException || it.message.orEmpty().contains("alert", ignoreCase = true) }
+            return if (refused) RemoteNotPairedException(e) else RemoteClosedException("TV zamknęło połączenie", e)
         }
     }
 }

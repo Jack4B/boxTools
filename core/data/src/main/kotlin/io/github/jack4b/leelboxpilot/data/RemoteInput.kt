@@ -2,6 +2,9 @@ package io.github.jack4b.leelboxpilot.data
 
 import io.github.jack4b.leelboxpilot.adb.AdbConnection
 import io.github.jack4b.leelboxpilot.adb.shell
+import io.github.jack4b.leelboxpilot.remote.HidRemote
+import io.github.jack4b.leelboxpilot.remote.KeyDirection
+import io.github.jack4b.leelboxpilot.remote.WifiRemote
 import io.github.jack4b.leelboxpilot.tools.KeyAction
 import io.github.jack4b.leelboxpilot.tools.Keys
 import io.github.jack4b.leelboxpilot.tools.TextDelta
@@ -28,17 +31,21 @@ interface InputDriver {
     suspend fun press(code: Int)
     suspend fun release(code: Int)
     suspend fun apply(delta: TextDelta)
+
+    /** Usypia włączone TV i budzi uśpione. Nigdy nie wysyła przytrzymanego klawisza zasilania. */
+    suspend fun power()
     suspend fun mouse(dx: Int, dy: Int, wheel: Int, pressed: Boolean) = Unit
 }
 
 /** Przez pomocnika: opóźnienie jednego pakietu, prawdziwe przytrzymanie, każdy znak. */
-class HelperDriver(private val helper: TvHelper) : InputDriver {
+class HelperDriver(private val helper: TvHelper, private val connection: AdbConnection) : InputDriver {
     override val supportsUnicode get() = true
     override val supportsMouse get() = helper.hasMouse
     override suspend fun click(code: Int) = helper.key(code, KeyAction.CLICK)
     override suspend fun press(code: Int) = helper.key(code, KeyAction.DOWN)
     override suspend fun release(code: Int) = helper.key(code, KeyAction.UP)
     override suspend fun apply(delta: TextDelta) = helper.text(delta)
+    override suspend fun power() { connection.shell(Keys.POWER_COMMAND) }
     override suspend fun mouse(dx: Int, dy: Int, wheel: Int, pressed: Boolean) = helper.mouse(dx, dy, wheel, pressed)
 }
 
@@ -89,12 +96,59 @@ class ShellDriver(private val connection: AdbConnection, private val scope: Coro
         if (commands.isNotEmpty()) connection.shell(commands.joinToString(" && ")).let { if (!it.isSuccess) throw IOException(it.message) }
     }
 
+    override suspend fun power() { connection.shell(Keys.POWER_COMMAND) }
+
     private fun delete(count: Int) = "input keyevent" + " ${Keys.DELETE}".repeat(count)
 
     private companion object {
         const val HOLD_MS = 450L
         const val DELETE_BATCH = 50
         val REPEATABLE = setOf(Keys.UP, Keys.DOWN, Keys.LEFT, Keys.RIGHT, Keys.VOLUME_UP, Keys.VOLUME_DOWN, Keys.DELETE, Keys.CHANNEL_UP, Keys.CHANNEL_DOWN)
+    }
+}
+
+/** Przez Wi-Fi, tak jak aplikacja Google TV. TV widzi prawdziwego pilota, więc samo powtarza przytrzymany klawisz. */
+class WifiDriver(private val remote: WifiRemote, private val mouse: InputDriver?) : InputDriver {
+    override val supportsUnicode get() = true
+    override val supportsMouse get() = mouse?.supportsMouse == true
+    override suspend fun click(code: Int) = remote.key(code, KeyDirection.CLICK)
+    override suspend fun press(code: Int) = remote.key(code, KeyDirection.DOWN)
+    override suspend fun release(code: Int) = remote.key(code, KeyDirection.UP)
+    override suspend fun power() = click(if (remote.isOn.value) Keys.SLEEP else Keys.WAKEUP)
+
+    override suspend fun apply(delta: TextDelta) {
+        repeat(delta.deletions) { click(Keys.DELETE) }
+        if (delta.insertion.isNotEmpty()) remote.text(delta.insertion)
+    }
+
+    override suspend fun mouse(dx: Int, dy: Int, wheel: Int, pressed: Boolean) { mouse?.mouse(dx, dy, wheel, pressed) }
+}
+
+/** Przez Bluetooth, jak zwykły pilot i klawiatura. [adb] potrafi sprawdzić, czy TV śpi; sam Bluetooth tego nie wie. */
+class BluetoothDriver(private val output: HidOutput, private val adb: () -> AdbConnection?) : InputDriver {
+    override val supportsUnicode get() = false
+    override val supportsMouse get() = true
+
+    override suspend fun click(code: Int) {
+        press(code)
+        delay(TAP_MS)
+        release(code)
+    }
+
+    override suspend fun press(code: Int) = output.send(HidRemote.press(code) ?: throw IOException("Pilot Bluetooth nie ma tego klawisza"))
+    override suspend fun release(code: Int) { HidRemote.release(code)?.let { output.send(it) } }
+    override suspend fun power() { adb()?.shell(Keys.POWER_COMMAND) ?: click(Keys.POWER) }
+
+    override suspend fun apply(delta: TextDelta) {
+        repeat(delta.deletions) { click(Keys.DELETE) }
+        HidRemote.type(TextInput.toPlain(delta.insertion)).forEach { output.send(it); delay(TYPE_MS) }
+    }
+
+    override suspend fun mouse(dx: Int, dy: Int, wheel: Int, pressed: Boolean) = HidRemote.mouse(dx, dy, wheel, pressed).forEach { output.send(it) }
+
+    private companion object {
+        const val TAP_MS = 40L
+        const val TYPE_MS = 8L
     }
 }
 
@@ -186,6 +240,8 @@ class RemoteInput(private val scope: CoroutineScope, private val driver: () -> I
         try {
             if (driver == null) throw IOException("")
             when (event) {
+                // Przytrzymane zasilanie otwiera na TV okno wyłączania, a Android 12 potrafi się przy nim sam zrestartować.
+                is Event.Key if event.code == Keys.POWER -> if (event.action != KeyAction.UP) driver.power()
                 is Event.Key -> when (event.action) {
                     KeyAction.CLICK -> driver.click(event.code)
                     KeyAction.DOWN -> driver.press(event.code)

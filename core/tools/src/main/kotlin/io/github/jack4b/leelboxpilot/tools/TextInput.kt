@@ -103,4 +103,13 @@ object Keys {
     const val HDMI_2 = 244
     const val HDMI_3 = 245
     const val HDMI_4 = 246
+
+    /**
+     * Włącznik bez klawisza POWER. Jego przytrzymanie otwiera okno wyłączania, a gdy w tej chwili coś zamknie okna,
+     * Android 12 restartuje cały system (ShutdownThread.CloseDialogReceiver).
+     */
+    const val POWER_COMMAND = "if dumpsys power | grep -q mWakefulness=Awake; then input keyevent $SLEEP; else input keyevent $WAKEUP; fi"
+
+    /** Naciśnięcie klawisza jako polecenie powłoki. */
+    fun command(code: Int) = if (code == POWER) POWER_COMMAND else "input keyevent $code"
 }
