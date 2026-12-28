@@ -36,7 +36,6 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
     testImplementation(libs.coroutines.test)
-    testImplementation(libs.mockk)
     testImplementation(libs.turbine)
-    testImplementation(libs.conscrypt.openjdk)
+    testImplementation(testFixtures(project(":core:tools")))
 }

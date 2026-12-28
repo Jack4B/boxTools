@@ -1,6 +1,7 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
+    `java-test-fixtures`
     alias(libs.plugins.kotlin.jvm)
     alias(libs.plugins.kotlin.serialization)
 }
@@ -22,6 +23,7 @@ dependencies {
     api(project(":core:packages"))
     api(libs.serialization.json)
     api(libs.datetime)
+    testFixturesApi(testFixtures(project(":core:adb")))
     testImplementation(libs.junit)
     testImplementation(libs.conscrypt.openjdk)
 }

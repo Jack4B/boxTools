@@ -181,7 +181,7 @@ fun ListRow(
                     Text(
                         subtitle,
                         style = if (subtitleMono) Mono else MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = subtitleLines,
                         overflow = TextOverflow.Ellipsis,
                     )

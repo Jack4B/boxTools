@@ -1,0 +1,278 @@
+package io.github.jack4b.leelboxpilot.data
+
+import org.robolectric.RuntimeEnvironment
+import app.cash.turbine.test
+import io.github.jack4b.leelboxpilot.adb.FakeAdbd
+import io.github.jack4b.leelboxpilot.adb.testTls
+import io.github.jack4b.leelboxpilot.tools.FakeTv
+import io.github.jack4b.leelboxpilot.tools.Keys
+import io.github.jack4b.leelboxpilot.tools.TextDelta
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.After
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import java.io.File
+import java.io.IOException
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.net.Socket
+import java.security.GeneralSecurityException
+
+private object XorSealer : Sealer {
+    private fun flip(data: ByteArray) = ByteArray(data.size) { (data[it].toInt() xor 0x5a).toByte() }
+    override fun seal(plain: ByteArray) = flip(plain)
+    override fun open(sealed: ByteArray) = flip(sealed)
+}
+
+private class TestLan(override var isPermitted: Boolean = true, override var isAvailable: Boolean = true) : LanAccess {
+    override val changes: Flow<Boolean> = emptyFlow()
+    override fun newSocket() = Socket()
+    override fun discover(): Flow<DiscoveredDevice> = emptyFlow()
+    override fun scan(): Flow<ScanProgress> = emptyFlow()
+}
+
+@RunWith(RobolectricTestRunner::class)
+class LinkTest {
+    @get:Rule val tmp = TemporaryFolder()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val db = PilotDatabase.inMemory(RuntimeEnvironment.getApplication())
+    private val lan = TestLan()
+    private val settings = MutableStateFlow(AppSettings())
+    private val link by lazy { LinkManager(scope, KeyVault(tmp.root, XorSealer), lan, db.profiles(), settings, testTls, { throw IOException("brak pomocnika") }) }
+
+    @After fun close() { scope.cancel(); db.close() }
+
+    private suspend fun connected() = withTimeout(10_000) { link.state.first { it is LinkState.Connected } as LinkState.Connected }
+    private suspend fun failed() = withTimeout(10_000) { link.state.first { it is LinkState.Disconnected && it.error != null } as LinkState.Disconnected }
+
+    @Test fun `polaczenie zapisuje profil a kolejne uruchomienie laczy samo`() = runBlocking {
+        FakeTv().use { tv ->
+            link.connect(" 127.0.0.1 ", tv.adbd.port)
+            val profile = connected().link.profile
+            assertEquals("Leelbox L1", profile.name)
+            assertNotNull(profile.identity)
+            assertEquals(profile, db.profiles().last())
+            link.disconnect()
+            assertNull(link.link)
+            link.autoConnect()
+            assertEquals(profile.id, connected().link.profile.id)
+        }
+    }
+
+    @Test fun `zerwane polaczenie wraca samo`() = runBlocking {
+        FakeTv().use { tv ->
+            link.connect("127.0.0.1", tv.adbd.port)
+            val first = connected().link
+            tv.adbd.dropClient()
+            withTimeout(5_000) { link.state.first { it is LinkState.Disconnected && it.retryInMs != null } }
+            link.retryNow()
+            assertTrue(connected().link !== first)
+        }
+    }
+
+    @Test fun `inne urzadzenie pod znanym adresem wymaga zgody`() = runBlocking {
+        FakeTv(serial = "NOWE").use { tv ->
+            val known = DeviceProfile(name = "Salon", host = "127.0.0.1", port = tv.adbd.port, identity = "STARE|L1", lastConnected = 1)
+            link.connect(known.copy(id = db.profiles().save(known)))
+            assertEquals(LinkError.DIFFERENT_DEVICE, failed().error)
+            link.acceptDifferentDevice(db.profiles().last()!!)
+            assertTrue("NOWE" in connected().link.specs.identity)
+            assertEquals(1, db.profiles().all().first().size)
+        }
+    }
+
+    @Test fun `powody niepowodzenia sa rozrozniane`() = runBlocking {
+        val closed = ServerSocket(0).use { it.localPort }
+        link.connect("127.0.0.1", closed)
+        failed().let { assertEquals(LinkError.UNREACHABLE, it.error); assertNull("ręczna próba nie ponawia się sama", it.retryInMs) }
+        link.connect("8.8.8.8", 5555)
+        withTimeout(5_000) { link.state.first { it is LinkState.Disconnected && it.error == LinkError.PUBLIC_ADDRESS } }
+        lan.isAvailable = false
+        link.connect("127.0.0.1", closed)
+        withTimeout(5_000) { link.state.first { it is LinkState.Disconnected && it.error == LinkError.NO_LAN } }
+        lan.isPermitted = false
+        link.connect("127.0.0.1", closed)
+        withTimeout(5_000) { link.state.first { it is LinkState.Disconnected && it.error == LinkError.NO_PERMISSION } }
+        Unit
+    }
+
+    @Test fun `odmowa na TV jest osobnym bledem`() = runBlocking {
+        FakeTv(FakeAdbd.Auth.REJECT).use { tv ->
+            link.connect("127.0.0.1", tv.adbd.port)
+            assertEquals(LinkError.NOT_APPROVED, failed().error)
+        }
+    }
+
+    @Test fun `automatyczne laczenie mozna wylaczyc`() = runBlocking {
+        db.profiles().save(DeviceProfile(name = "Salon", host = "127.0.0.1", port = 1, lastConnected = 1))
+        settings.value = AppSettings(autoConnect = false)
+        link.state.test {
+            assertEquals(LinkState.Disconnected(), awaitItem())
+            link.autoConnect()
+            expectNoEvents()
+        }
+    }
+
+    @Test fun `kopii bazowej nie da sie usunac`() = runBlocking {
+        val dao = db.snapshots()
+        val base = dao.add(SnapshotRecord(device = "d", time = 1, isBase = true, packageCount = 1, json = "{}"))
+        val other = dao.add(SnapshotRecord(device = "d", time = 2, isBase = false, packageCount = 1, json = "{}"))
+        dao.delete(base)
+        dao.delete(other)
+        assertEquals(listOf(base), dao.list("d").first().map { it.id })
+        assertEquals(base, dao.base("d")!!.id)
+    }
+}
+
+@RunWith(RobolectricTestRunner::class)
+class KeyVaultTest {
+    @get:Rule val tmp = TemporaryFolder()
+
+    @Test fun `klucz jest zaszyfrowany i przezywa restart`() = runBlocking {
+        val key = KeyVault(tmp.root, XorSealer).key()
+        val stored = File(tmp.root, "adb.key").readBytes()
+        assertFalse(stored.contentEquals(key.encoded()))
+        assertArrayEquals(key.encoded(), KeyVault(tmp.root, XorSealer).key().encoded())
+    }
+
+    @Test fun `utrata klucza Keystore daje nowy klucz zamiast awarii`() = runBlocking {
+        val old = KeyVault(tmp.root, XorSealer).key()
+        val broken = object : Sealer by XorSealer {
+            override fun open(sealed: ByteArray): ByteArray = throw GeneralSecurityException()
+        }
+        assertFalse(old.encoded().contentEquals(KeyVault(tmp.root, broken).key().encoded()))
+        File(tmp.root, "adb.key").writeBytes(byteArrayOf(1, 2, 3))
+        assertNotNull(KeyVault(tmp.root, XorSealer).key())
+    }
+
+    @Test fun `reset tworzy nowy klucz`() = runBlocking {
+        val vault = KeyVault(tmp.root, XorSealer)
+        val old = vault.key().encoded()
+        vault.reset()
+        assertFalse(old.contentEquals(vault.key().encoded()))
+    }
+}
+
+class RemoteInputTest {
+    private class FakeDriver(override val supportsUnicode: Boolean = true) : InputDriver {
+        override val supportsMouse = true
+        val log = java.util.concurrent.CopyOnWriteArrayList<String>()
+        var screen = ""
+        @Volatile var gate: CompletableDeferred<Unit>? = null
+        @Volatile var fails = false
+        override suspend fun click(code: Int) { log += "click $code" }
+        override suspend fun press(code: Int) { log += "down $code" }
+        override suspend fun release(code: Int) { log += "up $code" }
+        override suspend fun apply(delta: TextDelta) {
+            gate?.await()
+            if (fails) throw IOException("padło")
+            log += "text"
+            // Klawisz Delete na TV usuwa cały znak, także emoji złożone z dwóch jednostek UTF-16.
+            screen = screen.substring(0, screen.offsetByCodePoints(screen.length, -delta.deletions)) + delta.insertion
+        }
+        override suspend fun mouse(dx: Int, dy: Int, wheel: Int, pressed: Boolean) { log += "mouse $dx $dy $wheel $pressed" }
+    }
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    @After fun close() = scope.cancel()
+
+    private suspend fun RemoteInput.awaitText(status: TextStatus) = withTimeout(5_000) { textStatus.first { it == status } }
+
+    @Test fun `szybkie pisanie zlewa sie w mniej wysylek a tresc sie zgadza`() = runBlocking {
+        val driver = FakeDriver().apply { gate = CompletableDeferred() }
+        val input = RemoteInput(scope) { driver }
+        val text = "Zażółć gęślą jaźń 🎬"
+        text.indices.forEach { input.setText(text.take(it + 1)) }
+        driver.gate!!.complete(Unit)
+        input.awaitText(TextStatus.SYNCED)
+        assertEquals(text, driver.screen)
+        assertTrue(driver.log.toString(), driver.log.size <= 3)
+        input.setText("Zażółć")
+        input.awaitText(TextStatus.SYNCED)
+        assertEquals("Zażółć", driver.screen)
+    }
+
+    @Test fun `nowe pole nie kasuje tekstu poprzedniego`() = runBlocking {
+        val driver = FakeDriver().apply { gate = CompletableDeferred() }
+        val input = RemoteInput(scope) { driver }
+        input.setText("login")
+        while (input.textStatus.value != TextStatus.SENDING) kotlinx.coroutines.delay(5)
+        kotlinx.coroutines.delay(50)
+        input.newField()
+        driver.gate!!.complete(Unit)
+        input.setText("ab")
+        input.awaitText(TextStatus.SYNCED)
+        assertEquals("loginab", driver.screen)
+    }
+
+    @Test fun `bez pomocnika litery sa upraszczane i widac to w stanie`() = runBlocking {
+        val driver = FakeDriver(supportsUnicode = false)
+        val input = RemoteInput(scope) { driver }
+        input.setText("łąka")
+        input.awaitText(TextStatus.SIMPLIFIED)
+        assertEquals("laka", driver.screen)
+    }
+
+    @Test fun `nieudane wyslanie mozna ponowic bez zgubienia znakow`() = runBlocking {
+        val driver = FakeDriver().apply { fails = true }
+        val input = RemoteInput(scope) { driver }
+        input.failures.test {
+            input.setText("abc")
+            assertEquals("padło", awaitItem())
+        }
+        driver.fails = false
+        input.setText("abcd")
+        input.awaitText(TextStatus.SYNCED)
+        assertEquals("abcd", driver.screen)
+    }
+
+    @Test fun `klawisze trzymaja kolejnosc a wolny ruch myszy nie ginie`() = runBlocking {
+        val driver = FakeDriver()
+        val input = RemoteInput(scope) { driver }
+        input.press(Keys.LEFT); input.release(Keys.LEFT); input.click(Keys.OK)
+        withTimeout(5_000) { while (driver.log.size < 3) kotlinx.coroutines.delay(5) }
+        assertEquals(listOf("down ${Keys.LEFT}", "up ${Keys.LEFT}", "click ${Keys.OK}"), driver.log.toList())
+        repeat(10) { input.moveMouse(0.3f, 0f); kotlinx.coroutines.delay(5) }
+        input.mouseButton(true)
+        withTimeout(5_000) { while (driver.log.none { it.endsWith("true") }) kotlinx.coroutines.delay(5) }
+        val moved = driver.log.filter { it.startsWith("mouse") }.sumOf { it.split(' ')[1].toInt() }
+        assertTrue("$moved", moved in 2..3)
+    }
+}
+
+class SubnetScanTest {
+    private fun scan(address: String, prefix: Int) = SubnetScan.hosts(InetAddress.getByName(address).address, prefix)
+
+    @Test fun `skan obejmuje podsiec bez wlasnego adresu`() {
+        val hosts = scan("192.168.1.50", 24).map { it.hostAddress }
+        assertEquals(253, hosts.size)
+        assertEquals("192.168.1.1", hosts.first())
+        assertEquals("192.168.1.254", hosts.last())
+        assertFalse("192.168.1.50" in hosts)
+    }
+
+    @Test fun `duza podsiec jest ograniczona`() {
+        val hosts = scan("10.20.30.40", 8).map { it.hostAddress }
+        assertEquals(1021, hosts.size)
+        assertTrue("10.20.28.1" in hosts && "10.20.31.254" in hosts)
+    }
+}

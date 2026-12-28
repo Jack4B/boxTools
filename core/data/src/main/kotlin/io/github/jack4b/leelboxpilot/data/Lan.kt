@@ -84,7 +84,7 @@ class Lan(private val context: Context) : LanAccess {
     }.conflate()
 
     /** Usługi ogłaszane w sieci. Android TV zwykle ogłasza pilota, nawet gdy ADB na 5555 milczy. */
-    fun discover(): Flow<DiscoveredDevice> = channelFlow {
+    override fun discover(): Flow<DiscoveredDevice> = channelFlow {
         SERVICES.forEach { (type, kind) ->
             launch {
                 services(type).collect { service ->
@@ -131,7 +131,7 @@ class Lan(private val context: Context) : LanAccess {
     }
 
     /** Sprawdza port 5555 w podsieci telefonu. Ograniczona równoległość, by nie zalać routera. */
-    fun scan(): Flow<ScanProgress> = channelFlow {
+    override fun scan(): Flow<ScanProgress> = channelFlow {
         val link = network()?.let(connectivity::getLinkProperties)?.linkAddresses.orEmpty()
             .firstOrNull { it.address is Inet4Address && LanGuard.isLocal(it.address) } ?: throw IOException("Brak sieci lokalnej")
         val hosts = SubnetScan.hosts(link.address.address, link.prefixLength)

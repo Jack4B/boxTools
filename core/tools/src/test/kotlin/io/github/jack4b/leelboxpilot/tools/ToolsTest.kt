@@ -13,8 +13,6 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.zip.ZipInputStream
 
-/** Pliki w `fixtures` to prawdziwe wyniki poleceń z Google TV 12 (API 31). */
-fun fixture(name: String): String = object {}.javaClass.getResource("/fixtures/$name")!!.readText()
 
 class ParsersTest {
     private val specs = DeviceSpecs.parse(fixture("props"), fixture("meminfo"), "Physical size: 1920x1080", "Physical density: 320")

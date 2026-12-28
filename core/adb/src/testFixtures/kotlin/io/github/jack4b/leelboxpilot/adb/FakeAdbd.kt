@@ -24,6 +24,7 @@ class FakeAdbd(
     private val server = ServerSocket(0, 5, InetAddress.getLoopbackAddress())
     val port get() = server.localPort
     val files = ConcurrentHashMap<String, ByteArray>()
+    val directories: MutableSet<String> = ConcurrentHashMap.newKeySet()
     val services = CopyOnWriteArrayList<String>()
     @Volatile var syncFailure: String? = null
     @Volatile private var client: Socket? = null
@@ -170,11 +171,12 @@ class FakeAdbd(
                         reply.write(le("DONE", 0))
                     }
                 }
-                "STA2" -> reply.write("STA2".encodeToByteArray() + stat(files[data.decodeToString()]?.size ?: -1))
+                "STA2" -> reply.write("STA2".encodeToByteArray() + stat(files[data.decodeToString()]?.size ?: -1, isDirectory = data.decodeToString().trimEnd('/') in directories))
                 "LIS2" -> {
-                    files.filterKeys { it.substringBeforeLast('/') == data.decodeToString() }.forEach { (path, content) ->
+                    val folder = data.decodeToString().trimEnd('/')
+                    (files.mapValues { it.value.size } + directories.associateWith { -1 }).filterKeys { it.substringBeforeLast('/') == folder }.forEach { (path, size) ->
                         val name = path.substringAfterLast('/').encodeToByteArray()
-                        reply.write("DNT2".encodeToByteArray() + stat(content.size) + le("", name.size).copyOf(4) + name)
+                        reply.write("DNT2".encodeToByteArray() + stat(size, isDirectory = size < 0) + le("", name.size).copyOf(4) + name)
                     }
                     reply.write("DONE".encodeToByteArray() + ByteArray(72))
                 }
@@ -183,8 +185,8 @@ class FakeAdbd(
         return reply.toByteArray().takeIf { it.isNotEmpty() }
     }
 
-    private fun stat(size: Int): ByteArray = ByteBuffer.allocate(68).order(ByteOrder.LITTLE_ENDIAN)
-        .putInt(0, if (size < 0) 2 else 0).putInt(20, if (size < 0) 0 else 0x81A4)
+    private fun stat(size: Int, isDirectory: Boolean = false): ByteArray = ByteBuffer.allocate(68).order(ByteOrder.LITTLE_ENDIAN)
+        .putInt(0, if (size < 0 && !isDirectory) 2 else 0).putInt(20, if (isDirectory) 0x41ED else if (size < 0) 0 else 0x81A4)
         .putLong(36, maxOf(size, 0).toLong()).putLong(52, 1_700_000_000L).array()
 
     private fun verifies(signature: ByteArray, token: ByteArray): Boolean = runCatching {

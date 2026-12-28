@@ -59,6 +59,8 @@ interface LanAccess {
     val isPermitted: Boolean
     val changes: Flow<Boolean>
     fun newSocket(): Socket
+    fun discover(): Flow<DiscoveredDevice>
+    fun scan(): Flow<ScanProgress>
 }
 
 /**
