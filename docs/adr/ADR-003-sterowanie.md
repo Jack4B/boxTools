@@ -9,7 +9,7 @@ Klawisze idą tak, jak w zwykłych pilotach, a ADB zostaje do zadań ponad pilot
 2. **Bluetooth**: telefon przedstawia się jako klawiatura, klawisze multimedialne i mysz (profil HID). Bez zgody na wyszukiwanie urządzeń. Tylko znaki podstawowe, bo tyle umie klawiatura.
 3. **ADB**: gdy dwa pierwsze nie działają. Szczegóły niżej.
 
-Usługa pilota wciska tylko klawisze z `WifiRemote.KEYS` (sprawdzone na Google TV 14 i 16), a pozostałe pomija bez błędu. Te idą przez ADB. Tekst i Delete idą na TV różnymi drogami, więc przed następnym krokiem czekamy, aż TV pokaże skutek poprzedniego.
+Usługa pilota wciska tylko klawisze z `WifiRemote.KEYS` (sprawdzone na Google TV 12, 14 i 16), a pozostałe pomija bez błędu. Te idą przez ADB. Tekst i Delete idą na TV różnymi drogami, więc przed następnym krokiem czekamy, aż TV pokaże skutek poprzedniego.
 
 Klawisze nie trafią do innego TV niż połączone przez ADB: pilot Wi-Fi łączy się wtedy tylko z tym samym adresem.
 

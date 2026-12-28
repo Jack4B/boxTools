@@ -114,6 +114,6 @@ You need JDK 21 and the Android SDK. Design documents are in Polish: [concept](d
 
 ## Tested systems
 
-Tests run on emulators with Android TV 9 and Google TV 12, 14 and 16. Bluetooth is tested only down to the Linux input layer of the TV, not between two physical devices. Menus and manufacturer add-ons on real boxes may differ. If something does not work, [report it](https://github.com/Jack4B/boxTools/issues) with the model and Android version.
+Tests run on emulators with Android TV 9 and Google TV 12, 14 and 16. The Wi-Fi remote is tested against Google's own remote service on Google TV 12, 14 and 16. Bluetooth is tested only down to the Linux input layer of the TV, not between two physical devices. Menus and manufacturer add-ons on real boxes may differ. If something does not work, [report it](https://github.com/Jack4B/boxTools/issues) with the model and Android version.
 
 This project is not affiliated with Leelbox or Google.
