@@ -1,0 +1,281 @@
+package io.github.jack4b.leelboxpilot.remote
+
+import io.github.jack4b.leelboxpilot.adb.AdbKey
+import io.github.jack4b.leelboxpilot.adb.LanGuard
+import io.github.jack4b.leelboxpilot.adb.PhoneKeyManager
+import io.github.jack4b.leelboxpilot.adb.cancellableIo
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.runInterruptible
+import java.io.Closeable
+import java.io.EOFException
+import java.io.IOException
+import java.io.InputStream
+import java.net.InetSocketAddress
+import java.net.Socket
+import java.security.MessageDigest
+import java.security.cert.CertificateException
+import java.security.cert.X509Certificate
+import java.security.interfaces.RSAPublicKey
+import java.util.concurrent.locks.ReentrantLock
+import javax.net.ssl.SSLContext
+import javax.net.ssl.SSLException
+import javax.net.ssl.SSLSocket
+import javax.net.ssl.X509TrustManager
+import kotlin.concurrent.thread
+import kotlin.concurrent.withLock
+
+open class RemoteException(message: String, cause: Throwable? = null) : IOException(message, cause)
+class RemoteProtocolException(message: String, cause: Throwable? = null) : RemoteException(message, cause)
+class RemoteClosedException(message: String, cause: Throwable? = null) : RemoteException(message, cause)
+
+/** TV nie zna tego telefonu albo pod tym adresem jest inne TV niż przy parowaniu. */
+class RemoteNotPairedException(cause: Throwable? = null) : RemoteException("Telefon nie jest sparowany z tym TV", cause)
+class WrongCodeException : RemoteException("Błędny kod")
+
+/** Skrót klucza TV zapamiętany przy parowaniu. Dzięki niemu nikt w sieci nie podszyje się pod TV. */
+internal fun pinOf(certificate: X509Certificate): String =
+    MessageDigest.getInstance("SHA-256").digest(certificate.publicKey.encoded).joinToString("") { "%02x".format(it) }
+
+private class PinnedPeer(private val pin: String?) : X509TrustManager {
+    override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) = throw CertificateException()
+    override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) {
+        val certificate = chain?.firstOrNull() ?: throw CertificateException("Brak certyfikatu TV")
+        // Przy parowaniu tożsamość obu stron potwierdza kod z ekranu, który zależy od obu certyfikatów.
+        if (pin != null && pinOf(certificate) != pin) throw CertificateException("Inny certyfikat niż przy parowaniu")
+    }
+
+    override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
+}
+
+private const val CONNECT_TIMEOUT_MS = 5_000
+
+private fun openTls(plain: Socket, address: InetSocketAddress, key: AdbKey, pin: String?): SSLSocket {
+    plain.tcpNoDelay = true
+    plain.connect(address, CONNECT_TIMEOUT_MS)
+    plain.soTimeout = 10_000
+    val context = SSLContext.getInstance("TLS").apply { init(arrayOf(PhoneKeyManager(key)), arrayOf(PinnedPeer(pin)), null) }
+    val tls = context.socketFactory.createSocket(plain, address.address.hostAddress, address.port, true) as SSLSocket
+    tls.useClientMode = true
+    tls.startHandshake()
+    return tls
+}
+
+/**
+ * Parowanie z usługą pilota na Android TV i Google TV. TV pokazuje sześć znaków, a telefon odsyła skrót
+ * policzony z obu certyfikatów i tego kodu.
+ */
+class WifiPairing private constructor(private val socket: SSLSocket, private val key: AdbKey, val tvName: String) : Closeable {
+
+    /** Wysyła kod z ekranu TV. Zwraca skrót klucza TV do zapamiętania. Literówkę wykrywa od razu, bez zużywania próby. */
+    suspend fun finish(code: String): String {
+        val clean = code.trim().uppercase()
+        if (!CODE.matches(clean)) throw WrongCodeException()
+        val certificate = socket.session.peerCertificates.first() as X509Certificate
+        val secret = secret(key.publicKey, certificate.publicKey as RSAPublicKey, clean)
+        if (secret[0] != clean.take(2).toInt(16).toByte()) throw WrongCodeException()
+        cancellableIo(socket) {
+            // Kod przepisuje człowiek, więc TV mogło w tym czasie zamknąć połączenie.
+            socket.send(envelope { message(SECRET) { bytes(1, secret) } })
+            socket.receive(SECRET_ACK)
+        }
+        close()
+        return pinOf(certificate)
+    }
+
+    override fun close() {
+        runCatching { socket.close() }
+    }
+
+    companion object {
+        const val PORT = 6467
+        private val CODE = Regex("[0-9A-F]{6}")
+        private const val REQUEST = 10
+        private const val REQUEST_ACK = 11
+        private const val OPTIONS = 20
+        private const val CONFIGURATION = 30
+        private const val CONFIGURATION_ACK = 31
+        private const val SECRET = 40
+        private const val SECRET_ACK = 41
+        private const val STATUS_OK = 200
+        private const val STATUS_BAD_SECRET = 402
+
+        /** Po powrocie z tej funkcji TV pokazuje kod. [phoneName] widać na TV. */
+        suspend fun start(host: String, key: AdbKey, phoneName: String, newSocket: () -> Socket = ::Socket, port: Int = PORT): WifiPairing {
+            val address = runInterruptible(Dispatchers.IO) { LanGuard.resolve(host) }
+            val plain = newSocket()
+            return cancellableIo(plain) {
+                val socket = openTls(plain, InetSocketAddress(address, port), key, null)
+                fun ProtoWriter.hexCode(field: Int) = message(field) { int(1, 3); int(2, 6) }
+                socket.send(envelope { message(REQUEST) { string(1, "atvremote"); string(2, phoneName) } })
+                val name = socket.receive(REQUEST_ACK).string(1)
+                socket.send(envelope { message(OPTIONS) { hexCode(1); int(3, 1) } })
+                socket.receive(OPTIONS)
+                socket.send(envelope { message(CONFIGURATION) { hexCode(1); int(2, 1) } })
+                socket.receive(CONFIGURATION_ACK)
+                WifiPairing(socket, key, name)
+            }
+        }
+
+        private fun envelope(body: ProtoWriter.() -> Unit) = proto { int(1, 2); int(2, STATUS_OK); body() }
+
+        private fun SSLSocket.send(message: ByteArray) = outputStream.run { write(frame(message)); flush() }
+
+        private fun SSLSocket.receive(field: Int): ProtoMessage {
+            val message = inputStream.readMessage()
+            when (val status = message.int(2)) {
+                STATUS_OK -> Unit
+                STATUS_BAD_SECRET -> throw WrongCodeException()
+                else -> throw RemoteProtocolException("TV odrzuciło parowanie ($status)")
+            }
+            return message.message(field) ?: throw RemoteProtocolException("Nieoczekiwana odpowiedź TV")
+        }
+
+        internal fun secret(phone: RSAPublicKey, tv: RSAPublicKey, code: String): ByteArray = MessageDigest.getInstance("SHA-256").run {
+            listOf(phone, tv).forEach { k -> listOf(k.modulus, k.publicExponent).forEach { update(it.toByteArray().dropWhile { b -> b == 0.toByte() }.toByteArray()) } }
+            // Dwa pierwsze znaki to suma kontrolna, więc skrót obejmuje tylko pozostałe.
+            digest(code.drop(2).chunked(2).map { it.toInt(16).toByte() }.toByteArray())
+        }
+    }
+}
+
+enum class KeyDirection(internal val value: Int) { DOWN(1), UP(2), CLICK(3) }
+
+data class TvVolume(val level: Int, val max: Int, val muted: Boolean)
+
+/** Pole tekstowe zaznaczone na TV. Liczniki trzeba odesłać z tekstem, inaczej TV uzna go za spóźniony. */
+data class TvField(val counter: Int, val value: String, val label: String)
+
+/**
+ * Pilot przez Wi-Fi: ten sam sposób, z którego korzysta aplikacja Google TV. Nie potrzebuje ADB ani opcji programisty,
+ * tylko usługi Android TV Remote Service na TV.
+ */
+class WifiRemote private constructor(private val socket: Socket, private val input: InputStream) : Closeable {
+    private val writeLock = ReentrantLock()
+    private val closeSignal = CompletableDeferred<Throwable?>()
+    private val started = CompletableDeferred<Unit>()
+    private val _isOn = MutableStateFlow(true)
+    private val _volume = MutableStateFlow<TvVolume?>(null)
+    private val _app = MutableStateFlow("")
+    private val _field = MutableStateFlow<TvField?>(null)
+    @Volatile private var imeCounter = 0
+
+    val closed: Deferred<Throwable?> get() = closeSignal
+    val isClosed: Boolean get() = closeSignal.isCompleted
+    val isOn: StateFlow<Boolean> = _isOn.asStateFlow()
+    val volume: StateFlow<TvVolume?> = _volume.asStateFlow()
+    val app: StateFlow<String> = _app.asStateFlow()
+    val field: StateFlow<TvField?> = _field.asStateFlow()
+
+    private fun readLoop() {
+        try {
+            while (true) handle(input.readMessage())
+        } catch (e: IOException) {
+            shutdown(e)
+        }
+    }
+
+    private fun handle(m: ProtoMessage) {
+        m.message(CONFIGURE)?.let { c ->
+            send { message(CONFIGURE) { int(1, c.int(1) and FEATURES); message(2) { int(3, 1); string(4, "1"); string(5, "leelboxpilot"); string(6, "1.0.0") } } }
+        }
+        if (SET_ACTIVE in m) send { message(SET_ACTIVE) { int(1, FEATURES) } }
+        m.message(PING)?.let { p -> send { message(PONG) { int(1, p.int(1)) } } }
+        m.message(START)?.let { _isOn.value = it.int(1) != 0; started.complete(Unit) }
+        m.message(VOLUME)?.let { _volume.value = TvVolume(it.int(7), it.int(6), it.int(8) != 0) }
+        m.message(IME_STATE)?.let { s ->
+            s.message(1)?.let { imeCounter = it.int(1); _app.value = it.string(12) }
+            _field.value = s.message(2)?.let(::field)
+        }
+        m.message(IME_SHOW)?.message(2)?.let { _field.value = field(it) }
+    }
+
+    private fun field(m: ProtoMessage) = TvField(m.int(1), m.string(2), m.string(6))
+
+    private fun send(body: ProtoWriter.() -> Unit) {
+        try {
+            writeLock.withLock { socket.getOutputStream().run { write(frame(proto(body))); flush() } }
+        } catch (e: IOException) {
+            shutdown(e)
+            throw RemoteClosedException("Połączenie z TV zostało przerwane", e)
+        }
+    }
+
+    suspend fun key(code: Int, direction: KeyDirection) = runInterruptible(Dispatchers.IO) {
+        send { message(KEY) { int(1, code); int(2, direction.value) } }
+    }
+
+    /** Dopisuje tekst w miejscu kursora. Działa tylko wtedy, gdy na TV zaznaczone jest pole. */
+    suspend fun text(value: String) = runInterruptible(Dispatchers.IO) {
+        send {
+            message(IME_EDIT) {
+                int(1, imeCounter)
+                int(2, _field.value?.counter ?: 0)
+                message(3) { int(1, 1); message(2) { int(1, value.length); int(2, value.length); string(3, value) } }
+            }
+        }
+    }
+
+    private fun shutdown(cause: Throwable?) {
+        if (!closeSignal.complete(cause)) return
+        started.completeExceptionally(cause ?: RemoteClosedException("Połączenie zamknięte"))
+        runCatching { socket.close() }
+    }
+
+    override fun close() = shutdown(null)
+
+    companion object {
+        const val PORT = 6466
+
+        /** TV odzywa się co 5 s. Trzy opuszczone pytania oznaczają zerwane połączenie. */
+        private const val SILENCE_MS = 16_000
+
+        // Odpowiedzi na pytania, klawisze, tekst, zasilanie i głośność.
+        private const val FEATURES = 1 or 2 or 4 or 32 or 64
+        private const val CONFIGURE = 1
+        private const val SET_ACTIVE = 2
+        private const val PING = 8
+        private const val PONG = 9
+        private const val KEY = 10
+        private const val IME_STATE = 20
+        private const val IME_EDIT = 21
+        private const val IME_SHOW = 22
+        private const val START = 40
+        private const val VOLUME = 50
+
+        /**
+         * @param pin wynik [WifiPairing.finish] dla tego TV
+         * @throws RemoteNotPairedException gdy trzeba sparować ponownie
+         */
+        suspend fun connect(host: String, key: AdbKey, pin: String, newSocket: () -> Socket = ::Socket, port: Int = PORT): WifiRemote {
+            val address = runInterruptible(Dispatchers.IO) { LanGuard.resolve(host) }
+            val plain = newSocket()
+            val remote = cancellableIo(plain) {
+                try {
+                    val tls = openTls(plain, InetSocketAddress(address, port), key, pin)
+                    tls.soTimeout = SILENCE_MS
+                    WifiRemote(tls, tls.inputStream.buffered())
+                } catch (e: SSLException) {
+                    throw RemoteNotPairedException(e)
+                }
+            }
+            thread(name = "wifi-remote", isDaemon = true) { remote.readLoop() }
+            try {
+                remote.started.await()
+            } catch (e: Throwable) {
+                remote.close()
+                // W TLS 1.3 odrzucenie certyfikatu telefonu widać dopiero przy pierwszym odczycie.
+                throw when (e) {
+                    is SSLException -> RemoteNotPairedException(e)
+                    is EOFException -> RemoteClosedException("TV zamknęło połączenie", e)
+                    else -> e
+                }
+            }
+            return remote
+        }
+    }
+}

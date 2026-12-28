@@ -24,6 +24,7 @@ dependencies {
     api(libs.serialization.json)
     api(libs.datetime)
     testFixturesApi(testFixtures(project(":core:adb")))
+    testFixturesImplementation(libs.junit)
     testImplementation(libs.junit)
     testImplementation(libs.conscrypt.openjdk)
 }

@@ -219,7 +219,7 @@ class AdbConnection private constructor(
 }
 
 /** Wykonuje blokujące I/O w tle; anulowanie zamyka [resource], co przerywa odczyt i zapis. */
-internal suspend fun <T> cancellableIo(resource: Closeable, block: () -> T): T {
+suspend fun <T> cancellableIo(resource: Closeable, block: () -> T): T {
     val result = suspendCancellableCoroutine { continuation ->
         continuation.invokeOnCancellation { runCatching { resource.close() } }
         Dispatchers.IO.dispatch(continuation.context) {

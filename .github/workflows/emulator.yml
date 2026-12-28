@@ -53,7 +53,7 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - name: Budowanie
-        run: ./gradlew :tv-probe:assembleDebug :tv-helper:assembleRelease :core:tools:testClasses :core:adb:testClasses
+        run: ./gradlew :tv-probe:assembleDebug :tv-helper:assembleRelease :core:tools:testClasses :core:adb:testClasses :core:remote:testClasses
       - name: Emulator
         run: |
           scripts/emulator.sh tv "${{ matrix.image }}" "${{ matrix.device || 'tv_1080p' }}" 5554 ${{ matrix.options }}
@@ -62,11 +62,18 @@ jobs:
         env:
           ADB_TEST_DEVICE: 127.0.0.1:5555
           ADB_TEST_SDK: ${{ matrix.sdk }}
+          WIFI_REMOTE_PORT: 16466
+          WIFI_PAIRING_PORT: 16467
         run: |
+          "$ANDROID_HOME/platform-tools/adb" -s emulator-5554 forward tcp:$WIFI_REMOTE_PORT tcp:6466
+          "$ANDROID_HOME/platform-tools/adb" -s emulator-5554 forward tcp:$WIFI_PAIRING_PORT tcp:6467
           export ADB_BINARY="$ANDROID_HOME/platform-tools/adb"
           export TV_HELPER_APK="$PWD/tv-helper/build/outputs/apk/release/tv-helper-release-unsigned.apk"
           # --rerun dotyczy tylko zadania tuż przed nim. Bez niego wynik mógłby pochodzić z pamięci innego urządzenia.
-          ./gradlew :core:adb:test --rerun ${{ !matrix.device && ':core:tools:test --rerun' || '' }} --continue --max-workers=1
+          ./gradlew :core:adb:test --rerun ${{ !matrix.device && ':core:tools:test --rerun :core:remote:test --rerun' || '' }} --continue --max-workers=1
+      - name: Eksperyment
+        if: always()
+        run: bash scripts/eksperyment.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

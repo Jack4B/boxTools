@@ -115,9 +115,7 @@ public class Main extends Activity {
     }
 
     private static void log(String kind, KeyEvent e) {
-        if (e.getKeyCode() == KeyEvent.KEYCODE_DPAD_CENTER || e.getKeyCode() == KeyEvent.KEYCODE_DPAD_DOWN) {
-            Log.i(TAG, kind + " " + e.getKeyCode() + " a" + e.getAction() + " r" + e.getRepeatCount() + " long" + e.isLongPress());
-        }
+        Log.i(TAG, kind + " " + e.getKeyCode() + " a" + e.getAction() + " r" + e.getRepeatCount() + " long" + e.isLongPress());
     }
 
     @Override

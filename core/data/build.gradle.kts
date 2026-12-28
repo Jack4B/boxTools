@@ -27,6 +27,7 @@ ksp {
 
 dependencies {
     api(project(":core:tools"))
+    api(project(":core:remote"))
     api(libs.coroutines.android)
     implementation(libs.core.ktx)
     api(libs.room.runtime)
@@ -38,4 +39,5 @@ dependencies {
     testImplementation(libs.coroutines.test)
     testImplementation(libs.turbine)
     testImplementation(testFixtures(project(":core:tools")))
+    testImplementation(testFixtures(project(":core:remote")))
 }

@@ -27,7 +27,7 @@ class AdbTls(
 
     internal fun upgrade(socket: Socket, key: AdbKey, asServer: Boolean = false): Session {
         val context = contextFactory()
-        context.init(arrayOf(SingleKeyManager(key)), arrayOf(AcceptAnyPeer), null)
+        context.init(arrayOf(PhoneKeyManager(key)), arrayOf(AcceptAnyPeer), null)
         val tls = context.socketFactory
             .createSocket(socket, socket.inetAddress.hostAddress, socket.port, true) as SSLSocket
         tls.useClientMode = !asServer
@@ -38,8 +38,8 @@ class AdbTls(
     }
 }
 
-/** Zawsze przedstawia nasz certyfikat, bez względu na listę wystawców wysłaną przez adbd. */
-private class SingleKeyManager(private val key: AdbKey) : X509ExtendedKeyManager() {
+/** Zawsze przedstawia nasz certyfikat, bez względu na listę wystawców wysłaną przez TV. */
+class PhoneKeyManager(private val key: AdbKey) : X509ExtendedKeyManager() {
     override fun chooseClientAlias(types: Array<out String>?, issuers: Array<out Principal>?, socket: Socket?) = ALIAS
     override fun chooseServerAlias(type: String?, issuers: Array<out Principal>?, socket: Socket?) = ALIAS
     override fun getClientAliases(type: String?, issuers: Array<out Principal>?) = arrayOf(ALIAS)
