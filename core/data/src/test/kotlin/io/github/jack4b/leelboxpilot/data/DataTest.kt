@@ -270,6 +270,11 @@ class SubnetScanTest {
         assertFalse("192.168.1.50" in hosts)
     }
 
+    @Test fun `telefon nie proponuje samego siebie`() {
+        assertTrue(isOwnAddress(InetAddress.getByName("127.0.0.1")))
+        assertFalse(isOwnAddress(InetAddress.getByName("192.0.2.77")))
+    }
+
     @Test fun `duza podsiec jest ograniczona`() {
         val hosts = scan("10.20.30.40", 8).map { it.hostAddress }
         assertEquals(1021, hosts.size)

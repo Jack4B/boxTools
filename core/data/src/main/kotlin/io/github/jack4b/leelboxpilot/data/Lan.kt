@@ -11,6 +11,8 @@ import android.net.nsd.NsdServiceInfo
 import android.os.Build
 import io.github.jack4b.leelboxpilot.adb.AdbConnection
 import io.github.jack4b.leelboxpilot.adb.LanGuard
+import java.net.NetworkInterface
+import java.net.SocketException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.coroutineScope
@@ -90,7 +92,7 @@ class Lan(private val context: Context) : LanAccess {
                 services(type).collect { service ->
                     val address = resolve(service) ?: return@collect
                     val host = address.first
-                    if (!LanGuard.isLocal(host)) return@collect
+                    if (!LanGuard.isLocal(host) || isOwnAddress(host)) return@collect
                     val port = if (kind == DiscoveryKind.TV) AdbConnection.DEFAULT_PORT else address.second
                     host.hostAddress?.let { send(DiscoveredDevice(service.serviceName, it.substringBefore('%'), port, kind)) }
                 }
@@ -172,6 +174,13 @@ class Lan(private val context: Context) : LanAccess {
             "_androidtvremote2._tcp" to DiscoveryKind.TV,
         )
     }
+}
+
+/** Telefon z włączonym debugowaniem bezprzewodowym też ogłasza ADB, a nie jest przystawką. */
+internal fun isOwnAddress(address: InetAddress): Boolean = try {
+    NetworkInterface.getByInetAddress(address) != null
+} catch (_: SocketException) {
+    false
 }
 
 internal object SubnetScan {

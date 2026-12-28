@@ -87,14 +87,13 @@ def ok(text):
 
 def approve_on_tv():
     """Potwierdza na TV pytanie o debugowanie, tak jak zrobiłby to właściciel."""
-    if "UsbDebugging" not in shell(TV, "dumpsys window | grep mCurrentFocus"):
-        return False
     always = find(TV, "(?i)always allow.*")
-    if always:
-        shell(TV, "input tap %d %d" % always)
+    if not always:
+        return False
+    shot("pytanie-na-tv")
+    shell(TV, "input tap %d %d" % always)
     allow = find(TV, "(?i)(allow|ok)")
     if allow:
-        shot("pytanie-na-tv")
         shell(TV, "input tap %d %d" % allow)
     return bool(allow)
 
@@ -151,6 +150,13 @@ def field():
     return wait("nie ma pola tekstowego", lambda: find(PHONE, ".*", "android.widget.EditText"))
 
 
+def open_tools():
+    """Zakładka pamięta otwarty ekran, a drugie dotknięcie wraca na jej początek."""
+    tap("Tools")
+    tap("Tools")
+    shell(PHONE, "input swipe 540 900 540 1900 200")
+
+
 def open_probe(button):
     shell(TV, f"logcat -c; am start -W --activity-clear-task -n com.example.probe/.Main --ez button {str(button).lower()}")
     wait("aplikacja testowa na TV nie jest gotowa", lambda: "FOCUS true" in probe())
@@ -183,11 +189,11 @@ shot("adres")
 tap("Connect")
 asked = False
 end = time.time() + 90
-while time.time() < end and not find(PHONE, "Remote"):
+# Pulpit widać też bez połączenia, więc za dowód służy dopiero odczyt z TV, czyli procent zajętości procesora.
+while time.time() < end and not find(PHONE, r"\d+ ?%.*"):
     asked = approve_on_tv() or asked
     time.sleep(0.5)
-see("Remote")
-time.sleep(5)
+see(r"\d+ ?%.*")
 shot("pulpit")
 ok("połączenie przez adres IP" + (", klucz zatwierdzony na TV" if asked else ", TV nie pytał o zgodę"))
 
@@ -227,7 +233,7 @@ def _():
 
 @step_of("opcje programisty")
 def _():
-    tap("Tools")
+    open_tools()
     tap("System", scroll=True)
     tap("Enable developer options", scroll=True)
     wait("opcje programisty nie włączyły się", lambda: shell(TV, "settings get global development_settings_enabled") == "1")
@@ -237,8 +243,7 @@ def _():
 for tool in ("Debloat", "QA console", "Macros", "Backup", "Memory and processes", "Network", "Picture and codecs"):
     @step_of(f"ekran {tool}")
     def _():
-        tap("Dashboard")
-        tap("Tools")
+        open_tools()
         tap(re.escape(tool), scroll=True)
         time.sleep(4)
         shot(tool.lower().replace(" ", "-"))
