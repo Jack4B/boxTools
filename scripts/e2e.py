@@ -83,7 +83,7 @@ def tap(pattern, seconds=30, scroll=False, serial=PHONE):
             seen = now
             shell(serial, "input swipe 540 900 540 1700 300" if up else "input swipe 540 1700 540 900 300")
         return spot
-    x, y = wait(f"nie ma „{pattern}”", look, seconds)
+    x, y = wait(f"nie ma „{pattern}”", look, seconds * 3 if scroll else seconds)
     shell(serial, f"input tap {x} {y}")
 
 
