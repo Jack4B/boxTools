@@ -24,12 +24,13 @@ launch() {
 launch
 
 booted() {
-  timeout 180 adb -s "$serial" wait-for-device
-  for _ in $(seq 1 120); do
+  for i in $(seq 1 150); do
     [ "$(timeout 10 adb -s "$serial" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && return
+    # Połączenie z samego początku startu bywa odrzucone, bo system nie wczytał jeszcze zatwierdzonych kluczy.
+    [ $((i % 5)) = 0 ] && timeout 10 adb reconnect offline >/dev/null 2>&1
     sleep 2
   done
-  echo "::error::Emulator $name nie wstał po ponownym uruchomieniu"; exit 1
+  echo "::error::Emulator $name nie wstał po ponownym uruchomieniu"; adb devices; tail -40 "$log"; exit 1
 }
 
 restart() {
