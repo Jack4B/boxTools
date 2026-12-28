@@ -137,11 +137,14 @@ ok("połączenie przez adres IP" + (", klucz zatwierdzony na TV" if asked else "
 
 tap("Remote")
 see("D-pad")
-shell(TV, "logcat -c")
+shell(TV, "logcat -c; am start -W --activity-clear-task -n com.example.probe/.Main --ez button true")
+wait("przycisk na TV nie jest gotowy", lambda: "FOCUS true" in probe())
 tap("OK")
-wait("klawisz OK nie dotarł na TV", lambda: "KEY 23 a1" in probe())
+wait("klawisz OK nie kliknął przycisku na TV", lambda: re.search("^CLICK$", probe(), re.M))
 shot("pilot")
 ok("klawisz OK")
+shell(TV, "logcat -c; am start -W --activity-clear-task -n com.example.probe/.Main")
+wait("pole tekstowe na TV nie jest gotowe", lambda: "FOCUS true" in probe())
 
 tap("Keyboard")
 x, y = wait("nie ma pola tekstowego", lambda: find(PHONE, ".*", "android.widget.EditText"))

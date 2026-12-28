@@ -57,12 +57,11 @@ class HelperDeviceTest {
         h.key(Keys.OK, KeyAction.DOWN)
         delay(900)
         h.key(Keys.OK, KeyAction.UP)
-        val all = c.probe { l -> l.any { it.startsWith("KEY 23 a1") } }
-        val lines = all.filter { it.startsWith("KEY 23") }
-        println("Zdarzenia w polu tekstowym: $all")
-        assertEquals("KEY 23 a0 r0 longfalse", lines.first())
-        assertTrue(lines.toString(), "KEY 23 a0 r1 longtrue" in lines)
-        assertEquals("KEY 23 a1 r0 longfalse", lines.last())
+        // W polu tekstowym OK przejmuje klawiatura ekranowa TV, dlatego sprawdzamy klawisze, zanim do niej trafią.
+        val lines = c.probe { l -> l.any { it.startsWith("PRE 23 a1") } }.filter { it.startsWith("PRE 23") }
+        assertEquals(lines.toString(), "PRE 23 a0 r0 longfalse", lines.first())
+        assertTrue(lines.toString(), "PRE 23 a0 r1 longtrue" in lines)
+        assertEquals(lines.toString(), "PRE 23 a1 r0 longfalse", lines.last())
     }
 
     @Test fun `przytrzymanie OK na przycisku to dlugie klikniecie`() = withHelper { c, h ->
