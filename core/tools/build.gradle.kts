@@ -30,7 +30,7 @@ dependencies {
 }
 
 tasks.test {
-    listOf("ADB_TEST_DEVICE", "TV_HELPER_APK").forEach { name ->
+    listOf("ADB_TEST_DEVICE", "TV_HELPER_APK", "HOME_PROBE_APK").forEach { name ->
         providers.environmentVariable(name).orNull?.let { environment(name, it) }
     }
 }

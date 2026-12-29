@@ -37,6 +37,11 @@ class FakeTv(auth: FakeAdbd.Auth = FakeAdbd.Auth.NONE, private val serial: Strin
     private fun packages(text: String, keep: (String) -> Boolean) = text.lines().filter { it.startsWith("package:") && keep(name(it)) }.joinToString("\n")
     private fun name(line: String) = line.removePrefix("package:").substringBefore(" versionCode:").substringAfterLast('=')
 
+    private fun homes(all: Boolean) = listOf(2 to "com.google.android.apps.tv.launcherx/.home.HomeActivity", 1 to "com.google.android.tungsten.setupwraith/.RecoveryActivity", 0 to "com.example.launcher/.Main")
+        .filter { all || it.second.substringBefore('/') !in disabled }
+
+    private fun homeList(homes: List<Pair<Int, String>>) = homes.joinToString("\n") { (priority, name) -> "    priority=$priority preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=true\n    $name" }
+
     private fun answer(command: String): String {
         Regex("settings put (\\w+) (\\S+) (.+?)(?:;|$)").findAll(command).forEach { settings["${it.groupValues[1]}/${it.groupValues[2]}"] = it.groupValues[3].trim('\'') }
         Regex("pm disable-user --user 0 (\\S+)").find(command)?.let { disabled += it.groupValues[1]; return "Package ${it.groupValues[1]} new state: disabled-user" }
@@ -70,8 +75,10 @@ class FakeTv(auth: FakeAdbd.Auth = FakeAdbd.Auth.NONE, private val serial: Strin
             command.startsWith("dumpsys display") -> fixture("display")
             command.startsWith("dumpsys media.player") -> fixture("codecs")
             command.startsWith("logcat -v") || command.startsWith("logcat -d") -> fixture("logcat")
-            command == SystemCommands.CURRENT_HOME -> "com.google.android.apps.tv.launcherx/.home.HomeActivity"
-            command == SystemCommands.LIST_HOMES -> "com.google.android.apps.tv.launcherx/.home.HomeActivity\ncom.example.launcher/.Main"
+            // Jak Google TV: ekran systemu wygrywa priorytetem, dopóki ktoś go nie wyłączy.
+            command == SystemCommands.CURRENT_HOME -> homes(false).first().second
+            command == HomeScreens.LIST -> homeList(homes(false))
+            command == HomeScreens.LIST_WITH_DISABLED -> homeList(homes(true))
             command == SystemCommands.LIST_SCREENSAVERS -> "com.google.android.apps.tv.dreamx/.service.Backdrop\ncom.android.dreams.basic/.Colors"
             command == SettingsScreen.FIND -> SettingsScreen.entries.filter { it != SettingsScreen.BLUETOOTH }.joinToString("\n") { "${it.name} com.android.tv.settings/.${it.name}" }
             command.startsWith("settings get secure default_input_method") -> "com.google.android.inputmethod.latin/.LatinIME"

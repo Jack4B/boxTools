@@ -1,10 +1,16 @@
 package io.github.jack4b.leelboxpilot.tools
 
+import io.github.jack4b.leelboxpilot.adb.ApkSource
+import io.github.jack4b.leelboxpilot.adb.install
 import io.github.jack4b.leelboxpilot.adb.shell
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Test
+import java.io.File
 
 /** Pełne przejścia na prawdziwym Androidzie TV. CI uruchamia je na kilku wersjach systemu. */
 class ToolsDeviceTest {
@@ -44,7 +50,7 @@ class ToolsDeviceTest {
         assertTrue(live.memory.total > 0 && live.disk != null)
         // Obraz Androida 9 nie ma czujników, a usługa temperatur pojawiła się dopiero w Androidzie 10.
         if (DeviceSpecs.read(c).sdk >= 29) assertTrue(live.temperature != null)
-        assertTrue(SystemCommands.parseComponents(c.shell(SystemCommands.LIST_HOMES).stdout).isNotEmpty())
+        assertTrue(SystemCommands.parseComponents(c.shell(HomeScreens.LIST).stdout).isNotEmpty())
         assertTrue(Processes.parseList(c.shell(Processes.LIST).stdout).any { it.packageName == "com.google.android.gms" })
         assertTrue(Processes.parsePss(c.shell(Processes.MEMINFO, 90_000).stdout).any { it.process == "system" })
         // Android 9 nie podaje listy kodeków; aplikacja mówi o tym wprost.
@@ -56,6 +62,45 @@ class ToolsDeviceTest {
         assertFalse(c.shell(AppCommands.launch("com.android.shell")).isSuccess)
         val change = SettingChange("system", "font_scale", "1.0", "1.3")
         DeviceSettings.restoreCommands(listOf(change)).forEach { assertTrue(c.shell(it).isSuccess) }
+    }
+
+    /** Wybór innego ekranu musi zadziałać także po naciśnięciu Home, a powrót odtworzyć stan sprzed zmiany. */
+    @Test fun `wlasny ekran glowny i powrot do systemowego`() = withDevice { c ->
+        val apk = System.getenv("HOME_PROBE_APK")
+        assumeTrue("brak HOME_PROBE_APK", apk != null)
+        val probe = "com.example.probe.home"
+        suspend fun homeOnScreen(name: String) {
+            c.shell("input keyevent 224; input keyevent 3")
+            withTimeout(30_000) { while ("$name/" !in c.shell("dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'").stdout) delay(300) }
+        }
+        suspend fun disabled() = c.shell(HomeScreens.DISABLED_PACKAGES).stdout.lines().toSet()
+        val before = HomeScreens.read(c)
+        val off = disabled()
+        val file = File(apk!!)
+        c.install(listOf(ApkSource(file.name, file.length(), file::inputStream)))
+        try {
+            val screens = HomeScreens.read(c)
+            println("Ekrany główne: $screens")
+            val blockers = screens.blockers(screens.all.first { it.packageName == probe })
+            val asked = HomeScreens.choose(c, probe, disableBlockers = false)
+            if (blockers.isNotEmpty()) {
+                assertEquals(HomeScreens.Result.Blocked(blockers), asked)
+                assertEquals("bez zgody nic się nie zmienia", off, disabled())
+                assertEquals(HomeScreens.Result.Done, HomeScreens.choose(c, probe, disableBlockers = true))
+            } else assertEquals(HomeScreens.Result.Done, asked)
+            homeOnScreen(probe)
+            val now = HomeScreens.read(c)
+            assertEquals("wyłączone ekrany zostają na liście", screens.all.map { it.packageName }.toSet(), now.all.map { it.packageName }.toSet())
+            assertEquals(blockers.map { it.packageName }.toSet(), now.all.filter { !it.isEnabled }.map { it.packageName }.toSet())
+
+            assertEquals(HomeScreens.Result.Done, HomeScreens.choose(c, before.currentPackage, disableBlockers = false))
+            assertEquals(off, disabled())
+            homeOnScreen(before.currentPackage)
+        } finally {
+            before.all.filter { it.isEnabled }.forEach { c.shell(AppCommands.enable(it.packageName)) }
+            c.shell("pm uninstall $probe")
+        }
+        assertEquals(before, HomeScreens.read(c))
     }
 
     @Test fun `opcje programisty`() = withDevice { c ->

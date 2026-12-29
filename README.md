@@ -19,7 +19,7 @@ Uniwersalny pilot do TV boxów z Androidem TV i Google TV. Aplikacja na telefon 
 - **Aplikacje i pliki**: wyłączanie, uprawnienia, zapis APK, kopiowanie plików w obie strony, edytor tekstu.
 - **Debloat**: najpierw kopia stanu, potem podgląd poleceń, a na końcu zmiana, którą cofniesz jednym dotknięciem.
 - **Opcje programisty** i ekrany ustawień, których menu przystawki nie pokazuje.
-- **Narzędzia**: konsola QA (logcat, awarie, raport), makra, backup, pamięć i procesy, sieć, kodeki, launcher, prywatny DNS, wygaszacz, terminal.
+- **Narzędzia**: konsola QA (logcat, awarie, raport), makra, backup, pamięć i procesy, sieć, kodeki, prywatny DNS, wygaszacz, terminal. Ekran główny możesz zmienić na inny także wtedy, gdy Google TV wymusza swój.
 - **Dodatki do włączenia w Ustawieniach**: aktualizacje w tle, Shizuku (aktualizacje bez pytania, terminal telefonu, wyłączenie oszczędzania baterii) i [moduły dla konkretnych boxów](#moduły-urządzeń).
 - Widżety, kafelek w szybkich ustawieniach, motywy (w tym AMOLED), polski i angielski.
 
@@ -97,7 +97,7 @@ Aplikacja działa na każdym boxie bez modułu. Moduł dodaje funkcje dla jedneg
 
 ### Bezpieczny debloat i ratunek
 
-- Bez kopii bazowej niczego nie wyłączysz. Aplikacja nigdy nie rusza ekranu głównego, klawiatury, WebView, ustawień ani usług systemu.
+- Bez kopii bazowej niczego nie wyłączysz. Debloat nigdy nie rusza ekranu głównego, klawiatury, WebView, ustawień ani usług systemu.
 - Domyślnie pakiety są wyłączane, a nie usuwane. „Przywróć kopię” wraca do zapisanego stanu.
 - Przed zmianami zapisz **skrypt ratunkowy**. Uruchomiony na komputerze z `adb` włączy pakiety z powrotem, nawet gdy telefon nie może się połączyć: `sh restore_packages.sh 192.168.1.50`.
 - Gdy TV się nie uruchamia, zostaje przywrócenie ustawień fabrycznych z menu recovery. Wyłączone pakiety wracają razem z nim.
@@ -137,7 +137,7 @@ The app is in Polish and English. [Screenshots](#kanapilot) show the Polish vers
 - **Apps and files**: disable, permissions, save APK, two-way file copy, text editor.
 - **Debloat**: a snapshot first, then a preview of the exact commands, then a change you can undo with one tap.
 - **Developer options** and settings screens that the box menu does not show.
-- **Tools**: QA console (logcat, crashes, report), macros, backup, memory and processes, network, codecs, launcher, private DNS, screensaver, terminal.
+- **Tools**: QA console (logcat, crashes, report), macros, backup, memory and processes, network, codecs, private DNS, screensaver, terminal. You can switch the home screen even when Google TV forces its own.
 - **Extras you can turn on in Settings**: background updates, Shizuku (updates without asking, phone terminal, battery saving off) and [modules for specific boxes](#device-modules).
 - Widgets, a Quick Settings tile, themes including AMOLED.
 
@@ -215,7 +215,7 @@ The app works on any box without a module. A module adds features for one model,
 
 ### Safe debloat and recovery
 
-- Nothing can be disabled without a base snapshot. The app never touches the home screen, keyboard, WebView, settings or system services.
+- Nothing can be disabled without a base snapshot. Debloat never touches the home screen, keyboard, WebView, settings or system services.
 - Packages are disabled by default, not removed. "Restore snapshot" returns to the saved state.
 - Save a **rescue script** before you change anything. Run on a computer with `adb`, it enables the packages again even if the phone cannot connect: `sh restore_packages.sh 192.168.1.50`.
 - If the TV does not start, a factory reset from the recovery menu brings the disabled packages back.

@@ -24,6 +24,8 @@ import io.github.jack4b.leelboxpilot.design.*
 import io.github.jack4b.leelboxpilot.tools.DeveloperOption
 import io.github.jack4b.leelboxpilot.tools.DeveloperOptions
 import io.github.jack4b.leelboxpilot.tools.DeveloperState
+import io.github.jack4b.leelboxpilot.tools.HomeScreen
+import io.github.jack4b.leelboxpilot.tools.HomeScreens
 import io.github.jack4b.leelboxpilot.tools.Keys
 import io.github.jack4b.leelboxpilot.tools.SettingsScreen
 import io.github.jack4b.leelboxpilot.tools.SystemCommands
@@ -34,8 +36,7 @@ import java.io.IOException
 import io.github.jack4b.leelboxpilot.design.R as Icons
 
 data class SystemState(
-    val homes: List<String> = emptyList(),
-    val home: String = "",
+    val homes: HomeScreens = HomeScreens(emptyList(), ""),
     val dnsMode: String = "",
     val dnsHost: String = "",
     val saverEnabled: Boolean = false,
@@ -54,15 +55,16 @@ class SystemViewModel(graph: AppGraph) : PilotViewModel(graph) {
     }
 
     private suspend fun load(link: TvLink) {
-        val (homes, home, dns, savers, saver) = link.connection.batch(
-            SystemCommands.LIST_HOMES, SystemCommands.CURRENT_HOME, SystemCommands.DNS_STATE, SystemCommands.LIST_SCREENSAVERS, SystemCommands.SCREENSAVER_STATE,
+        val homes = HomeScreens.read(link.connection)
+        val (dns, savers, saver) = link.connection.batch(
+            SystemCommands.DNS_STATE, SystemCommands.LIST_SCREENSAVERS, SystemCommands.SCREENSAVER_STATE,
         )
         val (developer, screens) = link.connection.batch(DeveloperOptions.STATE, SettingsScreen.FIND)
         fun List<String>.value(i: Int) = getOrNull(i)?.trim()?.takeIf { it != "null" }.orEmpty()
         val dnsLines = dns.lines()
         val saverLines = saver.lines()
         state.value = SystemState(
-            SystemCommands.parseComponents(homes), SystemCommands.parseComponents(home).firstOrNull().orEmpty(), dnsLines.value(0), dnsLines.value(1),
+            homes, dnsLines.value(0), dnsLines.value(1),
             saverLines.value(0) != "0", SystemCommands.parseComponents(savers), saverLines.value(1), (saverLines.value(2).toLongOrNull() ?: 0).div(60_000).coerceAtMost(9_999).toInt(),
             DeveloperOptions.parse(developer), SettingsScreen.parse(screens),
         )
@@ -76,7 +78,17 @@ class SystemViewModel(graph: AppGraph) : PilotViewModel(graph) {
         graph.message(R.string.changed)
     }
 
-    fun setHome(component: String) = change(SystemCommands.setHome(component)) { it.home.substringBefore('/') == component.substringBefore('/') }
+    /** Ekran, którego wybór czeka na zgodę, i ekrany, które trzeba dla niego wyłączyć. */
+    val blocked = MutableStateFlow<Pair<HomeScreen, List<HomeScreen>>?>(null)
+
+    fun setHome(home: HomeScreen, disableBlockers: Boolean = false) = act {
+        val link = graph.requireLink()
+        when (val result = HomeScreens.choose(link.connection, home.packageName, disableBlockers)) {
+            is HomeScreens.Result.Blocked -> blocked.value = home to result.blockers
+            HomeScreens.Result.Refused -> { load(link); throw IOException(graph.app.getString(R.string.launcher_refused)) }
+            HomeScreens.Result.Done -> { load(link); graph.message(R.string.changed) }
+        }
+    }
     fun dnsOff() = change(SystemCommands.DNS_OFF) { it.dnsMode == "off" }
     fun dnsAuto() = change(SystemCommands.DNS_AUTO) { it.dnsMode == "opportunistic" }
     fun dnsHost(host: String) = change(SystemCommands.setDns(host)) { it.dnsHost == host }
@@ -189,9 +201,10 @@ private fun SystemContent(s: SystemState, model: SystemViewModel) {
         if (screens.isNotEmpty()) item { Text(t(R.string.hidden_screens_text), Modifier.padding(8.dp, 6.dp), style = MaterialTheme.typography.bodySmall, color = PilotColors.onSurfaceVariant) }
 
         item { SectionTitle(t(R.string.launcher)) }
-        items(s.homes.size) { i ->
-            val component = s.homes[i]
-            Choice(graph.labels.name(componentName(component), names), component, componentName(component) == componentName(s.home), i, s.homes.size) { model.setHome(component) }
+        val homes = s.homes.all
+        items(homes.size) { i ->
+            val home = homes[i]
+            Choice(graph.labels.name(home.packageName, names), if (home.isEnabled) home.component else t(R.string.launcher_disabled), home.packageName == s.homes.currentPackage, i, homes.size) { model.setHome(home) }
         }
         item { Text(t(R.string.launcher_text), Modifier.padding(8.dp, 6.dp), style = MaterialTheme.typography.bodySmall, color = PilotColors.onSurfaceVariant) }
 
@@ -216,6 +229,15 @@ private fun SystemContent(s: SystemState, model: SystemViewModel) {
         item { PillButton(t(R.string.screensaver_start), { model.startSaver() }, Modifier.fillMaxWidth().padding(vertical = 9.dp), Icons.drawable.ic_play_arrow) }
         item { Text(t(R.string.screen_timeout), Modifier.padding(8.dp), style = MaterialTheme.typography.titleSmall) }
         item { Segments(listOf(5, 15, 30, 60, 120).map { it to if (it < 60) t(R.string.minutes_short, it) else t(R.string.hours_short, it / 60) }, s.timeoutMinutes, { model.setTimeout(it) }) }
+    }
+    val blocked by model.blocked.collectAsStateWithLifecycle()
+    blocked?.let { (home, blockers) ->
+        val name = graph.labels.name(home.packageName, names)
+        val others = blockers.map { graph.labels.name(it.packageName, names) }
+        ConfirmDialog(
+            t(R.string.launcher_blocked_title), t(R.string.launcher_blocked_text, name, others.joinToString(", "), others.first()), t(R.string.launcher_blocked_confirm), t(R.string.cancel),
+            { model.setHome(home, disableBlockers = true) }, { model.blocked.value = null },
+        )
     }
     confirm?.let { (text, command) -> ConfirmDialog(t(R.string.power), t(text), t(R.string.confirm), t(R.string.cancel), { model.power(command) }, { confirm = null }, danger = true) }
 }

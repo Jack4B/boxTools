@@ -4,7 +4,9 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Looper
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTextInput
@@ -88,6 +90,20 @@ class FlowTest : ScreenTest() {
         start("Narzędzia", "System")
         waitText("Włącz opcje programisty"); click("Włącz opcje programisty")
         compose.waitUntil(15_000) { tv.settings["global/development_settings_enabled"] == "1" }
+    }
+
+    @Test fun `inny ekran glowny wymaga zgody i da sie z niego wrocic`() {
+        val system = setOf("com.google.android.apps.tv.launcherx", "com.google.android.tungsten.setupwraith")
+        start("Narzędzia", "System")
+        waitText("Włącz opcje programisty"); compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("com.example.launcher/.Main")); shot("ekran-glowny")
+        click("com.example.launcher/.Main")
+        waitText("Wyłącz i ustaw"); shot("ekran-glowny-zgoda")
+        assertTrue("bez zgody nic się nie zmienia", tv.disabled.isEmpty())
+        click("Wyłącz i ustaw")
+        compose.waitUntil(15_000) { tv.disabled == system }
+        waitText("Wyłączony. Wybierz, żeby do niego wrócić"); shot("ekran-glowny-inny")
+        click("Wyłączony. Wybierz, żeby do niego wrócić", first = true)
+        compose.waitUntil(15_000) { tv.disabled.isEmpty() }
     }
 
     @Test fun `zmiana motywu dziala od razu i zostaje`() {

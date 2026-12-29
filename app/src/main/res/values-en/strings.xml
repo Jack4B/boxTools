@@ -589,7 +589,12 @@
     <string name="bootloader">Bootloader</string>
     <string name="bootloader_text">The TV will restart into the bootloader. You usually leave it by unplugging power.</string>
     <string name="launcher">Home screen</string>
-    <string name="launcher_text">After a change I check which home screen is really active. Some boxes force their own.</string>
+    <string name="launcher_text">After a change I check which home screen is really active. If the TV forces its own, I will ask whether to disable it.</string>
+    <string name="launcher_disabled">Disabled. Select to go back to it</string>
+    <string name="launcher_blocked_title">The TV forces its own home screen</string>
+    <string name="launcher_blocked_text">Android always opens the home screen that the manufacturer gave the highest priority. To use %1$s, these must be disabled: %2$s.\n\nNothing will be removed. To go back, select %3$s from this list.\n\nDo that before you uninstall %1$s too, or the TV will have no home screen.</string>
+    <string name="launcher_blocked_confirm">Disable and set</string>
+    <string name="launcher_refused">The TV did not allow the change. The previous home screen is back</string>
     <string name="private_dns">Private DNS</string>
     <string name="dns_auto">Automatic</string>
     <string name="dns_auto_text">Encrypts when the router supports it</string>

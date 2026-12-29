@@ -612,7 +612,12 @@
     <string name="bootloader">Bootloader</string>
     <string name="bootloader_text">TV uruchomi się w bootloaderze. Zwykle wychodzi się z niego, odłączając zasilanie.</string>
     <string name="launcher">Ekran główny</string>
-    <string name="launcher_text">Po zmianie sprawdzam, który ekran jest naprawdę aktywny. Niektóre przystawki wymuszają swój.</string>
+    <string name="launcher_text">Po zmianie sprawdzam, który ekran jest naprawdę aktywny. Jeśli TV wymusza swój, zapytam, czy go wyłączyć.</string>
+    <string name="launcher_disabled">Wyłączony. Wybierz, żeby do niego wrócić</string>
+    <string name="launcher_blocked_title">TV wymusza swój ekran główny</string>
+    <string name="launcher_blocked_text">Android zawsze otwiera ekran, któremu producent dał najwyższy priorytet. Żeby zadziałał %1$s, trzeba wyłączyć: %2$s.\n\nNic nie zostanie usunięte. Żeby wrócić, wybierz %3$s z tej listy.\n\nZrób to też przed odinstalowaniem %1$s, bo inaczej TV zostanie bez ekranu głównego.</string>
+    <string name="launcher_blocked_confirm">Wyłącz i ustaw</string>
+    <string name="launcher_refused">TV nie pozwoliło zmienić ekranu głównego. Przywrócono poprzedni</string>
     <string name="private_dns">Prywatny DNS</string>
     <string name="dns_auto">Automatycznie</string>
     <string name="dns_auto_text">Szyfruje, jeśli router to obsługuje</string>
