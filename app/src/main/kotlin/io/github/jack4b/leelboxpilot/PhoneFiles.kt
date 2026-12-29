@@ -84,7 +84,7 @@ class PhoneFiles(private val context: Context) {
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, name)
             put(MediaStore.MediaColumns.MIME_TYPE, mime)
-            put(MediaStore.MediaColumns.RELATIVE_PATH, "$folder/Leelbox Pilot")
+            put(MediaStore.MediaColumns.RELATIVE_PATH, "$folder/Kanapilot")
             put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
         val uri = resolver.insert(collection, values) ?: throw IOException("Nie można zapisać pliku")

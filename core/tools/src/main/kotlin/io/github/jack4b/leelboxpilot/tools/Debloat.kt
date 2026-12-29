@@ -185,7 +185,7 @@ object RescueScript {
 
     fun shell(snapshot: Snapshot, touched: Set<String> = emptySet()): String = buildString {
         appendLine("#!/bin/sh")
-        appendLine("# Leelbox Pilot: przywracanie pakietow. Uzycie: sh restore_leelbox.sh ADRES_IP[:PORT]")
+        appendLine("# Kanapilot: przywracanie pakietow. Uzycie: sh restore_packages.sh ADRES_IP[:PORT]")
         appendLine("# Bez adresu uzywa przystawki podlaczonej kablem USB.")
         appendLine("command -v adb >/dev/null || { echo 'Brak programu adb: https://developer.android.com/tools/releases/platform-tools'; exit 1; }")
         appendLine("if [ -n \"\$1\" ]; then case \"\$1\" in *:*) T=\"\$1\" ;; *) T=\"\$1:5555\" ;; esac; adb connect \"\$T\"; set -- -s \"\$T\"; fi")
@@ -201,7 +201,7 @@ object RescueScript {
     fun batch(snapshot: Snapshot, touched: Set<String> = emptySet()): String = buildString {
         fun line(text: String) = append(text).append("\r\n")
         line("@echo off")
-        line("rem Leelbox Pilot: przywracanie pakietow. Uzycie: restore_leelbox.bat ADRES_IP[:PORT]")
+        line("rem Kanapilot: przywracanie pakietow. Uzycie: restore_packages.bat ADRES_IP[:PORT]")
         line("where adb >nul 2>nul || (echo Brak programu adb: https://developer.android.com/tools/releases/platform-tools & pause & exit /b 1)")
         line("set T=%~1")
         line("set S=")

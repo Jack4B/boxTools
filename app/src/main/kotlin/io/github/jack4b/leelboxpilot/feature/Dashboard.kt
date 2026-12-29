@@ -50,7 +50,7 @@ import io.github.jack4b.leelboxpilot.design.*
 import io.github.jack4b.leelboxpilot.redeploy
 import io.github.jack4b.leelboxpilot.tools.AppCommands
 import io.github.jack4b.leelboxpilot.tools.DiskSpace
-import io.github.jack4b.leelboxpilot.tools.LeelboxL1
+import io.github.jack4b.leelboxpilot.tools.DeviceModule
 import io.github.jack4b.leelboxpilot.tools.LiveStats
 import io.github.jack4b.leelboxpilot.tools.StatsSample
 import io.github.jack4b.leelboxpilot.ui.*
@@ -171,11 +171,13 @@ fun DashboardScreen(navigator: Navigator, onInstall: () -> Unit) {
                 }
             }
             if (connected != null && settings?.helperAllowed == null) item("helper") { HelperOffer() }
-            if (connected != null && settings?.leelboxModule == true) item("leelbox") {
-                val matches = LeelboxL1.matches(connected.link.specs)
-                Banner(t(if (matches) R.string.leelbox_ok_title else R.string.mismatch_title), text = t(if (matches) R.string.leelbox_ok_text else R.string.mismatch_text), icon = Icons.drawable.ic_info, actions = {
-                    PillButton(t(R.string.developer_options), { navigator.openOn(Tab.TOOLS, Route.System) })
-                })
+            if (connected != null) DeviceModule.entries.filter { it.id in settings?.modules.orEmpty() }.forEach { module ->
+                item(module.id) {
+                    val matches = module.matches(connected.link.specs)
+                    Banner(t(if (matches) R.string.module_ok else R.string.module_mismatch, module.device), text = t(if (matches) module.hint else R.string.module_mismatch_text), icon = Icons.drawable.ic_info, actions = {
+                        PillButton(t(R.string.developer_options), { navigator.openOn(Tab.TOOLS, Route.System) })
+                    })
+                }
             }
             state.stats?.let { stats ->
                 if (stats.memory.total > 0 && stats.memory.available < stats.memory.total / 8) {

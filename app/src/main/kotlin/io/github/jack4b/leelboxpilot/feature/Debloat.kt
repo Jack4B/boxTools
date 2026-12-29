@@ -153,7 +153,7 @@ class DebloatViewModel(graph: AppGraph) : PilotViewModel(graph) {
         val snapshot = graph.snapshots.load((inner.value.base ?: return@act).id)
         val touched = sessions.value.flatMap { it.packages.lines() }.filter { it.isNotBlank() }.toSet()
         val file = withContext(Dispatchers.IO) {
-            File(graph.files.shared, if (windows) "restore_leelbox.bat" else "restore_leelbox.sh").apply { writeText(if (windows) RescueScript.batch(snapshot, touched) else RescueScript.shell(snapshot, touched)) }
+            File(graph.files.shared, if (windows) "restore_packages.bat" else "restore_packages.sh").apply { writeText(if (windows) RescueScript.batch(snapshot, touched) else RescueScript.shell(snapshot, touched)) }
         }
         graph.files.share(file, "text/plain")
     }
@@ -243,7 +243,7 @@ fun DebloatContent(
     if (showHistory) history { showHistory = false }
     if (showScripts) PilotSheet({ showScripts = false }, t(R.string.rescue_script)) {
         Text(t(R.string.rescue_script_text), style = MaterialTheme.typography.bodyLarge)
-        CodeBlock(listOf("restore_leelbox.bat 192.168.1.50", "sh restore_leelbox.sh 192.168.1.50"))
+        CodeBlock(listOf("restore_packages.bat 192.168.1.50", "sh restore_packages.sh 192.168.1.50"))
         ButtonRow(Modifier.fillMaxWidth()) {
             PillButton("Windows (.bat)", { onScript(true) }, Modifier.weight(1f), Icons.drawable.ic_share)
             PillButton("Linux, macOS (.sh)", { onScript(false) }, Modifier.weight(1f), Icons.drawable.ic_share)

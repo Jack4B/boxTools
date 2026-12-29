@@ -110,7 +110,7 @@
         <item quantity="one">%d queued</item>
         <item quantity="other">%d queued</item>
     </plurals>
-    <string name="welcome_title">Leelbox Pilot</string>
+    <string name="welcome_title">Kanapilot</string>
     <string name="welcome_lan_title">Works only on your network</string>
     <string name="welcome_lan_text">The phone talks directly to the TV. Connections to internet addresses are blocked.</string>
     <string name="welcome_privacy_title">No ads, no tracking</string>
@@ -286,7 +286,7 @@
     <string name="protected_hint">A black image means the TV app protects its video.</string>
     <string name="share">Share</string>
     <string name="save_to_phone">Save to phone</string>
-    <string name="saved_to_gallery">Saved to the Leelbox Pilot folder</string>
+    <string name="saved_to_gallery">Saved to the Kanapilot folder</string>
     <string name="recording">Recording the TV screen</string>
     <string name="recording_finishing">Finishing the recording</string>
     <string name="recording_time">%1$s of %2$s (Android limit)</string>
@@ -820,12 +820,15 @@
     <string name="screen_home">Default home screen</string>
     <string name="screen_update">System update</string>
     <string name="screen_about">About</string>
-    <string name="mismatch_title">This does not look like a Leelbox L1</string>
-    <string name="mismatch_text">The specs differ from this model. All features keep working with the values read from the box.</string>
-    <string name="leelbox_ok_title">Leelbox L1 recognized</string>
-    <string name="leelbox_ok_text">This model\'s menu hides developer options and some settings. You can open them here.</string>
-    <string name="leelbox_module">Leelbox L1 module</string>
-    <string name="leelbox_module_text">Checks that the box matches this model and adds a dashboard shortcut to hidden settings</string>
+    <string name="module_ok">Recognized: %1$s</string>
+    <string name="module_mismatch">This does not look like a %1$s</string>
+    <string name="module_mismatch_text">The specs differ from this model. Everything still works using values read from the box.</string>
+    <string name="modules">Device modules</string>
+    <string name="modules_text">Extras for specific box models</string>
+    <string name="modules_intro">The remote and tools work on any box without a module. A module adds features for one model, such as a shortcut to settings the manufacturer has hidden.</string>
+    <string name="modules_request">Ask for a module for your box</string>
+    <string name="leelbox_l1_summary">Checks that the box matches this model and adds a dashboard shortcut to hidden settings</string>
+    <string name="leelbox_l1_hint">This model\'s menu hides developer options and some settings. You can open them here.</string>
     <string name="extras">Extras</string>
     <string name="updates">Updates</string>
     <string name="update_auto">Update in the background</string>

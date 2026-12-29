@@ -2,6 +2,7 @@ package io.github.jack4b.leelboxpilot
 
 import android.os.Looper
 import androidx.compose.ui.test.ComposeTimeoutException
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
@@ -116,7 +117,7 @@ class ScreensTest : ScreenTest() {
         compose.setContent { PilotRoot(app.graph) { PilotUi(emptyFlow()) } }
         waitText("Połącz"); shot("start-bez-tv")
     }
-    @Test fun powitanie() { compose.setContent { PilotRoot(app.graph) { PilotUi(emptyFlow()) } }; waitText("Leelbox"); shot("powitanie") }
+    @Test fun powitanie() { compose.setContent { PilotRoot(app.graph) { PilotUi(emptyFlow()) } }; waitText("Kanapilot"); shot("powitanie") }
 }
 
 class ToolScreensTest : ScreenTest() {
@@ -124,11 +125,13 @@ class ToolScreensTest : ScreenTest() {
         start()
         compose.onNode(hasContentDescription("Ustawienia")).performClick()
         waitText("Wygląd"); shot("ustawienia")
-        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Moduł Leelbox L1")); shot("ustawienia-dodatki")
-        click("Moduł Leelbox L1")
-        compose.waitUntil(15_000) { app.graph.appSettings.value?.leelboxModule == true }
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Moduły urządzeń")); shot("ustawienia-dodatki")
+        compose.onAllNodes(hasText("Leelbox", substring = true)).assertCountEquals(0)
+        click("Moduły urządzeń"); waitText("Poproś o moduł"); shot("moduly")
+        click("Leelbox L1")
+        compose.waitUntil(15_000) { app.graph.appSettings.value?.modules == setOf("leelbox_l1") }
     }
-    @Test fun modulLeelbox() { runBlocking { app.graph.settings.setLeelboxModule(true) }; start(); waitText("Leelbox L1 rozpoznany"); shot("modul-leelbox") }
+    @Test fun modul() { runBlocking { app.graph.settings.setModule("leelbox_l1", true) }; start(); waitText("Rozpoznano: Leelbox L1"); shot("modul") }
     @Test fun terminalTelefonu() { runBlocking { app.graph.settings.setShizuku(true) }; start("Narzędzia", "Terminal"); waitText("Telefon"); shot("terminal-telefon") }
     @Test fun narzedzia() { start("Narzędzia"); waitText("Debloat"); shot("narzedzia") }
     @Test fun debloat() { start("Narzędzia", "Debloat"); waitText("Najpierw kopia"); shot("debloat-1"); click("Utwórz kopię"); waitText("Kopia bazowa gotowa"); shot("debloat-2") }

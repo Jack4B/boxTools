@@ -1,20 +1,136 @@
-# Leelbox Pilot
+# Kanapilot
 
-[Polski](README.pl.md)
+**[Polski](#polski)** · **[English](#english)**
+
+## Polski
+
+Uniwersalny pilot do TV boxów z Androidem TV i Google TV. Aplikacja na telefon steruje boxem przez Wi-Fi albo Bluetooth, jak zwykły pilot, a zarządza nim przez ADB w sieci domowej. Bez reklam, opłat, konta i telemetrii.
+
+**[Pobierz najnowszy APK](https://github.com/Jack4B/boxTools/releases/latest)** · [Instalacja](#instalacja) · [Parowanie pilota](#parowanie-pilota) · [Włączenie ADB na boxie](#włączenie-adb-na-boxie) · [Gdy nie działa](#gdy-nie-działa)
+
+| Pulpit | Pilot | Klawiatura | Debloat |
+|---|---|---|---|
+| ![Pulpit](docs/screenshots/pulpit.png) | ![Pilot](docs/screenshots/pilot.png) | ![Klawiatura](docs/screenshots/klawiatura.png) | ![Debloat](docs/screenshots/debloat.png) |
+
+### Co potrafi
+
+- **Pilot** przez Wi-Fi, Bluetooth albo ADB: duży D-pad z przytrzymaniem, touchpad, pisanie na żywo, wklejanie, własne skróty, podgląd ekranu, zrzuty i nagrania do 3 minut.
+- **Instalacja**: APK, XAPK, APKS i APKM z telefonu, z TV albo przez „Udostępnij”. **ABI Guard** sprawdza paczkę przed wysłaniem i blokuje tę, która nie zadziała, np. tylko 64-bitową.
+- **Aplikacje i pliki**: wyłączanie, uprawnienia, zapis APK, kopiowanie plików w obie strony, edytor tekstu.
+- **Debloat**: najpierw kopia stanu, potem podgląd poleceń, a na końcu zmiana, którą cofniesz jednym dotknięciem.
+- **Opcje programisty** i ekrany ustawień, których menu przystawki nie pokazuje.
+- **Narzędzia**: konsola QA (logcat, awarie, raport), makra, backup, pamięć i procesy, sieć, kodeki, launcher, prywatny DNS, wygaszacz, terminal.
+- **Dodatki do włączenia w Ustawieniach**: aktualizacje w tle, Shizuku (aktualizacje bez pytania, terminal telefonu, wyłączenie oszczędzania baterii) i [moduły dla konkretnych boxów](#moduły-urządzeń).
+- Widżety, kafelek w szybkich ustawieniach, motywy (w tym AMOLED), polski i angielski.
+
+### Instalacja
+
+Potrzebny jest telefon z Androidem 12 lub nowszym. Na TV niczego nie instalujesz.
+
+1. Otwórz na telefonie [najnowsze wydanie](https://github.com/Jack4B/boxTools/releases/latest) i pobierz plik `kanapilot-….apk`.
+2. Otwórz pobrany plik. Jeśli Android zapyta, zezwól przeglądarce na instalowanie aplikacji.
+3. Uruchom aplikację i zezwól na dostęp do sieci lokalnej oraz powiadomienia.
+
+**Aktualizacje:** włącz w aplikacji Ustawienia → Aktualizuj w tle. Możesz też dodać adres `https://github.com/Jack4B/boxTools` w [Obtainium](https://github.com/ImranR98/Obtainium) i wybrać plik `kanapilot-…`. Wystarczy jeden z tych sposobów.
+
+### Parowanie pilota
+
+Sam pilot nie wymaga debugowania. Otwórz w aplikacji zakładkę Pilot i dotknij ikony połączenia u góry.
+
+- **Wi-Fi (zalecane):** wybierz TV albo wpisz jego adres IP i przepisz 6 znaków z ekranu TV. Działa na Google TV oraz na Android TV z aktualną usługą Android TV Remote Service, tą samą, z której korzysta aplikacja Google TV.
+- **Bluetooth:** wybierz TV i potwierdź parowanie na obu urządzeniach. Działa bez Wi-Fi. Wpisuje tylko podstawowe znaki, bez polskich liter.
+
+Gdy żadne z nich nie jest połączone, klawisze idą przez ADB. Aplikacje, pliki, debloat i pozostałe narzędzia zawsze wymagają ADB.
+
+Usługa pilota na TV pomija część klawiszy, np. Ustawienia, Źródło, HDMI i Informacje. Te idą przez ADB, gdy jest połączone. Bez ADB aplikacja je wyszarza.
+
+### Włączenie ADB na boxie
+
+Aplikacja nie włączy ADB sama. Trzeba to zrobić raz na TV, zwykłym pilotem. Nazwy w menu różnią się między producentami.
+
+1. **Odblokuj opcje programisty.** Ustawienia → System → Informacje. Najedź na numer kompilacji (np. „Kompilacja systemu Android TV OS”) i naciśnij OK 7 razy.
+2. **Włącz debugowanie.** Wróć do Ustawienia → System → Opcje programisty i włącz „Debugowanie USB”. Jeśli jest też „Debugowanie przez sieć” lub „ADB przez sieć”, włącz je również.
+3. **Sprawdź adres IP boxa** w Ustawienia → Sieć i internet. W routerze najlepiej ustaw dla niego stały adres.
+
+Potem na telefonie, w tej samej sieci:
+
+4. Wpisz adres IP w aplikacji. Port to zwykle 5555. Możesz też użyć skanowania sieci.
+5. Na TV zaznacz „Zawsze zezwalaj z tego komputera” i wybierz „Zezwól”. Przycisk w dół może podświetlić „Anuluj”, wtedy naciśnij jeszcze w lewo.
+
+Od tej chwili aplikacja łączy się sama.
+
+#### Box ma tylko „Debugowanie bezprzewodowe”
+
+Włącz je, wejdź do środka i wybierz „Sparuj urządzenie za pomocą kodu”. W aplikacji wybierz „Paruj kodem” i przepisz adres, port i kod. Port połączenia jest inny niż port parowania i może się zmienić po restarcie boxa.
+
+#### Menu nie ma opcji programisty
+
+Część producentów je ukrywa. Spróbuj od razu kroku 4, bo na części boxów ADB jest już włączone. Gdy połączenie działa, opcje programisty włączysz z telefonu: Narzędzia → System.
+
+#### ADB działa tylko przez kabel USB
+
+Na komputerze z [Android Platform Tools](https://developer.android.com/tools/releases/platform-tools) podłącz box kablem USB i wpisz:
+
+```sh
+adb devices
+adb tcpip 5555
+```
+
+Po pierwszym poleceniu zatwierdź pytanie na TV. Potem odłącz kabel i połącz się z telefonu. Po restarcie boxa zwykle trzeba to powtórzyć. Nie każdy box ma port USB, który pozwala na takie połączenie.
+
+#### Gdy nie działa
+
+- **TV nie odpowiada:** sprawdź, czy oba urządzenia są w tej samej sieci. Sieć dla gości i „izolacja klientów” w routerze blokują połączenie.
+- **Nie widać pytania na TV:** wyłącz i włącz debugowanie, a potem połącz się ponownie.
+- **Połączenie zniknęło po zmianie na TV:** główny przełącznik na ekranie opcji programisty wyłącza także ADB. Włącz go i debugowanie z powrotem.
+- **Telefon przerywa połączenie w tle:** Ustawienia aplikacji → Bez oszczędzania baterii.
+
+ADB daje pełną kontrolę nad boxem. Zatwierdzaj tylko własny telefon i nie przekierowuj portu 5555 do internetu.
+
+### Pomocnik na TV
+
+Android 12 nie pozwala przez samo ADB wpisać polskich liter ani użyć schowka. Dlatego możesz włączyć mały program pomocniczy, który aplikacja wysyła na TV na czas połączenia. Domyślnie jest wyłączony, nie jest zainstalowaną aplikacją, a w Ustawieniach usuniesz go jednym przyciskiem.
+
+### Moduły urządzeń
+
+Aplikacja działa na każdym boxie bez modułu. Moduł dodaje funkcje dla jednego modelu, np. skrót do ustawień, które producent ukrył. Moduły włączysz w Ustawienia → Moduły urządzeń, na razie jest tam Leelbox L1. Chcesz moduł dla swojego boxa? [Napisz, czego w nim brakuje](https://github.com/Jack4B/boxTools/issues/new?template=modul.yml).
+
+### Bezpieczny debloat i ratunek
+
+- Bez kopii bazowej niczego nie wyłączysz. Aplikacja nigdy nie rusza ekranu głównego, klawiatury, WebView, ustawień ani usług systemu.
+- Domyślnie pakiety są wyłączane, a nie usuwane. „Przywróć kopię” wraca do zapisanego stanu.
+- Przed zmianami zapisz **skrypt ratunkowy**. Uruchomiony na komputerze z `adb` włączy pakiety z powrotem, nawet gdy telefon nie może się połączyć: `sh restore_packages.sh 192.168.1.50`.
+- Gdy TV się nie uruchamia, zostaje przywrócenie ustawień fabrycznych z menu recovery. Wyłączone pakiety wracają razem z nim.
+
+### Prywatność
+
+Z boxami aplikacja łączy się tylko w sieci lokalnej, a adresy publiczne odrzuca. Z internetu korzysta wyłącznie aktualizacja aplikacji z GitHuba, domyślnie wyłączona. Szczegóły: [PRIVACY.md](PRIVACY.md).
+
+### Budowanie
+
+```sh
+./gradlew test testDebugUnitTest lint :app:checkPrivacy assembleDebug
+```
+
+Potrzebne są JDK 21 i Android SDK. Opis budowy: [konspekt](docs/00-konspekt.md), [decyzje](docs/adr), [makiety](docs/ux), [wydania](docs/wydania.md).
+
+### Sprawdzone systemy
+
+Testy działają na emulatorach z Androidem TV 9 oraz Google TV 12, 14 i 16. Pilot Wi-Fi jest sprawdzany z prawdziwą usługą Google na Google TV 12, 14 i 16. Bluetooth sprawdzono tylko do warstwy wejścia systemu TV, a nie między dwoma urządzeniami. Na prawdziwych boxach menu i dodatki producenta mogą się różnić. Jeśli coś nie działa, [zgłoś to](https://github.com/Jack4B/boxTools/issues), podając model i wersję Androida.
+
+Projekt nie jest powiązany z Google ani z producentami boxów.
+
+---
+
+## English
 
 A universal remote for Android TV and Google TV boxes. The phone app controls the box over Wi-Fi or Bluetooth, like an ordinary remote, and manages it over ADB on your home network. No ads, payments, accounts or telemetry.
 
 **[Download the latest APK](https://github.com/Jack4B/boxTools/releases/latest)** · [Install](#install) · [Pair the remote](#pair-the-remote) · [Turn on ADB on the box](#turn-on-adb-on-the-box) · [Troubleshooting](#troubleshooting)
 
-**Po polsku:** [instalacja](README.pl.md#instalacja) · [włączenie ADB na boxie](README.pl.md#włączenie-adb-na-boxie)
+The app is in Polish and English. [Screenshots](#kanapilot) show the Polish version.
 
-| Dashboard | Remote | Keyboard | Debloat |
-|---|---|---|---|
-| ![Dashboard](docs/screenshots/pulpit.png) | ![Remote](docs/screenshots/pilot.png) | ![Keyboard](docs/screenshots/klawiatura.png) | ![Debloat](docs/screenshots/debloat.png) |
-
-The app is in Polish and English. The screenshots show the Polish version.
-
-## Features
+### Features
 
 - **Remote** over Wi-Fi, Bluetooth or ADB: large D-pad with real long press, touchpad, live typing, paste, custom shortcuts, screen preview, screenshots and recordings of up to 3 minutes.
 - **Install**: APK, XAPK, APKS and APKM from the phone, from the TV or through Share. **ABI Guard** checks a package before sending it and blocks one that cannot run, such as a 64-bit-only build.
@@ -22,20 +138,20 @@ The app is in Polish and English. The screenshots show the Polish version.
 - **Debloat**: a snapshot first, then a preview of the exact commands, then a change you can undo with one tap.
 - **Developer options** and settings screens that the box menu does not show.
 - **Tools**: QA console (logcat, crashes, report), macros, backup, memory and processes, network, codecs, launcher, private DNS, screensaver, terminal.
-- **Extras you can turn on in Settings**: background updates, Shizuku (updates without asking, phone terminal, battery saving off) and a Leelbox L1 module.
+- **Extras you can turn on in Settings**: background updates, Shizuku (updates without asking, phone terminal, battery saving off) and [modules for specific boxes](#device-modules).
 - Widgets, a Quick Settings tile, themes including AMOLED.
 
-## Install
+### Install
 
 You need a phone with Android 12 or newer. You do not install anything on the TV.
 
-1. On the phone, open the [latest release](https://github.com/Jack4B/boxTools/releases/latest) and download `leelbox-pilot-….apk`.
+1. On the phone, open the [latest release](https://github.com/Jack4B/boxTools/releases/latest) and download `kanapilot-….apk`.
 2. Open the downloaded file. If Android asks, allow your browser to install apps.
 3. Start the app and allow local network access and notifications.
 
-**Updates:** in the app, turn on Settings → Update in the background. Or add `https://github.com/Jack4B/boxTools` to [Obtainium](https://github.com/ImranR98/Obtainium). One of the two is enough.
+**Updates:** in the app, turn on Settings → Update in the background. Or add `https://github.com/Jack4B/boxTools` to [Obtainium](https://github.com/ImranR98/Obtainium) and pick the `kanapilot-…` file. One of the two is enough.
 
-## Pair the remote
+### Pair the remote
 
 The remote needs no debugging. In the app, open Remote and tap the connection icon at the top.
 
@@ -46,7 +162,7 @@ If neither is connected, the app sends keys over ADB. Apps, files, debloat and t
 
 The TV's remote service ignores some keys, such as Settings, Input, HDMI and Info. The app sends those over ADB when it is connected and greys them out when it is not.
 
-## Turn on ADB on the box
+### Turn on ADB on the box
 
 The app cannot turn on ADB by itself. You do it once on the TV with its own remote. Menu names differ between manufacturers.
 
@@ -61,15 +177,15 @@ Then on the phone, on the same network:
 
 After that the app connects by itself.
 
-### The box only has "Wireless debugging"
+#### The box only has "Wireless debugging"
 
 Turn it on, open it and choose "Pair device with pairing code". In the app, choose "Pair with code" and copy the address, port and code. The connection port differs from the pairing port and may change after the box restarts.
 
-### The menu has no developer options
+#### The menu has no developer options
 
-The Leelbox L1 is one such box. Go straight to step 4, because some boxes ship with ADB already on. Once connected, turn developer options on from the phone: Tools → System.
+Some manufacturers hide them. Go straight to step 4, because some boxes ship with ADB already on. Once connected, turn developer options on from the phone: Tools → System.
 
-### ADB works only over a USB cable
+#### ADB works only over a USB cable
 
 On a computer with [Android Platform Tools](https://developer.android.com/tools/releases/platform-tools), connect the box with a USB cable and run:
 
@@ -80,7 +196,7 @@ adb tcpip 5555
 
 After the first command, approve the question on the TV. Then unplug the cable and connect from the phone. You usually have to repeat this after the box restarts. Not every box has a USB port that supports this.
 
-### Troubleshooting
+#### Troubleshooting
 
 - **The TV does not respond:** check that both devices are on the same network. A guest network or "client isolation" in the router blocks the connection.
 - **No question on the TV:** turn debugging off and on, then connect again.
@@ -89,22 +205,26 @@ After the first command, approve the question on the TV. Then unplug the cable a
 
 ADB gives full control over the box. Approve only your own phone, and never forward port 5555 to the internet.
 
-## TV helper
+### TV helper
 
 Android 12 cannot type characters outside its key map or use the clipboard through plain ADB. You can turn on a small helper that the app sends to the TV for the duration of the connection. It is off by default, it is not an installed app, and one button in Settings removes it.
 
-## Safe debloat and recovery
+### Device modules
+
+The app works on any box without a module. A module adds features for one model, such as a shortcut to settings the manufacturer has hidden. Turn modules on in Settings → Device modules. Leelbox L1 is the only one so far. Want one for your box? [Tell us what it is missing](https://github.com/Jack4B/boxTools/issues/new?template=modul.yml).
+
+### Safe debloat and recovery
 
 - Nothing can be disabled without a base snapshot. The app never touches the home screen, keyboard, WebView, settings or system services.
 - Packages are disabled by default, not removed. "Restore snapshot" returns to the saved state.
-- Save a **rescue script** before you change anything. Run on a computer with `adb`, it enables the packages again even if the phone cannot connect: `sh restore_leelbox.sh 192.168.1.50`.
+- Save a **rescue script** before you change anything. Run on a computer with `adb`, it enables the packages again even if the phone cannot connect: `sh restore_packages.sh 192.168.1.50`.
 - If the TV does not start, a factory reset from the recovery menu brings the disabled packages back.
 
-## Privacy
+### Privacy
 
 The app connects to boxes only on the local network and rejects public addresses. Only the app update from GitHub uses the internet, and it is off by default. Details: [PRIVACY.md](PRIVACY.md).
 
-## Build
+### Build
 
 ```sh
 ./gradlew test testDebugUnitTest lint :app:checkPrivacy assembleDebug
@@ -112,8 +232,8 @@ The app connects to boxes only on the local network and rejects public addresses
 
 You need JDK 21 and the Android SDK. Design documents are in Polish: [concept](docs/00-konspekt.md), [decisions](docs/adr), [mockups](docs/ux), [releases](docs/wydania.md).
 
-## Tested systems
+### Tested systems
 
 Tests run on emulators with Android TV 9 and Google TV 12, 14 and 16. The Wi-Fi remote is tested against Google's own remote service on Google TV 12, 14 and 16. Bluetooth is tested only down to the Linux input layer of the TV, not between two physical devices. Menus and manufacturer add-ons on real boxes may differ. If something does not work, [report it](https://github.com/Jack4B/boxTools/issues) with the model and Android version.
 
-This project is not affiliated with Leelbox or Google.
+This project is not affiliated with Google or any box manufacturer.

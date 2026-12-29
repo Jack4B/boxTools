@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools" tools:locale="pl" tools:ignore="PluralsCandidate">
-    <string name="app_name" translatable="false">Leelbox Pilot</string>
+    <string name="app_name" translatable="false">Kanapilot</string>
     <string name="share_label">Zainstaluj na TV</string>
     <string name="share_text_label">Wpisz na TV</string>
     <string name="tile_label">Pilot TV</string>
@@ -113,7 +113,7 @@
         <item quantity="many">%d w kolejce</item>
         <item quantity="other">%d w kolejce</item>
     </plurals>
-    <string name="welcome_title">Leelbox Pilot</string>
+    <string name="welcome_title">Kanapilot</string>
     <string name="welcome_lan_title">Działa tylko w Twojej sieci</string>
     <string name="welcome_lan_text">Telefon rozmawia bezpośrednio z TV. Połączenia z adresami w internecie są zablokowane.</string>
     <string name="welcome_privacy_title">Bez reklam i śledzenia</string>
@@ -291,7 +291,7 @@
     <string name="protected_hint">Czarny obraz oznacza, że aplikacja na TV chroni swoje wideo.</string>
     <string name="share">Udostępnij</string>
     <string name="save_to_phone">Zapisz w telefonie</string>
-    <string name="saved_to_gallery">Zapisano w folderze Leelbox Pilot</string>
+    <string name="saved_to_gallery">Zapisano w folderze Kanapilot</string>
     <string name="recording">Nagrywam ekran TV</string>
     <string name="recording_finishing">Kończę nagranie</string>
     <string name="recording_time">%1$s z %2$s (limit Androida)</string>
@@ -847,12 +847,15 @@
     <string name="screen_home">Domyślny ekran główny</string>
     <string name="screen_update">Aktualizacja systemu</string>
     <string name="screen_about">Informacje o urządzeniu</string>
-    <string name="mismatch_title">To nie wygląda na Leelbox L1</string>
-    <string name="mismatch_text">Parametry różnią się od tego modelu. Wszystkie funkcje działają dalej na wartościach odczytanych z przystawki.</string>
-    <string name="leelbox_ok_title">Leelbox L1 rozpoznany</string>
-    <string name="leelbox_ok_text">Menu tego modelu ukrywa opcje programisty i część ustawień. Otworzysz je stąd.</string>
-    <string name="leelbox_module">Moduł Leelbox L1</string>
-    <string name="leelbox_module_text">Sprawdza zgodność z tym modelem i daje na pulpicie skrót do ukrytych ustawień</string>
+    <string name="module_ok">Rozpoznano: %1$s</string>
+    <string name="module_mismatch">To nie wygląda na %1$s</string>
+    <string name="module_mismatch_text">Parametry różnią się od tego modelu. Wszystkie funkcje działają dalej na wartościach odczytanych z boxa.</string>
+    <string name="modules">Moduły urządzeń</string>
+    <string name="modules_text">Dodatki dla konkretnych modeli boxów</string>
+    <string name="modules_intro">Pilot i narzędzia działają na każdym boxie bez modułu. Moduł dodaje funkcje dla jednego modelu, np. skrót do ustawień ukrytych przez producenta.</string>
+    <string name="modules_request">Poproś o moduł dla swojego boxa</string>
+    <string name="leelbox_l1_summary">Sprawdza zgodność z tym modelem i daje na pulpicie skrót do ukrytych ustawień</string>
+    <string name="leelbox_l1_hint">Menu tego modelu ukrywa opcje programisty i część ustawień. Otworzysz je stąd.</string>
     <string name="extras">Dodatki</string>
     <string name="updates">Aktualizacje</string>
     <string name="update_auto">Aktualizuj w tle</string>

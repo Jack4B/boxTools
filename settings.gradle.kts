@@ -13,5 +13,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "leelbox-pilot"
+rootProject.name = "kanapilot"
 include(":core:adb", ":core:packages", ":core:tools", ":core:remote", ":core:data", ":core:designsystem", ":app", ":tv-helper", ":tv-probe")

@@ -54,7 +54,7 @@ final class Mouse {
         ByteBuffer event = ByteBuffer.allocate(4 + 128 + 64 + 64 + 2 + 2 + 16 + DESCRIPTOR.length)
                 .order(ByteOrder.LITTLE_ENDIAN);
         event.putInt(UHID_CREATE2);
-        event.put("Leelbox Pilot".getBytes(StandardCharsets.US_ASCII));
+        event.put("Kanapilot".getBytes(StandardCharsets.US_ASCII));
         event.position(4 + 128 + 64 + 64);
         event.putShort((short) DESCRIPTOR.length).putShort(BUS_VIRTUAL).putInt(0).putInt(0).putInt(1).putInt(0);
         for (int value : DESCRIPTOR) {

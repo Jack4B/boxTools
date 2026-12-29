@@ -26,7 +26,8 @@ data class AppSettings(
     /** Jedyna funkcja, która łączy się z internetem, dlatego domyślnie wyłączona. */
     val updates: Boolean = false,
     val shizuku: Boolean = false,
-    val leelboxModule: Boolean = false,
+    /** Identyfikatory włączonych modułów dla konkretnych modeli boxów. */
+    val modules: Set<String> = emptySet(),
     /** Ostatnio używane TV przez Bluetooth. */
     val bluetoothTv: BluetoothTv? = null,
     /** Propozycja pilota przez Wi-Fi została odrzucona albo przyjęta. */
@@ -48,7 +49,7 @@ class SettingsStore(private val store: DataStore<Preferences>) {
             cinemaPlayer = p[CINEMA],
             updates = p[UPDATES] ?: false,
             shizuku = p[SHIZUKU] ?: false,
-            leelboxModule = p[LEELBOX] ?: false,
+            modules = p.modules(),
             wifiOfferSeen = p[WIFI_OFFER] ?: false,
             bluetoothTv = p[BLUETOOTH]?.let { BluetoothTv(it.substringBefore('|'), it.substringAfter('|')) },
         )
@@ -65,7 +66,7 @@ class SettingsStore(private val store: DataStore<Preferences>) {
     suspend fun setCinemaPlayer(value: String) = store.edit { it[CINEMA] = value }.let {}
     suspend fun setUpdates(value: Boolean) = store.edit { it[UPDATES] = value }.let {}
     suspend fun setShizuku(value: Boolean) = store.edit { it[SHIZUKU] = value }.let {}
-    suspend fun setLeelboxModule(value: Boolean) = store.edit { it[LEELBOX] = value }.let {}
+    suspend fun setModule(id: String, enabled: Boolean) = store.edit { it[MODULES] = if (enabled) it.modules() + id else it.modules() - id }.let {}
     suspend fun setWifiOfferSeen() = store.edit { it[WIFI_OFFER] = true }.let {}
     suspend fun setBluetoothTv(value: BluetoothTv?) = store.edit { if (value == null) it.remove(BLUETOOTH) else it[BLUETOOTH] = "${value.address}|${value.name}" }.let {}
     suspend fun setNeverTouch(packageName: String, excluded: Boolean) = store.edit {
@@ -88,6 +89,11 @@ class SettingsStore(private val store: DataStore<Preferences>) {
         val SHIZUKU = booleanPreferencesKey("shizuku")
         val WIFI_OFFER = booleanPreferencesKey("wifi_offer_seen")
         val BLUETOOTH = stringPreferencesKey("bluetooth_tv")
-        val LEELBOX = booleanPreferencesKey("leelbox_module")
+        val MODULES = stringSetPreferencesKey("device_modules")
+
+        /** Wersja 1.1.0 miała jeden moduł i zapisywała go jako przełącznik. */
+        val OLD_MODULE = booleanPreferencesKey("leelbox_module")
+
+        fun Preferences.modules(): Set<String> = this[MODULES] ?: if (this[OLD_MODULE] == true) setOf("leelbox_l1") else emptySet()
     }
 }

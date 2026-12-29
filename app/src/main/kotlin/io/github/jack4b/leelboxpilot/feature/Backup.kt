@@ -182,7 +182,7 @@ private fun SnapshotSheet(record: SnapshotRecord, model: BackupViewModel, onDism
     var confirm by remember { mutableStateOf(false) }
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri -> uri?.let { model.export(record, it); onDismiss() } }
     PillButton(t(R.string.compare), { model.compare(record); onDismiss() }, Modifier.fillMaxWidth(), Icons.drawable.ic_checklist, primary = true)
-    PillButton(t(R.string.export_file), { export.launch("leelbox-backup-${stamp(record.time)}.zip") }, Modifier.fillMaxWidth(), Icons.drawable.ic_save)
+    PillButton(t(R.string.export_file), { export.launch("kanapilot-backup-${stamp(record.time)}.zip") }, Modifier.fillMaxWidth(), Icons.drawable.ic_save)
     if (record.isBase) Text(t(R.string.base_kept), style = MaterialTheme.typography.bodySmall, color = PilotColors.onSurfaceVariant)
     else PillButton(t(R.string.delete), { confirm = true }, Modifier.fillMaxWidth(), Icons.drawable.ic_delete, danger = true)
     if (confirm) ConfirmDialog(t(R.string.delete_snapshot), dateTime(record.time), t(R.string.delete), t(R.string.cancel), { model.delete(record); onDismiss() }, { confirm = false }, danger = true)

@@ -1,5 +1,8 @@
 package io.github.jack4b.leelboxpilot.data
 
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import org.robolectric.RuntimeEnvironment
 import app.cash.turbine.test
 import io.github.jack4b.leelboxpilot.adb.FakeAdbd
@@ -69,11 +72,29 @@ class LinkTest {
     private suspend fun connected() = withTimeout(10_000) { link.state.first { it is LinkState.Connected } as LinkState.Connected }
     private suspend fun failed() = withTimeout(10_000) { link.state.first { it is LinkState.Disconnected && it.error != null } as LinkState.Disconnected }
 
+    @Test fun `modul wlaczony w 1_1_0 zostaje po aktualizacji`() = runBlocking {
+        val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+        val file = File.createTempFile("ustawienia", ".preferences_pb").apply { delete() }
+        try {
+            val store = PreferenceDataStoreFactory.create(scope = scope) { file }
+            val settings = SettingsStore(store)
+            assertEquals(emptySet<String>(), settings.settings.first().modules)
+            store.edit { it[booleanPreferencesKey("leelbox_module")] = true }
+            assertEquals(setOf("leelbox_l1"), settings.settings.first().modules)
+            settings.setModule("inny", true)
+            settings.setModule("leelbox_l1", false)
+            assertEquals(setOf("inny"), settings.settings.first().modules)
+        } finally {
+            scope.cancel()
+            file.delete()
+        }
+    }
+
     @Test fun `polaczenie zapisuje profil a kolejne uruchomienie laczy samo`() = runBlocking {
         FakeTv().use { tv ->
             link.connect(" 127.0.0.1 ", tv.adbd.port)
             val profile = connected().link.profile
-            assertEquals("Leelbox L1", profile.name)
+            assertEquals("TV Box 4K", profile.name)
             assertNotNull(profile.identity)
             assertEquals(profile, db.profiles().last())
             link.disconnect()

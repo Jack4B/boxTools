@@ -1,0 +1,31 @@
+name: Moduł dla boxa / Device module
+description: Poproś o funkcje dla konkretnego modelu. Ask for features for a specific model.
+title: "[Moduł] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Pilot i narzędzia działają na każdym boxie bez modułu. Moduł dodaje to, co ma sens tylko na jednym modelu.
+        The remote and tools work on any box without a module. A module adds what makes sense on one model only.
+
+        Nie wklejaj numeru seryjnego, adresów MAC ani kont. Do not paste serial numbers, MAC addresses or accounts.
+  - type: input
+    id: model
+    attributes:
+      label: Producent i model / Manufacturer and model
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: System i pamięć RAM / System and RAM
+      placeholder: Google TV 12, 4 GB, armeabi-v7a
+      description: Pulpit w aplikacji pokazuje je po połączeniu. The app dashboard shows them once connected.
+    validations:
+      required: true
+  - type: textarea
+    id: need
+    attributes:
+      label: Czego brakuje na tym boxie? / What is missing on this box?
+    validations:
+      required: true

@@ -6,10 +6,10 @@ Wszystkie wersje musi podpisywać ten sam klucz. Utrata klucza oznacza, że aktu
 
 1. Utwórz klucz:
    ```sh
-   keytool -genkeypair -v -keystore leelbox-pilot.keystore -storetype PKCS12 -alias pilot \
+   keytool -genkeypair -v -keystore pilot.keystore -storetype PKCS12 -alias pilot \
      -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=Jack4B"
    ```
-2. Zamień plik na tekst: `base64 -w0 leelbox-pilot.keystore` (macOS: `base64 -i leelbox-pilot.keystore`).
+2. Zamień plik na tekst: `base64 -w0 pilot.keystore` (macOS: `base64 -i pilot.keystore`).
 3. W repozytorium otwórz Settings → Secrets and variables → Actions i dodaj:
 
 | Sekret | Wartość |
@@ -25,6 +25,6 @@ Bez tych sekretów workflow zatrzymuje się i niczego nie publikuje.
 
 1. Zmień `pilot.version` w `gradle.properties` i dopisz sekcję w `CHANGELOG.md`.
 2. Po zielonym CI utwórz tag: `git tag v1.0.0 && git push origin v1.0.0`. Bez komputera: Releases → Draft a new release → wpisz nowy tag → Publish release. Opis i pliki doda workflow.
-3. Workflow „Wydanie” sprawdza zgodność tagu z wersją, uruchamia testy, podpisuje APK i publikuje `leelbox-pilot-<wersja>.apk` oraz `SHA256SUMS`.
+3. Workflow „Wydanie” sprawdza zgodność tagu z wersją, uruchamia testy, podpisuje APK i publikuje `kanapilot-<wersja>.apk` (i jego kopię pod dawną nazwą) oraz `SHA256SUMS`.
 
 Wersję testową publikuje ręczne uruchomienie workflow (Actions → Wydanie → Run workflow). Jest oznaczona jako pre-release i podpisana tym samym kluczem.

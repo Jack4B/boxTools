@@ -12,10 +12,10 @@ import kotlin.random.Random
 
 class PackagesTest {
     @get:Rule val tmp = TemporaryFolder()
-    private val leelbox = TargetDevice(listOf("armeabi-v7a", "armeabi"), sdk = 31)
+    private val box32 = TargetDevice(listOf("armeabi-v7a", "armeabi"), sdk = 31)
 
-    private fun open(file: File, device: TargetDevice = leelbox) = AppBundle.open(file, tmp.newFolder(), device)
-    private fun check(vararg abis: String, minSdk: Int = 24, device: TargetDevice = leelbox, installed: InstalledVersion? = null) =
+    private fun open(file: File, device: TargetDevice = box32) = AppBundle.open(file, tmp.newFolder(), device)
+    private fun check(vararg abis: String, minSdk: Int = 24, device: TargetDevice = box32, installed: InstalledVersion? = null) =
         AbiGuard.check(AppBundle.ofApk(TestApk.apk(tmp.newFolder(), abis = abis.toList(), minSdk = minSdk)), device, installed)
 
     private fun archive(name: String, vararg entries: Pair<String, File>, extra: Map<String, ByteArray> = emptyMap()) =
@@ -52,12 +52,12 @@ class PackagesTest {
     @Test fun `Guard minSdk miejsce wersja podpis`() {
         assertEquals(listOf(Finding.SdkTooLow(33, 31)), check(minSdk = 33).findings.filterIsInstance<Finding.SdkTooLow>())
         assertFalse(check(minSdk = 31).isBlocked)
-        assertEquals(Severity.WARNING, check(device = leelbox.copy(freeBytes = 10)).severity)
+        assertEquals(Severity.WARNING, check(device = box32.copy(freeBytes = 10)).severity)
         assertEquals(Severity.WARNING, check(installed = InstalledVersion(22, null)).severity)
         assertEquals(Severity.OK, check(installed = InstalledVersion(21, null)).severity)
         val signed = AppBundle.ofApk(File(javaClass.getResource("/sample-signed.apk")!!.toURI()))
-        assertTrue(Finding.DifferentSignature in AbiGuard.check(signed, leelbox, InstalledVersion(1, "aaaa")).findings)
-        assertFalse(Finding.DifferentSignature in AbiGuard.check(signed, leelbox, InstalledVersion(1, "fe4e029a")).findings)
+        assertTrue(Finding.DifferentSignature in AbiGuard.check(signed, box32, InstalledVersion(1, "aaaa")).findings)
+        assertFalse(Finding.DifferentSignature in AbiGuard.check(signed, box32, InstalledVersion(1, "fe4e029a")).findings)
     }
 
     @Test fun `XAPK wybiera wlasciwe splity`() {
@@ -74,16 +74,16 @@ class PackagesTest {
         val bundle = open(file)
         assertEquals(
             setOf(null, "config.armeabi_v7a", "config.pl", "config.en", "config.xhdpi", "kamera", "kamera.config.armeabi_v7a"),
-            bundle.select(leelbox).map { it.info.split }.toSet(),
+            bundle.select(box32).map { it.info.split }.toSet(),
         )
         assertEquals("main.21.com.example.app.obb", bundle.obb.single().name)
-        assertFalse(AbiGuard.check(bundle, leelbox).isBlocked)
+        assertFalse(AbiGuard.check(bundle, box32).isBlocked)
     }
 
     @Test fun `XAPK tylko 64 bit jest blokowany`() {
         val d = tmp.newFolder()
         val file = archive("x.apks", "base.apk" to TestApk.apk(d, "b"), "a.apk" to TestApk.apk(d, "a", split = "config.arm64_v8a", abis = listOf("arm64-v8a")))
-        assertTrue(AbiGuard.check(open(file), leelbox).isBlocked)
+        assertTrue(AbiGuard.check(open(file), box32).isBlocked)
     }
 
     @Test fun `warianty bundletool`() {
@@ -100,7 +100,7 @@ class PackagesTest {
         val d = tmp.newFolder()
         val work = tmp.newFolder("work")
         val file = archive("z.xapk", "../../../evil.apk" to TestApk.apk(d, "b"), extra = mapOf("../../zly.obb" to ByteArray(3)))
-        AppBundle.open(file, work, leelbox)
+        AppBundle.open(file, work, box32)
         // Plik OBB o obcej nazwie jest pomijany.
         assertEquals(listOf("0.apk"), work.list()!!.sorted())
         assertFalse(File(tmp.root, "evil.apk").exists())
@@ -128,6 +128,6 @@ class PackagesTest {
     @Test fun `mieszanie wersji jest odrzucane`() {
         val d = tmp.newFolder()
         val files = listOf(TestApk.apk(d, "a", code = 1), TestApk.apk(d, "b", code = 2, split = "config.pl"))
-        assertThrows(PackageFormatException::class.java) { AppBundle.of(files, leelbox) }
+        assertThrows(PackageFormatException::class.java) { AppBundle.of(files, box32) }
     }
 }

@@ -85,7 +85,7 @@ class LogicTest {
         assertEquals("192.168.1.50" to 5555, parseAddress(" 192.168.1.50 ", "5555"))
         assertEquals("192.168.1.50" to 5556, parseAddress("192.168.1.50:5556", "5555"))
         assertEquals("192.168.1.50" to 5555, parseAddress("192,168,1,50", "5555"))
-        assertEquals("leelbox.local" to 5555, parseAddress("leelbox.local", "5555"))
+        assertEquals("box.local" to 5555, parseAddress("box.local", "5555"))
         assertEquals("fe80::1%wlan0" to 5555, parseAddress("fe80::1%wlan0", "5555"))
         listOf("192.168.1.256" to "5555", "192.168.1" to "5555", "" to "5555", "192.168.1.5" to "0", "192.168.1.5" to "70000", "a b" to "1").forEach { (host, port) ->
             assertNull("$host:$port", parseAddress(host, port))

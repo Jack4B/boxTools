@@ -16,7 +16,7 @@ sealed interface Finding {
     data class WrongAbi(val packageAbis: List<String>, val deviceAbis: List<String>) : Finding {
         override val severity get() = Severity.BLOCKED
 
-        /** Najczęstszy przypadek na Leelbox L1: tylko kod 64-bitowy na systemie 32-bitowym. */
+        /** Najczęstszy przypadek na tanich boxach: tylko kod 64-bitowy na systemie 32-bitowym. */
         val only64Bit get() = packageAbis.all { "64" in it } && deviceAbis.none { "64" in it }
     }
 

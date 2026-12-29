@@ -102,7 +102,7 @@ private val PilotShapes = Shapes(
 )
 
 @Composable
-fun LeelboxPilotTheme(
+fun KanapilotTheme(
     theme: PilotTheme = PilotTheme.SYSTEM,
     dynamicColor: Boolean = false,
     haptics: Boolean = true,

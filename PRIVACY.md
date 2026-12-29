@@ -2,7 +2,7 @@
 
 ## Polski
 
-Leelbox Pilot nie zbiera i nie wysyła żadnych danych. Nie ma konta, reklam, statystyk ani zgłaszania awarii.
+Kanapilot nie zbiera i nie wysyła żadnych danych. Nie ma konta, reklam, statystyk ani zgłaszania awarii.
 
 - **Sieć**: z przystawkami aplikacja łączy się wyłącznie w sieci lokalnej. Połączenia z adresami publicznymi blokuje kod, a nie ustawienie.
 - **Aktualizacje** to jedyny wyjątek i są domyślnie wyłączone. Po włączeniu aplikacja raz dziennie pyta GitHub o najnowsze wydanie i je pobiera. „Sprawdź teraz” robi to samo jednorazowo. GitHub widzi wtedy adres IP, jak przy każdej stronie, ale nie dostaje modelu telefonu ani identyfikatora. Certyfikaty innych serwerów aplikacja odrzuca.
@@ -30,7 +30,7 @@ Każda kompilacja sprawdza tę listę (`./gradlew :app:checkPrivacy`). Nowe upra
 
 ## English
 
-Leelbox Pilot collects and sends no data. There is no account, advertising, analytics or crash reporting.
+Kanapilot collects and sends no data. There is no account, advertising, analytics or crash reporting.
 
 - **Network**: the app connects to boxes only on the local network. Code, not a setting, blocks public addresses.
 - **Updates** are the only exception and are off by default. Once on, the app asks GitHub for the latest release once a day and downloads it. "Check now" does the same once. GitHub then sees your IP address, as with any website, but gets no phone model or identifier. The app rejects certificates of other servers.

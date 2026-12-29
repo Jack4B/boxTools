@@ -2,6 +2,21 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), wersje: [SemVer](https://semver.org/lang/pl/).
 
+## [1.2.0]
+
+Nowa nazwa: **Kanapilot**. To ta sama aplikacja co Leelbox Pilot, więc zainstaluje się jako aktualizacja i zachowa ustawienia oraz parowanie.
+
+Instalacja i włączenie ADB na boxie krok po kroku: [po polsku](https://github.com/Jack4B/boxTools#instalacja), [English](https://github.com/Jack4B/boxTools#install).
+
+W Obtainium wybierz plik `kanapilot-…`. Drugi plik to ten sam APK pod dawną nazwą, potrzebny do aktualizacji z 1.1.0.
+
+### Dodano
+- Moduły urządzeń: Ustawienia → Moduły urządzeń. Funkcje dla konkretnych modeli są tylko tam, na razie dla Leelbox L1. O moduł dla innego boxa można poprosić przyciskiem na tej liście.
+
+### Zmieniono
+- Aplikacja, pliki, folder na zrzuty i dokumentacja mają nową nazwę. Wcześniejsze zrzuty zostają w folderze Leelbox Pilot.
+- README jest na stronie głównej po polsku i po angielsku.
+
 ## [1.1.0]
 
 Pierwsze publiczne wydanie: uniwersalny pilot do TV boxów z Androidem TV i Google TV.

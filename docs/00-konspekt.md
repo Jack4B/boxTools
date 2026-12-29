@@ -1,4 +1,6 @@
-# Leelbox Pilot: konspekt inżynieryjny (Etap 0)
+# Kanapilot: konspekt inżynieryjny (Etap 0)
+
+Konspekt powstał, gdy aplikacja nazywała się Leelbox Pilot i miała obsługiwać jeden box. Dziś jest uniwersalna, a Leelbox L1 to [moduł](adr/ADR-009-moduly-urzadzen.md).
 
 Aplikacja na telefon (realme GT 7T, Android 17), która przez ADB w sieci lokalnej zarządza przystawką Leelbox L1 (Google TV 12, API 31, 32-bit). Bez reklam, płatności, telemetrii i bez ruchu poza LAN. Kod powstaje od zera; z cudzych aplikacji nie pochodzi żaden kod, zasób ani tekst.
 

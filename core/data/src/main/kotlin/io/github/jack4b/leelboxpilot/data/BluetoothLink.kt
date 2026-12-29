@@ -123,7 +123,7 @@ class BluetoothLink(private val context: Context) : HidOutput {
     }
 
     private fun registerApp(hid: BluetoothHidDevice) {
-        val description = BluetoothHidDeviceAppSdpSettings("Leelbox Pilot", "Pilot TV", "Jack4B", BluetoothHidDevice.SUBCLASS1_COMBO, HidRemote.DESCRIPTOR)
+        val description = BluetoothHidDeviceAppSdpSettings("Kanapilot", "Pilot TV", "Jack4B", BluetoothHidDevice.SUBCLASS1_COMBO, HidRemote.DESCRIPTOR)
         if (!hid.registerApp(description, null, null, context.mainExecutor, callback)) _state.value = BluetoothState.UNSUPPORTED
     }
 

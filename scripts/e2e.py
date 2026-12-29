@@ -115,7 +115,7 @@ def approve_on_tv():
 
 def app_keys():
     """Klucze, którymi aplikacja przedstawiła się TV od ostatniego czyszczenia logu."""
-    return set(re.findall(r"Received public key: (\S+) leelbox-pilot@", shell(TV, "logcat -d -s AdbDebuggingManager:D")))
+    return set(re.findall(r"Received public key: (\S+) (?:kanapilot|leelbox-pilot)@", shell(TV, "logcat -d -s AdbDebuggingManager:D")))
 
 
 def probe():
@@ -184,7 +184,7 @@ def open_probe(button):
 
 settle(TV)
 settle(PHONE)
-# Opcje programisty wyłączone, tak jak w Leelbox L1.
+# Opcje programisty wyłączone, tak jak w boxach z okrojonym menu.
 shell(TV, "settings put global development_settings_enabled 0")
 open_probe(button=False)
 
@@ -241,10 +241,10 @@ def _():
     tap("Remote")
     tap("Keyboard")
     shell(PHONE, "input tap %d %d" % field())
-    shell(PHONE, "input text Leelbox%sL1")
-    wait("tekst nie dotarł na TV", lambda: "TEXT[Leelbox L1]" in probe())
+    shell(PHONE, "input text Pilot%sTV")
+    wait("tekst nie dotarł na TV", lambda: "TEXT[Pilot TV]" in probe())
     shell(PHONE, "input keyevent 67 67")
-    wait("kasowanie nie dotarło na TV", lambda: "TEXT[Leelbox ]" in probe())
+    wait("kasowanie nie dotarło na TV", lambda: "TEXT[Pilot ]" in probe())
     shot("klawiatura")
     shell(PHONE, "input keyevent 4")
 
@@ -323,7 +323,7 @@ threading.Thread(target=http.server.ThreadingHTTPServer(("0.0.0.0", 8000), handl
 
 def publish(version):
     apk = (UPDATES / f"{version}.apk").read_bytes()
-    asset = {"name": f"leelbox-pilot-{version}.apk", "size": len(apk), "digest": "sha256:" + hashlib.sha256(apk).hexdigest(),
+    asset = {"name": f"kanapilot-{version}.apk", "size": len(apk), "digest": "sha256:" + hashlib.sha256(apk).hexdigest(),
              "browser_download_url": f"http://10.0.2.2:8000/{version}.apk"}
     (UPDATES / "latest.json").write_text(json.dumps({"tag_name": f"v{version}", "assets": [asset]}))
 

@@ -75,7 +75,7 @@ class KeyVault(directory: File, private val sealer: Sealer) {
     private var cached: AdbKey? = null
 
     /** Nazwa widoczna na TV w oknie zgody. */
-    val keyName: String = "leelbox-pilot@" + Build.MODEL.filter { it.isLetterOrDigit() || it == '-' }.ifEmpty { "phone" }
+    val keyName: String = "kanapilot@" + Build.MODEL.filter { it.isLetterOrDigit() || it == '-' }.ifEmpty { "phone" }
 
     /** Istniejący klucz albo nowy. Utrata klucza Keystore oznacza tylko ponowną zgodę na TV. */
     suspend fun key(): AdbKey = mutex.withLock {

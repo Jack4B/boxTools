@@ -5,6 +5,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -31,6 +32,7 @@ import io.github.jack4b.leelboxpilot.data.AppSettings
 import io.github.jack4b.leelboxpilot.data.HelperState
 import io.github.jack4b.leelboxpilot.data.ThemeMode
 import io.github.jack4b.leelboxpilot.design.*
+import io.github.jack4b.leelboxpilot.tools.DeviceModule
 import io.github.jack4b.leelboxpilot.ui.*
 import io.github.jack4b.leelboxpilot.design.R as Icons
 
@@ -55,6 +57,7 @@ fun SettingsScreen(navigator: Navigator) {
     var showHelper by remember { mutableStateOf(false) }
     var confirmKey by remember { mutableStateOf(false) }
     var showPrivacy by remember { mutableStateOf(false) }
+    var showModules by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize()) {
         ScreenHeader(t(R.string.settings), onBack = navigator::back, backLabel = t(R.string.key_back))
@@ -142,7 +145,10 @@ fun SettingsScreen(navigator: Navigator) {
                     } else runCatching { context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
                 }, subtitle = t(R.string.battery_free_text), shape = groupShape(1, 3))
             }
-            item { SwitchRow(t(R.string.leelbox_module), settings.leelboxModule, { graph.launch { store.setLeelboxModule(it) } }, subtitle = t(R.string.leelbox_module_text), shape = groupShape(2, 3)) }
+            item {
+                val active = DeviceModule.entries.filter { it.id in settings.modules }.joinToString { it.device }
+                ListRow(t(R.string.modules), subtitle = active.ifEmpty { t(R.string.modules_text) }, shape = groupShape(2, 3), leading = { IconTile(Icons.drawable.ic_tv_fill) }, trailing = { PilotIcon(Icons.drawable.ic_chevron_right, null) }, onClick = { showModules = true })
+            }
 
             item { SectionTitle(t(R.string.about)) }
             item { ListRow(t(R.string.privacy), subtitle = t(R.string.privacy_short), shape = groupShape(0, 3), onClick = { showPrivacy = true }, leading = { IconTile(Icons.drawable.ic_shield) }) }
@@ -158,6 +164,15 @@ fun SettingsScreen(navigator: Navigator) {
             graph.message(R.string.new_key_done)
         }
     }, { confirmKey = false }, danger = true)
+    if (showModules) PilotSheet({ showModules = false }, t(R.string.modules)) {
+        Text(t(R.string.modules_intro), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            DeviceModule.entries.forEachIndexed { index, module ->
+                SwitchRow(module.device, module.id in settings.modules, { graph.launch { store.setModule(module.id, it) } }, subtitle = t(module.summary), shape = groupShape(index, DeviceModule.entries.size))
+            }
+        }
+        PillButton(t(R.string.modules_request), { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, "$REPOSITORY/issues/new?template=modul.yml".toUri())) } }, Modifier.fillMaxWidth(), Icons.drawable.ic_code)
+    }
     if (showPrivacy) PilotSheet({ showPrivacy = false }, t(R.string.privacy)) {
         listOf(R.string.privacy_1, R.string.privacy_2, R.string.privacy_3, R.string.privacy_4).forEach { Bullet(Icons.drawable.ic_check, t(it)) }
         Text(t(R.string.licenses_text), style = MaterialTheme.typography.bodySmall, color = PilotColors.onSurfaceVariant)

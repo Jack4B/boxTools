@@ -119,7 +119,7 @@ class Updates(
         connectTimeout = 20_000
         readTimeout = 30_000
         // Domyślny nagłówek podaje model telefonu i wersję systemu.
-        setRequestProperty("User-Agent", "leelbox-pilot")
+        setRequestProperty("User-Agent", "kanapilot")
         if (responseCode != 200) throw IOException(app.getString(R.string.update_server, responseCode))
     }
 
@@ -209,7 +209,8 @@ class Updates(
                 throw IOException("GitHub: ${e.message?.lineSequence()?.first()}", e)
             }
             val version = release.tag.removePrefix("v")
-            val asset = release.assets.firstOrNull { it.name == "leelbox-pilot-$version.apk" }
+            // Do wersji 1.1.0 aplikacja nazywała się inaczej.
+            val asset = listOf("kanapilot-$version.apk", "leelbox-pilot-$version.apk").firstNotNullOfOrNull { name -> release.assets.firstOrNull { it.name == name } }
             val sha256 = asset?.digest?.takeIf { it.startsWith("sha256:") }?.removePrefix("sha256:")
             if (asset == null || sha256 == null || numbers(version) == null || asset.size !in 1..MAX_APK || !asset.url.startsWith(downloads)) throw IOException("GitHub: ${release.tag}")
             return AppRelease(version, asset.url, asset.size, sha256)

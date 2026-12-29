@@ -93,6 +93,7 @@ private object SelfSignedCertificate {
         val algorithm = seq(oid(0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x0b), byteArrayOf(5, 0))
         // Usługa pilota na TV trzyma jeden certyfikat na nazwę, więc drugi telefon usunąłby parowanie pierwszego.
         val id = MessageDigest.getInstance("SHA-256").digest(key.publicKey.encoded).take(4).joinToString("") { "%02x".format(it) }
+        // TV rozpoznaje telefon po całym certyfikacie. Dawna nazwa aplikacji zostaje, bo zmiana wymusiłaby ponowne parowanie.
         val name = seq(tlv(0x31, seq(oid(0x55, 0x04, 0x03), tlv(0x0c, "Leelbox Pilot $id".encodeToByteArray()))))
         val basicConstraints = seq(
             oid(0x55, 0x1d, 0x13), tlv(0x01, byteArrayOf(-1)), tlv(0x04, seq(tlv(0x01, byteArrayOf(-1)))),

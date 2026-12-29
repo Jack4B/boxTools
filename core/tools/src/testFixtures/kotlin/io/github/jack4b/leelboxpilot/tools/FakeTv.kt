@@ -9,7 +9,7 @@ import java.util.concurrent.atomic.AtomicInteger
 /** Pliki w `fixtures` to prawdziwe wyniki poleceń z Google TV 12 (API 31). */
 fun fixture(name: String): String = object {}.javaClass.getResource("/fixtures/$name")!!.readText()
 
-/** Symulowany Leelbox L1: odpowiada na polecenia aplikacji i pamięta, co wyłączono. */
+/** Symulowany TV box: odpowiada na polecenia aplikacji i pamięta, co wyłączono. */
 class FakeTv(auth: FakeAdbd.Auth = FakeAdbd.Auth.NONE, private val serial: String = "L1TEST0001", private val override: (String) -> String? = { null }) : Closeable {
     val commands = CopyOnWriteArrayList<String>()
     val disabled: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
@@ -90,8 +90,8 @@ class FakeTv(auth: FakeAdbd.Auth = FakeAdbd.Auth.NONE, private val serial: Strin
 
     private companion object {
         val USER_APPS = listOf("com.example.tvsample", "com.example.probe").joinToString("") { "\npackage:/data/app/~~x==/$it-y==/base.apk=$it versionCode:12 uid:10101" }
-        const val MARK = "@@leelbox@@"
-        const val PROPS = "[ro.product.model]: [Leelbox L1]\n[ro.product.manufacturer]: [Leelbox]\n[ro.build.version.release]: [12]\n[ro.build.version.sdk]: [31]\n" +
-            "[ro.product.cpu.abilist]: [armeabi-v7a,armeabi]\n[ro.board.platform]: [test]\n[ro.build.fingerprint]: [Leelbox/L1/L1:12/TEST/1:user/release-keys]\n[persist.sys.locale]: [pl-PL]\n"
+        const val MARK = "@@kanapilot@@"
+        const val PROPS = "[ro.product.model]: [TV Box 4K]\n[ro.product.manufacturer]: [Test]\n[ro.build.version.release]: [12]\n[ro.build.version.sdk]: [31]\n" +
+            "[ro.product.cpu.abilist]: [armeabi-v7a,armeabi]\n[ro.board.platform]: [test]\n[ro.build.fingerprint]: [Test/box/box:12/TEST/1:user/release-keys]\n[persist.sys.locale]: [pl-PL]\n"
     }
 }

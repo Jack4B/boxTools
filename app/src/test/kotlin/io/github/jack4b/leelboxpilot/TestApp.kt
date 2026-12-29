@@ -21,7 +21,7 @@ import java.net.Socket
 class FakeLan(override var isPermitted: Boolean = true, override var isAvailable: Boolean = true) : LanAccess {
     override val changes = emptyFlow<Boolean>()
     override fun newSocket() = Socket()
-    var found: List<DiscoveredDevice> = listOf(DiscoveredDevice("Leelbox L1", "192.168.1.50", 5555, DiscoveryKind.ADB))
+    var found: List<DiscoveredDevice> = listOf(DiscoveredDevice("Salon", "192.168.1.50", 5555, DiscoveryKind.ADB))
     override fun discover(): Flow<DiscoveredDevice> = flowOf(*found.toTypedArray())
     override fun scan(): Flow<ScanProgress> = flowOf(ScanProgress(254, 254, found))
 }

@@ -196,7 +196,7 @@ class WifiRemote private constructor(private val socket: Socket, private val inp
 
     private fun handle(m: ProtoMessage) {
         m.message(CONFIGURE)?.let { c ->
-            send { message(CONFIGURE) { int(1, c.int(1) and FEATURES); message(2) { int(3, 1); string(4, "1"); string(5, "leelboxpilot"); string(6, "1.0.0") } } }
+            send { message(CONFIGURE) { int(1, c.int(1) and FEATURES); message(2) { int(3, 1); string(4, "1"); string(5, "kanapilot"); string(6, "1.0.0") } } }
         }
         if (SET_ACTIVE in m) send { message(SET_ACTIVE) { int(1, FEATURES) } }
         m.message(PING)?.let { p -> send { message(PONG) { int(1, p.int(1)) } } }

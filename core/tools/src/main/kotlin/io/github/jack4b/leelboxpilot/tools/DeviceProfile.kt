@@ -59,12 +59,3 @@ data class DeviceSpecs(
         }
     }
 }
-
-/** Moduł „Leelbox L1”: porównuje przystawkę z parametrami tego modelu. Dla innych boxów jest wyłączony. */
-object LeelboxL1 {
-    private const val ABI = "armeabi-v7a"
-    private const val SDK = 31
-
-    // System widzi mniej niż 4 GB, bo część rezerwuje układ graficzny.
-    fun matches(specs: DeviceSpecs) = specs.abis.firstOrNull() == ABI && specs.sdk == SDK && specs.ramBytes in 3_000_000_000..4_400_000_000
-}
