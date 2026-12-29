@@ -41,9 +41,17 @@ def shot(name):
 def nodes(serial):
     raw = shell(serial, "uiautomator dump /data/local/tmp/ui.xml >/dev/null 2>&1; cat /data/local/tmp/ui.xml; rm -f /data/local/tmp/ui.xml")
     try:
-        return list(ET.fromstring(raw[raw.index("<?xml"):]).iter("node"))
+        found = list(ET.fromstring(raw[raw.index("<?xml"):]).iter("node"))
     except (ValueError, ET.ParseError):
         return []
+    texts = {n.get("text"): n for n in found}
+    # Przeciążony emulator potrafi przyciąć System UI. Komunikatu o naszej aplikacji nie zamykamy, bo to byłby jej błąd.
+    if "System UI isn't responding" in texts and "Wait" in texts:
+        left, top, right, bottom = map(int, re.findall(r"\d+", texts["Wait"].get("bounds")))
+        print("UWAGA System UI na emulatorze nie odpowiada, wybieram „Wait”", flush=True)
+        shell(serial, f"input tap {(left + right) // 2} {(top + bottom) // 2}")
+        return []
+    return found
 
 
 def find(serial, pattern, kind=None):
