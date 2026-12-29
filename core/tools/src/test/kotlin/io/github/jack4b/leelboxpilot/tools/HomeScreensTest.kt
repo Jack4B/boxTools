@@ -24,6 +24,8 @@ class HomeScreensTest {
             assertEquals(listOf(google, setup), asked.blockers.map { it.packageName })
             assertTrue(tv.disabled.isEmpty() && tv.commands.none { "set-home" in it })
 
+            assertEquals("kreatora nie da się wybrać", listOf(google, other), HomeScreens.read(c).choices.map { it.packageName })
+
             tv.commands.clear()
             assertEquals(HomeScreens.Result.Done, HomeScreens.choose(c, other, disableBlockers = true))
             assertEquals("ekran w użyciu na końcu", listOf(setup, google), tv.commands.filter { it.startsWith("pm disable") }.map { it.substringAfterLast(' ') })

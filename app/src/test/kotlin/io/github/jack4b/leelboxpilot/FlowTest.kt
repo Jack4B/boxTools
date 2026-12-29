@@ -100,10 +100,11 @@ class FlowTest : ScreenTest() {
         waitText("Wyłącz i ustaw"); shot("ekran-glowny-zgoda")
         assertTrue("bez zgody nic się nie zmienia", tv.disabled.isEmpty())
         click("Wyłącz i ustaw")
-        compose.waitUntil(15_000) { tv.disabled == system }
         waitText("Wyłączony. Wybierz, żeby do niego wrócić"); shot("ekran-glowny-inny")
+        assertEquals(system, tv.disabled.toSet())
         click("Wyłączony. Wybierz, żeby do niego wrócić", first = true)
-        compose.waitUntil(15_000) { tv.disabled.isEmpty() }
+        compose.waitUntil(15_000) { compose.onAllNodes(hasText("Wyłączony. Wybierz, żeby do niego wrócić")).fetchSemanticsNodes().isEmpty() }
+        assertTrue(tv.disabled.isEmpty())
     }
 
     @Test fun `zmiana motywu dziala od razu i zostaje`() {

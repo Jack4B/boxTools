@@ -18,6 +18,9 @@ data class HomeScreen(val component: String, val rank: Int = 0, val isEnabled: B
 data class HomeScreens(val all: List<HomeScreen>, val current: String) {
     val currentPackage get() = current.substringBefore('/')
 
+    /** Bez kreatora konfiguracji: zgłasza się jako ekran główny na wypadek awarii, ale wybrany zostawiłby TV w kreatorze. */
+    val choices get() = all.filter { it.packageName !in SETUP || it.packageName == currentPackage }
+
     /** Co trzeba wyłączyć, żeby zadziałał [target]. */
     fun blockers(target: HomeScreen) = all.filter { it.isEnabled && it.packageName != target.packageName && it.rank > target.rank }
 
@@ -29,6 +32,7 @@ data class HomeScreens(val all: List<HomeScreen>, val current: String) {
     }
 
     companion object {
+        private val SETUP = setOf("com.google.android.tungsten.setupwraith", "com.android.tv.provision", "com.android.provision")
         private const val QUERY = "-a android.intent.action.MAIN -c android.intent.category.HOME"
         const val LIST = "cmd package query-activities --brief --user 0 $QUERY"
 

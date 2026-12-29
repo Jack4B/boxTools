@@ -201,7 +201,7 @@ private fun SystemContent(s: SystemState, model: SystemViewModel) {
         if (screens.isNotEmpty()) item { Text(t(R.string.hidden_screens_text), Modifier.padding(8.dp, 6.dp), style = MaterialTheme.typography.bodySmall, color = PilotColors.onSurfaceVariant) }
 
         item { SectionTitle(t(R.string.launcher)) }
-        val homes = s.homes.all
+        val homes = s.homes.choices
         items(homes.size) { i ->
             val home = homes[i]
             Choice(graph.labels.name(home.packageName, names), if (home.isEnabled) home.component else t(R.string.launcher_disabled), home.packageName == s.homes.currentPackage, i, homes.size) { model.setHome(home) }

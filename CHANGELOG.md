@@ -6,6 +6,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), wersje: [SemVe
 
 ### Naprawiono
 - Inny ekran główny, np. Projectivy Launcher, działa także na Google TV. Google TV wymusza swój ekran wyższym priorytetem, więc aplikacja pyta o zgodę i wyłącza go. Wyłączony ekran zostaje na liście, a jego wybór przywraca poprzedni stan. Gdy zmiana się nie uda, aplikacja sama ją cofa.
+- Lista ekranów głównych nie pokazuje już kreatora konfiguracji, bo wybrany zostawiłby TV w kreatorze.
 
 ## [1.2.1]
 
