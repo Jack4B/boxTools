@@ -35,6 +35,7 @@ import io.github.jack4b.leelboxpilot.R
 import io.github.jack4b.leelboxpilot.design.*
 import io.github.jack4b.leelboxpilot.feature.Dpad
 import io.github.jack4b.leelboxpilot.feature.NavigationKeys
+import io.github.jack4b.leelboxpilot.feature.PowerKey
 import io.github.jack4b.leelboxpilot.feature.RemoteOffline
 import io.github.jack4b.leelboxpilot.feature.rememberRemote
 import io.github.jack4b.leelboxpilot.graph
@@ -53,6 +54,8 @@ class CompactRemoteActivity : ComponentActivity() {
         setContent { PilotRoot(graph) { Panel(::finish) { startActivity(Intent(this, MainActivity::class.java)); finish() } } }
     }
 
+    private var held: Int? = null
+
     private fun volumeKey(code: Int) = when (code) {
         KeyEvent.KEYCODE_VOLUME_UP -> Keys.VOLUME_UP
         KeyEvent.KEYCODE_VOLUME_DOWN -> Keys.VOLUME_DOWN
@@ -61,11 +64,26 @@ class CompactRemoteActivity : ComponentActivity() {
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         val key = volumeKey(keyCode) ?: return super.onKeyDown(keyCode, event)
-        graph.input.click(key)
+        if (event.repeatCount == 0) {
+            held = key
+            graph.input.press(key)
+        }
         return true
     }
 
-    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean = volumeKey(keyCode) != null || super.onKeyUp(keyCode, event)
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
+        val key = volumeKey(keyCode) ?: return super.onKeyUp(keyCode, event)
+        held = null
+        graph.input.release(key)
+        return true
+    }
+
+    override fun onStop() {
+        // Puszczenia klawisza po zamknięciu okna już nie zobaczymy, a głośność nie może rosnąć bez końca.
+        held?.let(graph.input::release)
+        held = null
+        super.onStop()
+    }
 }
 
 @Composable
@@ -82,7 +100,7 @@ private fun Panel(onClose: () -> Unit, onOpen: () -> Unit) {
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(link?.profile?.name ?: t(R.string.app_name), Modifier.weight(1f).padding(start = 8.dp), style = MaterialTheme.typography.titleLarge, color = PilotColors.onBackground)
-                RemoteKey(Icons.drawable.ic_power_settings_new, t(R.string.key_power), { input.press(Keys.POWER) }, { input.release(Keys.POWER) }, enabled = enabled, content = PilotColors.error)
+                PowerKey(enabled)
                 IconAction(Icons.drawable.ic_open_in_new, t(R.string.open_app), onOpen, tint = PilotColors.onBackground)
                 IconAction(Icons.drawable.ic_close, t(R.string.close), onClose, tint = PilotColors.onBackground)
             }

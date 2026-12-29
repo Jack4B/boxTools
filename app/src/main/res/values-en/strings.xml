@@ -578,6 +578,8 @@
     <string name="error_not_applied">The TV accepted the command but changed nothing</string>
     <string name="changed">Changed</string>
     <string name="power">Power</string>
+    <string name="power_menu">Power menu</string>
+    <string name="power_needs_adb">Needs an ADB connection</string>
     <string name="reboot">Reboot</string>
     <string name="reboot_text">The TV will restart. The connection comes back on its own.</string>
     <string name="shutdown">Shut down</string>

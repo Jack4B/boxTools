@@ -12,6 +12,8 @@ import io.github.jack4b.leelboxpilot.tools.TextInput
 import io.github.jack4b.leelboxpilot.tools.TvHelper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -21,6 +23,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.IOException
 
 /** Sposób, w jaki zdarzenia trafiają do TV. */
@@ -104,7 +107,7 @@ class ShellDriver(private val connection: AdbConnection, private val scope: Coro
     private companion object {
         const val HOLD_MS = 450L
         const val DELETE_BATCH = 50
-        val REPEATABLE = setOf(Keys.UP, Keys.DOWN, Keys.LEFT, Keys.RIGHT, Keys.VOLUME_UP, Keys.VOLUME_DOWN, Keys.DELETE, Keys.CHANNEL_UP, Keys.CHANNEL_DOWN)
+        val REPEATABLE = setOf(Keys.UP, Keys.DOWN, Keys.LEFT, Keys.RIGHT, Keys.DELETE, Keys.CHANNEL_UP, Keys.CHANNEL_DOWN)
     }
 }
 
@@ -244,11 +247,18 @@ class RemoteInput(private val scope: CoroutineScope, private val driver: () -> I
 
     private suspend fun handle(event: Event) {
         val driver = driver()
+        if (event is Event.Key && event.code in STEPPED) {
+            // Po puszczeniu nie może nadbiec już żaden krok, nawet gdy TV w tym czasie zniknęło.
+            held?.cancelAndJoin()
+            held = null
+            if (event.action == KeyAction.UP) return
+        }
         try {
             if (driver == null) throw IOException("")
             when (event) {
                 // Przytrzymane zasilanie otwiera na TV okno wyłączania, a Android 12 potrafi się przy nim sam zrestartować.
                 is Event.Key if event.code == Keys.POWER -> if (event.action != KeyAction.UP) driver.power()
+                is Event.Key if event.code in STEPPED && event.action == KeyAction.DOWN -> hold(driver, event.code)
                 is Event.Key -> when (event.action) {
                     KeyAction.CLICK -> driver.click(event.code)
                     KeyAction.DOWN -> driver.press(event.code)
@@ -265,6 +275,28 @@ class RemoteInput(private val scope: CoroutineScope, private val driver: () -> I
             if (event is Event.Text || event is Event.Paste) _textStatus.value = TextStatus.FAILED
             if (event is Event.Mouse) synchronized(lock) { mouseQueued = false; dx = 0f; dy = 0f; wheel = 0f }
             _failures.tryEmit(e)
+        }
+    }
+
+    private var held: Job? = null
+
+    /**
+     * Głośność nie idzie do aplikacji na TV, tylko do systemu, a ten bywa, że przytrzymany klawisz liczy jako jeden krok,
+     * np. gdy przekazuje go telewizorowi przez HDMI. Dlatego powtarzamy zwykłe kliknięcia, dopóki trwa przytrzymanie.
+     */
+    private suspend fun hold(driver: InputDriver, code: Int) {
+        driver.click(code)
+        held = scope.launch {
+            try {
+                delay(HOLD_MS)
+                while (true) {
+                    // Przerwane kliknięcie zostawiłoby na TV wciśnięty klawisz.
+                    withContext(NonCancellable) { driver.click(code) }
+                    delay(STEP_MS)
+                }
+            } catch (e: IOException) {
+                _failures.tryEmit(e)
+            }
         }
     }
 
@@ -299,5 +331,11 @@ class RemoteInput(private val scope: CoroutineScope, private val driver: () -> I
         val buttonChanged = buttonDown != event.pressed
         buttonDown = event.pressed
         if (x != 0 || y != 0 || w != 0 || buttonChanged) driver.mouse(x, y, w, event.pressed)
+    }
+
+    private companion object {
+        const val HOLD_MS = 400L
+        const val STEP_MS = 100L
+        val STEPPED = setOf(Keys.VOLUME_UP, Keys.VOLUME_DOWN)
     }
 }

@@ -94,7 +94,7 @@ fun RemoteScreen(navigator: Navigator, typed: String?, onTypedConsumed: () -> Un
         ScreenHeader(t(R.string.tab_remote)) {
             RemoteChip(remote?.source) { choosing = true }
             IconAction(Icons.drawable.ic_cast, t(if (preview) R.string.preview_hide else R.string.preview_show), { preview = !preview }, enabled = link != null, tint = if (preview) PilotColors.primary else PilotColors.onSurface)
-            RemoteKey(Icons.drawable.ic_power_settings_new, t(R.string.key_power), { input.press(Keys.POWER) }, { input.release(Keys.POWER) }, Modifier.size(60.dp), enabled, PilotColors.background, PilotColors.error, iconSize = 34.dp)
+            PowerKey(enabled, Modifier.size(60.dp), PilotColors.background, 34.dp)
         }
         BoxWithConstraints(Modifier.weight(1f)) {
         // Klawisze rosną do wysokości ekranu, więc najważniejsze widać od razu, bez przewijania i w zasięgu kciuka.

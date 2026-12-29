@@ -238,6 +238,23 @@ class RemoteInputTest {
         assertEquals("Zażółć", driver.screen)
     }
 
+    @Test fun `przytrzymana glosnosc rosnie az do puszczenia`() = runBlocking {
+        val driver = FakeDriver()
+        val input = RemoteInput(scope) { driver }
+        input.press(Keys.VOLUME_UP); input.release(Keys.VOLUME_UP); input.click(Keys.OK)
+        withTimeout(5_000) { while ("click ${Keys.OK}" !in driver.log) kotlinx.coroutines.delay(5) }
+        assertEquals("krótkie stuknięcie to jeden krok", listOf("click ${Keys.VOLUME_UP}", "click ${Keys.OK}"), driver.log.toList())
+
+        driver.log.clear()
+        input.press(Keys.VOLUME_DOWN)
+        withTimeout(5_000) { while (driver.log.size < 6) kotlinx.coroutines.delay(5) }
+        input.release(Keys.VOLUME_DOWN); input.click(Keys.OK)
+        withTimeout(5_000) { while ("click ${Keys.OK}" !in driver.log) kotlinx.coroutines.delay(5) }
+        kotlinx.coroutines.delay(400)
+        assertEquals("nic nie nadbiega po puszczeniu", "click ${Keys.OK}", driver.log.last())
+        assertEquals(setOf("click ${Keys.VOLUME_DOWN}"), driver.log.dropLast(1).toSet())
+    }
+
     @Test fun `nowe pole nie kasuje tekstu poprzedniego`() = runBlocking {
         val driver = FakeDriver().apply { gate = CompletableDeferred() }
         val input = RemoteInput(scope) { driver }

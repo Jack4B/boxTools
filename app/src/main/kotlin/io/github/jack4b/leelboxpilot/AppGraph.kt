@@ -194,6 +194,14 @@ class AppGraph(
         return result.stdout
     }
 
+    /** Restart zrywa połączenie, zanim polecenie zdąży odpowiedzieć, więc brak odpowiedzi nie jest błędem. */
+    fun power(command: String) = launch {
+        try {
+            run(command, 8_000)
+        } catch (_: IOException) {
+        }
+    }
+
     suspend fun event(kind: EventKind, subject: String = "") {
         database.tools().addEvent(EventRecord(kind = kind.name, subject = subject, time = System.currentTimeMillis()))
         database.tools().trimEvents()

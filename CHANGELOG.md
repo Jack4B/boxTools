@@ -2,6 +2,14 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), wersje: [SemVer](https://semver.org/lang/pl/).
 
+## [1.2.1]
+
+### Dodano
+- Przytrzymany przycisk zasilania otwiera menu na telefonie: uśpienie, restart i wyłączenie TV. Restart i wyłączenie wymagają ADB.
+
+### Naprawiono
+- Przytrzymana głośność zmienia się teraz cały czas, a nie o jeden krok. Dotyczy pilota przez Wi-Fi, Bluetooth i ADB oraz klawiszy głośności telefonu w małym pilocie.
+
 ## [1.2.0]
 
 Nowa nazwa: **Kanapilot**. To ta sama aplikacja co Leelbox Pilot, więc zainstaluje się jako aktualizacja i zachowa ustawienia oraz parowanie.

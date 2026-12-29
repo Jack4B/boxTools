@@ -104,13 +104,7 @@ class SystemViewModel(graph: AppGraph) : PilotViewModel(graph) {
 
     fun startSaver() = act { graph.run(SystemCommands.START_SCREENSAVER) }
 
-    fun power(command: String) = act {
-        try {
-            graph.run(command, 8_000)
-        } catch (_: IOException) {
-            // Restart zrywa połączenie, zanim polecenie zdąży odpowiedzieć.
-        }
-    }
+    fun power(command: String) = graph.power(command)
 
     fun key(code: Int) = graph.input.click(code)
 }

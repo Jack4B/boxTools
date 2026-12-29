@@ -93,6 +93,11 @@ class RemoteDeviceTest {
         repeat(2) { val before = r.volume.value!!.level; volume(Keys.VOLUME_UP) { it.level > before } }
         val loud = r.volume.value!!.level
         volume(Keys.VOLUME_DOWN) { it.level < loud }
+        // Tak aplikacja przytrzymuje głośność: szybkie kliknięcia, z których żadne nie może zginąć.
+        repeat(20) { r.key(Keys.VOLUME_DOWN, KeyDirection.CLICK); delay(100) }
+        withTimeout(5_000) { r.volume.first { it!!.level == 0 } }
+        repeat(6) { r.key(Keys.VOLUME_UP, KeyDirection.CLICK); delay(100) }
+        withTimeout(5_000) { r.volume.first { it!!.level == 6 } }
         volume(Keys.MUTE) { it.muted }
         volume(Keys.MUTE) { !it.muted }
 

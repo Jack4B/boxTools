@@ -601,6 +601,8 @@
     <string name="error_not_applied">TV przyjęło polecenie, ale nic nie zmieniło</string>
     <string name="changed">Zmieniono</string>
     <string name="power">Zasilanie</string>
+    <string name="power_menu">Menu zasilania</string>
+    <string name="power_needs_adb">Wymaga połączenia ADB</string>
     <string name="reboot">Restart</string>
     <string name="reboot_text">TV uruchomi się ponownie. Połączenie wróci samo.</string>
     <string name="shutdown">Wyłącz TV</string>

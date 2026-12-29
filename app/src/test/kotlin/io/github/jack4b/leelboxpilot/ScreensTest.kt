@@ -10,6 +10,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.performTextReplacement
 import io.github.jack4b.leelboxpilot.tools.Keys
 import androidx.compose.ui.test.performScrollToNode
@@ -102,6 +103,20 @@ class ScreensTest : ScreenTest() {
         app.pairWifi()
         compose.setContent { PilotRoot(app.graph) { PilotUi(emptyFlow()) } }
         waitText("Pilot"); click("Pilot"); waitText("Touchpad"); shot("pilot-bez-adb")
+    }
+    @Test fun menuZasilania() {
+        app.pairWifi(); start("Pilot"); waitText("Touchpad")
+        val key = compose.onNode(hasContentDescription("Uśpij lub wybudź"))
+        key.performTouchInput { down(center); up() }
+        compose.waitUntil(15_000) { app.remote.events.any { it.startsWith("key ${Keys.POWER} ") } }
+        app.remote.events.clear()
+        key.performTouchInput { down(center) }
+        compose.mainClock.advanceTimeBy(700)
+        key.performTouchInput { up() }
+        waitText("Wyłącz TV"); shot("menu-zasilania")
+        assertTrue("przytrzymanie nie idzie na TV", app.remote.events.none { it.startsWith("key ${Keys.POWER} ") })
+        click("Restart")
+        compose.waitUntil(15_000) { "reboot" in tv.commands }
     }
     @Test fun klawiatura() { app.pairWifi(); start("Pilot"); waitText("Klawiatura"); click("Klawiatura"); waitText("Schowek"); shot("klawiatura") }
     @Test fun touchpad() { app.pairWifi(); start("Pilot"); waitText("Touchpad"); click("Touchpad"); waitText("Dwa palce"); shot("touchpad") }
