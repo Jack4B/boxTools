@@ -71,7 +71,15 @@ class ToolsDeviceTest {
         val probe = "com.example.probe.home"
         suspend fun homeOnScreen(name: String) {
             c.shell("input keyevent 224; input keyevent 3")
-            val shown = withTimeoutOrNull(30_000) { while ("$name/" !in c.shell("dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'").stdout) delay(300) }
+            val shown = withTimeoutOrNull(30_000) {
+                while (true) {
+                    val focus = c.shell("dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'").stdout
+                    if ("$name/" in focus) break
+                    // Zgoda na debugowanie z innego testu potrafi wrócić i zasłonić ekran, a klawisz Home przy niej nie działa.
+                    if ("UsbDebuggingActivity" in focus) c.shell("input keyevent 4; input keyevent 3")
+                    delay(300)
+                }
+            }
             if (shown == null) error(
                 "Home nie otworzył $name\n" + c.shell(
                     "dumpsys window | grep -E 'mCurrentFocus|mFocusedApp|mAwake'; dumpsys activity activities | grep -E 'ResumedActivity|Hist '; settings get secure user_setup_complete; settings get global device_provisioned; " +
