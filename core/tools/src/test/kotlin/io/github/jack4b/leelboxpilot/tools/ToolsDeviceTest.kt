@@ -75,8 +75,7 @@ class ToolsDeviceTest {
                 while (true) {
                     val focus = c.shell("dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'").stdout
                     if ("$name/" in focus) break
-                    // Zgoda na debugowanie z innego testu potrafi wrócić i zasłonić ekran, a klawisz Home przy niej nie działa.
-                    if ("UsbDebuggingActivity" in focus) c.shell("input keyevent 4; input keyevent 3")
+                    if ("UsbDebuggingActivity" in focus) { closeDebuggingPrompt(c); c.shell("input keyevent 3") }
                     delay(300)
                 }
             }
@@ -91,8 +90,11 @@ class ToolsDeviceTest {
         val before = HomeScreens.read(c)
         val off = disabled()
         val file = File(apk!!)
-        c.install(listOf(ApkSource(file.name, file.length(), file::inputStream)))
+        // Play Protect na Google TV 14 i nowszych pyta na ekranie o każdą nieznaną aplikację, a na emulatorze nikt nie odpowie.
+        val verify = c.shell("settings get global verifier_verify_adb_installs").stdout.trim()
+        c.shell("settings put global verifier_verify_adb_installs 0")
         try {
+            c.install(listOf(ApkSource(file.name, file.length(), file::inputStream)))
             val screens = HomeScreens.read(c)
             println("Ekrany główne: $screens")
             val blockers = screens.blockers(screens.all.first { it.packageName == probe })
@@ -113,6 +115,7 @@ class ToolsDeviceTest {
         } finally {
             before.all.filter { it.isEnabled }.forEach { c.shell(AppCommands.enable(it.packageName)) }
             c.shell("pm uninstall $probe")
+            c.shell(if (verify == "null") "settings delete global verifier_verify_adb_installs" else "settings put global verifier_verify_adb_installs $verify")
         }
         assertEquals(before, HomeScreens.read(c))
     }

@@ -40,6 +40,11 @@ fun withDevice(block: suspend (AdbConnection) -> Unit) {
 
 private const val LIMIT_MS = 240_000L
 
+/** Zgoda na debugowanie z innego testu potrafi wrócić i zasłonić ekran, a klawisz Home przy niej nie działa. */
+suspend fun closeDebuggingPrompt(c: AdbConnection) {
+    if ("UsbDebuggingActivity" in c.shell("dumpsys window | grep mCurrentFocus").stdout) c.shell("input keyevent 4")
+}
+
 /** Aplikacja `:tv-probe` na TV, która loguje treść pola i zdarzenia wejścia. */
 class Probe(private val c: AdbConnection) {
     private var start = ""
@@ -49,7 +54,7 @@ class Probe(private val c: AdbConnection) {
         c.shell("input keyevent 224; am start -W --activity-clear-task -n com.example.probe/.Main --ez button $button", 60_000)
         // Na emulatorze bez KVM okno pojawia się długo po `am start`.
         var checks = 0
-        while ("com.example.probe" !in c.shell("dumpsys window | grep mCurrentFocus").stdout && checks++ < 120) delay(500)
+        while ("com.example.probe" !in c.shell("dumpsys window | grep mCurrentFocus").stdout && checks++ < 120) { closeDebuggingPrompt(c); delay(500) }
     }
 
     /** Początek nowego fragmentu dziennika. `logcat -c` na części systemów niczego nie czyści. */

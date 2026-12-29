@@ -5,6 +5,7 @@ import io.github.jack4b.leelboxpilot.adb.AdbKey
 import io.github.jack4b.leelboxpilot.adb.shell
 import io.github.jack4b.leelboxpilot.tools.Keys
 import io.github.jack4b.leelboxpilot.tools.Probe
+import io.github.jack4b.leelboxpilot.tools.closeDebuggingPrompt
 import io.github.jack4b.leelboxpilot.tools.withDevice
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -28,6 +29,7 @@ class RemoteDeviceTest {
             texts.firstOrNull { Regex("[0-9A-F]{6}").matches(it) }?.let { return it }
             // Niektóre wersje rysują każdy znak w osobnym polu.
             texts.filter { Regex("[0-9A-F]").matches(it) }.joinToString("").takeIf { it.length == 6 }?.let { return it }
+            closeDebuggingPrompt(c)
             delay(500)
         }
         error("Nie widać kodu: ${Regex("text=\"[^\"]+\"").findAll(screen).map { it.value }.toList()}")
