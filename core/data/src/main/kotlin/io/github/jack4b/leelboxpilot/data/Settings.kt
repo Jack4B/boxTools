@@ -28,6 +28,8 @@ data class AppSettings(
     val shizuku: Boolean = false,
     /** Identyfikatory włączonych modułów dla konkretnych modeli boxów. */
     val modules: Set<String> = emptySet(),
+    /** Pakiety, które mają zostać wyłączone, jako „urządzenie|pakiet”. */
+    val guarded: Set<String> = emptySet(),
     /** Ostatnio używane TV przez Bluetooth. */
     val bluetoothTv: BluetoothTv? = null,
     /** Propozycja pilota przez Wi-Fi została odrzucona albo przyjęta. */
@@ -50,6 +52,7 @@ class SettingsStore(private val store: DataStore<Preferences>) {
             updates = p[UPDATES] ?: false,
             shizuku = p[SHIZUKU] ?: false,
             modules = p.modules(),
+            guarded = p[GUARDED].orEmpty(),
             wifiOfferSeen = p[WIFI_OFFER] ?: false,
             bluetoothTv = p[BLUETOOTH]?.let { BluetoothTv(it.substringBefore('|'), it.substringAfter('|')) },
         )
@@ -67,6 +70,10 @@ class SettingsStore(private val store: DataStore<Preferences>) {
     suspend fun setUpdates(value: Boolean) = store.edit { it[UPDATES] = value }.let {}
     suspend fun setShizuku(value: Boolean) = store.edit { it[SHIZUKU] = value }.let {}
     suspend fun setModule(id: String, enabled: Boolean) = store.edit { it[MODULES] = if (enabled) it.modules() + id else it.modules() - id }.let {}
+    suspend fun setGuarded(device: String, packageName: String, guarded: Boolean) = store.edit {
+        val entry = "$device|$packageName"
+        it[GUARDED] = if (guarded) it[GUARDED].orEmpty() + entry else it[GUARDED].orEmpty() - entry
+    }.let {}
     suspend fun setWifiOfferSeen() = store.edit { it[WIFI_OFFER] = true }.let {}
     suspend fun setBluetoothTv(value: BluetoothTv?) = store.edit { if (value == null) it.remove(BLUETOOTH) else it[BLUETOOTH] = "${value.address}|${value.name}" }.let {}
     suspend fun setNeverTouch(packageName: String, excluded: Boolean) = store.edit {
@@ -89,6 +96,7 @@ class SettingsStore(private val store: DataStore<Preferences>) {
         val SHIZUKU = booleanPreferencesKey("shizuku")
         val WIFI_OFFER = booleanPreferencesKey("wifi_offer_seen")
         val BLUETOOTH = stringPreferencesKey("bluetooth_tv")
+        val GUARDED = stringSetPreferencesKey("guarded")
         val MODULES = stringSetPreferencesKey("device_modules")
 
         /** Wersja 1.1.0 miała jeden moduł i zapisywała go jako przełącznik. */

@@ -11,12 +11,13 @@ import java.io.IOException
  * Zabezpieczenie działa na poziomie użytkownika Androida: plik zostaje w partycji systemowej, bo bez roota nie da się jej zmienić.
  */
 object Backdoor {
-    const val SOURCE = "https://github.com/synthient/public-research/tree/main/2026/11/Videostrong"
+    const val SOURCE = "https://cloud.google.com/blog/topics/threat-intelligence/shutting-the-door-on-the-xcpe-botnet\nhttps://github.com/synthient/public-research/tree/main/2026/11/Videostrong"
     const val SAFE_DNS = "dns.quad9.net"
 
     /** Nazwy z raportów Google i Synthient. Sama nazwa to podejrzenie, dowodem jest dopiero suma pliku. */
     val PACKAGES = setOf(
         "com.oemservice", "x.cpe", "com.abc.nexus", "com.vs.grass", "com.bird.cc", "com.android.system.ntp", "com.android.sso.auth.handler",
+        "com.ota.service",
     )
 
     /** Suma SHA-256 znanego pliku i jego nazwa z wersją. */
@@ -75,26 +76,44 @@ object Backdoor {
     }
 
     /**
-     * Zatrzymuje, wyłącza i odinstalowuje dla użytkownika. Dwa zamki zamiast jednego, bo aplikacja systemowa z uprawnieniami
-     * może sama włączyć wyłączony pakiet. Samo wyłączenie też wystarcza do sukcesu, bo część systemów nie pozwala na więcej.
+     * Wyłącza i zatrzymuje. Odinstalowanie dla użytkownika byłoby słabsze: Android kasuje wtedy wyłączenie, a backdoor
+     * wraca po restarcie z partycji `/oem`, już włączony. Wyłączenie przeżywa też ponowną instalację.
      */
     suspend fun secure(c: AdbConnection, packageName: String): State {
-        c.shell(AppCommands.stop(packageName))
-        val disabled = c.shell(AppCommands.disable(packageName))
-        val removed = c.shell(AppCommands.uninstallKeepingData(packageName), 60_000)
+        // Odinstalowany wcześniej pakiet trzeba najpierw przywrócić, inaczej nie da się go trwale wyłączyć.
+        if (state(c, packageName) == State.REMOVED) c.shell(AppCommands.restore(packageName), 60_000)
+        val disabled = c.shell("${AppCommands.disable(packageName)} && ${AppCommands.stop(packageName)}")
         val state = state(c, packageName)
-        if (state == State.ACTIVE) throw IOException(disabled.message.ifBlank { removed.message })
+        if (state != State.DISABLED) throw IOException(disabled.message)
         return state
     }
 
     suspend fun restore(c: AdbConnection, packageName: String): State {
-        c.shell(AppCommands.restore(packageName), 60_000)
         c.shell(AppCommands.enable(packageName))
         return state(c, packageName)
     }
 
     private suspend fun state(c: AdbConnection, packageName: String): State =
         AppCatalog.list(c).firstOrNull { it.packageName == packageName }?.let { Finding(it, null, null, false).state } ?: State.REMOVED
+
+    /** Połączenia TV w tej chwili. */
+    const val CONNECTIONS = "cat /proc/net/tcp /proc/net/tcp6"
+
+    /** Serwer poleceń backdoora i serwery z jego plikami, według raportu Google. */
+    private val SERVERS = setOf("219.134.163.210", "219.134.163.211", "38.145.197.135", "23.94.49.57")
+
+    /**
+     * Połączenia ze znanymi serwerami backdoora, także te w trakcie nawiązywania. Null, gdy TV nie pozwala ich odczytać.
+     * Adresy są w tych plikach szesnastkowo, z bajtami od końca.
+     */
+    fun parseConnections(text: String): List<String>? {
+        if ("rem_address" !in text) return null
+        return Regex("^\\s*\\d+: \\S+ ([0-9A-F]+):([0-9A-F]{4}) (01|02) ", RegexOption.MULTILINE).findAll(text).mapNotNull { m ->
+            val (address, port) = m.destructured
+            val v4 = if (address.length == 8) address else address.takeIf { it.startsWith("0000000000000000FFFF0000") }?.takeLast(8)
+            v4?.chunked(2)?.reversed()?.joinToString(".") { it.toInt(16).toString() }?.takeIf { it in SERVERS }?.let { "$it:${port.toInt(16)}" }
+        }.distinct().toList()
+    }
 
     /** Backdoor wyłącza ochronę Google Play, więc jej stan jest częścią sprawdzenia. */
     const val VERIFIER_STATE = "settings get global package_verifier_enable; settings get global package_verifier_user_consent"

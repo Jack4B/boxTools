@@ -9,6 +9,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import app.cash.turbine.test
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
@@ -115,9 +116,31 @@ class FlowTest : ScreenTest() {
         waitText("Zgodny ze znaną próbką"); shot("backdoor-wykryty")
         click("Zabezpiecz")
         waitText("Backdoor zatrzymany"); shot("backdoor-zatrzymany")
-        assertTrue("com.oemservice" in tv.disabled && "com.oemservice" in tv.removed)
+        assertTrue("com.oemservice" in tv.disabled && "com.oemservice" !in tv.removed)
         click("Pulpit")
         compose.waitUntil(15_000) { compose.onAllNodes(hasText("Na tym boxie działa znany backdoor")).fetchSemanticsNodes().isEmpty() }
+    }
+
+    @Test fun `straznik wylacza backdoora ktory wrocil`() {
+        tv.backdoor = "com.oemservice" to "7316469fd5b9fa633d9474a14b72716b9ceb4bbf656725ab79409da608eda2be"
+        start("Narzędzia", "Bezpieczeństwo")
+        waitText("Zabezpiecz"); click("Zabezpiecz"); waitText("Backdoor zatrzymany")
+        // Jak po przywróceniu ustawień fabrycznych: pakiet znów jest włączony, a telefon łączy się od nowa.
+        tv.disabled -= "com.oemservice"
+        runBlocking { app.graph.link.disconnect() }
+        app.graph.launch { app.graph.link.autoConnect() }
+        waitText("Strażnik ponownie wyłączył"); waitText("Backdoor zatrzymany"); assertTrue("com.oemservice" in tv.disabled)
+        click("Włącz z powrotem"); waitText("znów zacznie działać"); click("Włącz z powrotem")
+        waitText("Na tym boxie działa znany backdoor"); assertTrue("com.oemservice" !in tv.disabled)
+        assertEquals(emptySet<String>(), runBlocking { app.graph.settings.settings.first() }.guarded)
+    }
+
+    @Test fun `przeglad aplikacji i wylaczenie`() {
+        start("Narzędzia", "Bezpieczeństwo"); waitText("Nie znaleziono znanego")
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Aplikacje z dużymi uprawnieniami")); waitText("ułatwienia dostępu"); shot("bezpieczenstwo-przeglad")
+        compose.onAllNodes(hasText("ułatwienia dostępu", substring = true)).onFirst().performClick(); waitText("Widzi zawartość ekranu"); shot("bezpieczenstwo-aplikacja")
+        click("Wyłącz")
+        waitText("Wyłączono: Tvsample"); assertTrue("com.example.tvsample" in tv.disabled)
     }
 
     @Test fun `czysty box po pelnym sprawdzeniu`() {

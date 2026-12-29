@@ -146,7 +146,7 @@ class ToolScreensTest : ScreenTest() {
         click("Leelbox L1")
         compose.waitUntil(15_000) { app.graph.appSettings.value?.modules == setOf("leelbox_l1") }
     }
-    @Test fun modul() { runBlocking { app.graph.settings.setModule("leelbox_l1", true) }; start(); waitText("Rozpoznano: Leelbox L1"); shot("modul") }
+    @Test fun modul() { tv.leelbox = true; runBlocking { app.graph.settings.setModule("leelbox_l1", true) }; start(); waitText("Rozpoznano: Leelbox L1"); shot("modul") }
     @Test fun terminalTelefonu() { runBlocking { app.graph.settings.setShizuku(true) }; start("Narzędzia", "Terminal"); waitText("Telefon"); shot("terminal-telefon") }
     @Test fun narzedzia() { start("Narzędzia"); waitText("Debloat"); shot("narzedzia") }
     @Test fun debloat() { start("Narzędzia", "Debloat"); waitText("Najpierw kopia"); shot("debloat-1"); click("Utwórz kopię"); waitText("Kopia bazowa gotowa"); shot("debloat-2") }

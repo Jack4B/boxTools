@@ -21,6 +21,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -35,6 +36,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.delay
 import io.github.jack4b.leelboxpilot.AppGraph
 import io.github.jack4b.leelboxpilot.InstallItem
 import io.github.jack4b.leelboxpilot.InstallStage
@@ -183,6 +185,11 @@ private fun InstallCard(item: InstallItem, single: Boolean, onLogcat: (String) -
                 verdict != null -> VerdictTag(verdict.severity)
             }
         }
+        if (item.stage == InstallStage.INSTALLING) {
+            var slow by remember { mutableStateOf(false) }
+            LaunchedEffect(Unit) { delay(SLOW_INSTALL_MS); slow = true }
+            if (slow) Text(t(R.string.install_look_at_tv), Modifier.padding(top = 10.dp))
+        }
         if (item.stage == InstallStage.UNREADABLE) Text(t(R.string.package_unreadable, item.error.orEmpty()), Modifier.padding(top = 10.dp), color = PilotColors.error)
         if (item.stage == InstallStage.FAILED) {
             Text(t(installErrorText(item.errorCode)), Modifier.padding(top = 10.dp), color = PilotColors.error)
@@ -205,6 +212,8 @@ private fun InstallCard(item: InstallItem, single: Boolean, onLogcat: (String) -
         }
     }
 }
+
+private const val SLOW_INSTALL_MS = 15_000L
 
 @Composable
 private fun VerdictTag(severity: Severity) = when (severity) {

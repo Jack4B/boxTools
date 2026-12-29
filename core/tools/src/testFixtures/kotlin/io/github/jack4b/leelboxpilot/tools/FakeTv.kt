@@ -20,6 +20,8 @@ class FakeTv(auth: FakeAdbd.Auth = FakeAdbd.Auth.NONE, private val serial: Strin
             "secure/screensaver_components" to "com.google.android.apps.tv.dreamx/.service.Backdrop", "global/window_animation_scale" to "1.0",
         ),
     )
+    /** Odcisk systemu z prawdziwego Leelboxa L1. */
+    @Volatile var leelbox = false
     /** Pakiet z plikiem o tej sumie, jak backdoor w fabrycznym systemie. */
     @Volatile var backdoor: Pair<String, String>? = null
     private val factoryApp get() = backdoor?.let { "\npackage:/system/priv-app/app_xcpe_preset/app_xcpe_preset.apk=${it.first} versionCode:12 uid:1000" }.orEmpty()
@@ -56,7 +58,7 @@ class FakeTv(auth: FakeAdbd.Auth = FakeAdbd.Auth.NONE, private val serial: Strin
         Regex("cmd package install-existing --user 0 (\\S+)").find(command)?.let { removed -= it.groupValues[1]; return "Package ${it.groupValues[1]} installed for user: 0" }
         val load = ticks.get()
         return when {
-            command == "getprop" -> PROPS + "[ro.serialno]: [$serial]\n"
+            command == "getprop" -> (if (leelbox) PROPS.replace("Test/box/box:12/TEST/1", "Leelbox/HPR322-Leelbox/RMQ:12/STTB.220726.001/C1.0.8_20250325") else PROPS) + "[ro.serialno]: [$serial]\n"
             command == "wm size" -> "Physical size: 1920x1080"
             command == "wm density" -> "Physical density: 320"
             command == "cat /proc/meminfo" -> "MemTotal:        4042876 kB\nMemFree:          412000 kB\nMemAvailable:    ${1_890_000 + (load % 7) * 21_000} kB\nSwapTotal:       2021436 kB\nSwapFree:        1700000 kB\n"
@@ -70,6 +72,8 @@ class FakeTv(auth: FakeAdbd.Auth = FakeAdbd.Auth.NONE, private val serial: Strin
             command == "dumpsys thermalservice" -> "Current temperatures from HAL:\n\tTemperature{mValue=52.4, mType=0, mName=cpu-thermal, mStatus=0}\nCurrent cooling devices from HAL:\n"
             command == "cat /proc/net/dev" -> "eth0: ${load * 2_400_000L} 0 0 0 0 0 0 0 ${load * 310_000L} 0 0 0 0 0 0 0"
             command.startsWith("pm list packages -d") -> disabled.joinToString("\n") { "package:$it" }
+            command == AppReview.COMMANDS[0] -> listOf("com.example.tvsample" to "null", "com.example.probe" to "com.android.vending").filter { it.first !in disabled }.joinToString("\n") { "package:${it.first}  installer=${it.second}" }
+            command == AppReview.COMMANDS[5] -> "com.example.tvsample\ncom.example.probe\ncom.android.systemui"
             command.startsWith("pm list packages -3") -> fixture("pkgs3")
             command.startsWith("pm list packages -u") -> fixture("pkgsu") + USER_APPS + factoryApp
             command.startsWith("pm list packages") -> packages(fixture("pkgs") + USER_APPS + factoryApp) { it !in removed }
@@ -77,6 +81,7 @@ class FakeTv(auth: FakeAdbd.Auth = FakeAdbd.Auth.NONE, private val serial: Strin
                 "${if ("app_xcpe_preset" in m.groupValues[1]) backdoor!!.second else "0".repeat(64)}  ${m.groupValues[1]}"
             }
             command == "ps -A -o NAME" -> "NAME\nsystem_server\n" + backdoor?.first?.takeIf { it !in disabled }?.let { "$it:push" }.orEmpty()
+            command == Backdoor.CONNECTIONS -> "  sl  local_address rem_address   st\n"
             command == AppCatalog.DISK_STATS -> "Package Names: [\"com.example.tvsample\",\"com.example.probe\"]\nApp Sizes: [84200000,1200000]\nApp Data Sizes: [31000000,20000]\nCache Sizes: [12500000,0]"
             command.startsWith("dumpsys package ") -> fixture("dumpsys-package")
             command.startsWith("dumpsys activity exit-info") -> fixture("exitinfo")
@@ -93,6 +98,7 @@ class FakeTv(auth: FakeAdbd.Auth = FakeAdbd.Auth.NONE, private val serial: Strin
             command == SystemCommands.LIST_SCREENSAVERS -> "com.google.android.apps.tv.dreamx/.service.Backdrop\ncom.android.dreams.basic/.Colors"
             command == SettingsScreen.FIND -> SettingsScreen.entries.filter { it != SettingsScreen.BLUETOOTH }.joinToString("\n") { "${it.name} com.android.tv.settings/.${it.name}" }
             command.startsWith("settings get secure default_input_method") -> "com.google.android.inputmethod.latin/.LatinIME"
+            command == AppReview.COMMANDS[1] -> "com.example.tvsample/.Clicker:com.google.android.marvin.talkback/.TalkBackService"
             "settings get " in command -> Regex("settings get (\\w+) ([a-z_]+)").findAll(command).joinToString("\n") { settings["${it.groupValues[1]}/${it.groupValues[2]}"] ?: "null" }
             command.startsWith("settings list ") -> settings.filterKeys { it.startsWith(command.removePrefix("settings list ") + "/") }.map { "${it.key.substringAfter('/')}=${it.value}" }.joinToString("\n")
             command.startsWith("ip route get") -> "1.1.1.1 via 192.168.1.1 dev eth0 src 192.168.1.50 uid 2000"

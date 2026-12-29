@@ -68,7 +68,7 @@ class ActiveRemote(val source: RemoteSource, val driver: InputDriver)
 data class UiMessage(val text: String, val isError: Boolean = false)
 
 /** Zdarzenia na pulpicie. Zapisujemy rodzaj, nie gotowe zdanie, żeby język dało się zmienić. */
-enum class EventKind { CONNECTED, INSTALLED, SNAPSHOT, DEBLOAT, ROLLBACK, CACHE, REPORT, MACRO, BACKUP }
+enum class EventKind { CONNECTED, INSTALLED, SNAPSHOT, DEBLOAT, ROLLBACK, CACHE, REPORT, MACRO, BACKUP, GUARD }
 
 /** Ręczne wstrzykiwanie zależności: jeden obiekt na proces (ADR-008). */
 class AppGraph(
@@ -168,7 +168,7 @@ class AppGraph(
             link.state.map { (it as? LinkState.Connected)?.link }.distinctUntilChanged().collectLatest { link ->
                 threats.value = emptyList()
                 try {
-                    if (link != null) threats.value = Backdoor.quick(link.connection)
+                    if (link != null) guard(link)
                 } catch (_: IOException) {
                     // Zerwane połączenie: sprawdzimy po następnym.
                 }
@@ -216,6 +216,21 @@ class AppGraph(
             run(command, 8_000)
         } catch (_: IOException) {
         }
+    }
+
+    /** Strażnik: sprawdza box i ponownie wyłącza to, co ktoś już zabezpieczył, a co się włączyło. Niczego nowego nie rusza sam. */
+    private suspend fun guard(link: TvLink) {
+        val device = link.specs.identity + "|"
+        val guarded = settings.settings.first().guarded.filter { it.startsWith(device) }.map { it.removePrefix(device) }.toSet()
+        val found = Backdoor.quick(link.connection, Backdoor.PACKAGES + guarded)
+        threats.value = found
+        val returned = found.filter { it.packageName in guarded && it.state == Backdoor.State.ACTIVE }
+        if (returned.isEmpty()) return
+        returned.forEach { Backdoor.secure(link.connection, it.packageName) }
+        threats.value = Backdoor.quick(link.connection, Backdoor.PACKAGES + guarded)
+        val names = returned.joinToString { it.packageName }
+        event(EventKind.GUARD, names)
+        message(R.string.event_guard, names)
     }
 
     suspend fun event(kind: EventKind, subject: String = "") {

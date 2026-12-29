@@ -100,10 +100,12 @@ Moduł Leelbox L1 rozpoznaje ten model po wersji systemu i prowadzi do sprawdzen
 
 ### Fabryczny backdoor
 
-W listopadzie 2026 badacze [opisali backdoora XCPE](https://github.com/synthient/public-research/tree/main/2026/11/Videostrong), który producent umieścił w systemie wielu boxów. Przyjmuje polecenia z internetu i używa domowego łącza do cudzego ruchu.
+W listopadzie 2026 [Google](https://cloud.google.com/blog/topics/threat-intelligence/shutting-the-door-on-the-xcpe-botnet) i [Synthient](https://github.com/synthient/public-research/tree/main/2026/11/Videostrong) opisali backdoora XCPE, który producent umieścił w systemie wielu boxów. Przyjmuje polecenia z internetu i używa domowego łącza do cudzego ruchu.
 
-- Przy każdym połączeniu przez ADB aplikacja sprawdza, czy TV ma znane pakiety tego backdoora. Narzędzia → Bezpieczeństwo porównuje też sumy SHA-256 wszystkich aplikacji z listą 138 znanych plików. Porównanie odbywa się w telefonie.
-- **Zabezpiecz** zatrzymuje backdoora, wyłącza go i odinstalowuje dla użytkownika. Da się to cofnąć, a „Przywróć kopię” i skrypt ratunkowy go nie włączą.
+- Przy każdym połączeniu przez ADB aplikacja sprawdza, czy TV ma znane pakiety tego backdoora. Narzędzia → Bezpieczeństwo porównuje też sumy SHA-256 wszystkich aplikacji z listą 163 znanych plików. Porównanie odbywa się w telefonie.
+- **Zabezpiecz** wyłącza backdoora i go zatrzymuje. Samo odinstalowanie nie wystarcza, bo backdoor wraca po restarcie. Zmianę da się cofnąć, a „Przywróć kopię” i skrypt ratunkowy go nie włączą.
+- **Strażnik** sprawdza to przy każdym połączeniu z TV i wyłącza backdoora ponownie, gdy wróci. Pilnuje tylko tego, co sam zabezpieczysz.
+- Ten sam ekran pokazuje, czy TV łączy się ze znanymi serwerami backdoora, i wymienia doinstalowane aplikacje z dużymi uprawnieniami. Nieznaną wyłączysz jednym dotknięciem.
 - Pliku nie da się usunąć z systemu bez roota. Po przywróceniu ustawień fabrycznych backdoor wraca, a nowszej wersji spoza listy aplikacja może nie rozpoznać. Najpewniejsze jest odłączenie takiego boxa od internetu, zmiana haseł z innego urządzenia i zwrot. Dowód dla sprzedawcy udostępnisz z tego samego ekranu.
 
 ### Bezpieczny debloat i ratunek
@@ -229,10 +231,12 @@ The Leelbox L1 module recognizes the model by its system version and leads to th
 
 ### Factory backdoor
 
-In November 2026 researchers [described the XCPE backdoor](https://github.com/synthient/public-research/tree/main/2026/11/Videostrong), which the manufacturer placed in the system of many boxes. It takes commands from the internet and uses your home connection for other people's traffic.
+In November 2026 [Google](https://cloud.google.com/blog/topics/threat-intelligence/shutting-the-door-on-the-xcpe-botnet) and [Synthient](https://github.com/synthient/public-research/tree/main/2026/11/Videostrong) described the XCPE backdoor, which the manufacturer placed in the system of many boxes. It takes commands from the internet and uses your home connection for other people's traffic.
 
-- On every ADB connection the app checks whether the TV has the known packages of this backdoor. Tools → Security also compares SHA-256 sums of all apps with a list of 138 known files. The comparison runs on the phone.
-- **Secure** stops the backdoor, disables it and uninstalls it for the user. You can undo this, and neither "Restore snapshot" nor the rescue script turns it back on.
+- On every ADB connection the app checks whether the TV has the known packages of this backdoor. Tools → Security also compares SHA-256 sums of all apps with a list of 163 known files. The comparison runs on the phone.
+- **Secure** disables the backdoor and stops it. Uninstalling alone is not enough, because the backdoor returns after a restart. You can undo the change, and neither "Restore snapshot" nor the rescue script turns it back on.
+- The **guard** checks this on every connection to the TV and disables the backdoor again if it comes back. It only watches what you have secured yourself.
+- The same screen shows whether the TV is connected to known backdoor servers and lists installed apps with broad permissions. You can disable an unknown one with one tap.
 - The file cannot be removed from the system without root. A factory reset brings the backdoor back, and the app may not recognize a newer version that is not on the list. The safest option is to disconnect such a box from the internet, change passwords from another device and return it. You can share evidence for the seller from the same screen.
 
 ### Safe debloat and recovery

@@ -34,6 +34,7 @@ val EventKind.text: Int
         EventKind.REPORT -> R.string.event_report
         EventKind.MACRO -> R.string.event_macro
         EventKind.BACKUP -> R.string.event_backup
+        EventKind.GUARD -> R.string.event_guard
     }
 
 @get:StringRes

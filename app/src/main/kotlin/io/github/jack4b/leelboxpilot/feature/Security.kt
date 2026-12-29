@@ -1,5 +1,6 @@
 package io.github.jack4b.leelboxpilot.feature
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -23,7 +24,12 @@ import io.github.jack4b.leelboxpilot.AppGraph
 import io.github.jack4b.leelboxpilot.R
 import io.github.jack4b.leelboxpilot.data.TvLink
 import io.github.jack4b.leelboxpilot.design.*
+import io.github.jack4b.leelboxpilot.tools.AppCommands
+import io.github.jack4b.leelboxpilot.tools.AppReview
 import io.github.jack4b.leelboxpilot.tools.Backdoor
+import io.github.jack4b.leelboxpilot.tools.BootloopGuard
+import io.github.jack4b.leelboxpilot.tools.Power
+import io.github.jack4b.leelboxpilot.tools.ReviewedApp
 import io.github.jack4b.leelboxpilot.tools.SystemCommands
 import io.github.jack4b.leelboxpilot.tools.batch
 import io.github.jack4b.leelboxpilot.ui.*
@@ -31,26 +37,32 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import java.io.IOException
 import io.github.jack4b.leelboxpilot.design.R as Icons
 
-data class SecurityState(val verifierOff: Boolean, val safeDns: Boolean)
+/** @property servers połączenia ze znanymi serwerami backdoora; null, gdy TV nie pozwala tego sprawdzić. */
+data class SecurityState(val verifierOff: Boolean, val safeDns: Boolean, val servers: List<String>?)
 
 class SecurityViewModel(graph: AppGraph) : PilotViewModel(graph) {
     val state = MutableStateFlow<SecurityState?>(null)
     val scan = MutableStateFlow<Backdoor.Scan?>(null)
     val progress = MutableStateFlow<Float?>(null)
     val threats = graph.threats
+    val review = MutableStateFlow<List<ReviewedApp>?>(null)
 
     init {
         onLink { link ->
             state.value = null
             scan.value = null
-            if (link != null) load(link)
+            review.value = null
+            if (link != null) {
+                load(link)
+                review.value = AppReview.read(link.connection)
+            }
         }
     }
 
     private suspend fun load(link: TvLink) {
-        val (verifier, dns) = link.connection.batch(Backdoor.VERIFIER_STATE, SystemCommands.DNS_STATE)
+        val (verifier, dns, connections) = link.connection.batch(Backdoor.VERIFIER_STATE, SystemCommands.DNS_STATE, Backdoor.CONNECTIONS)
         val lines = dns.lines().map(String::trim)
-        state.value = SecurityState(Backdoor.isVerifierOff(verifier), lines.getOrNull(0) == "hostname" && lines.getOrNull(1) == Backdoor.SAFE_DNS)
+        state.value = SecurityState(Backdoor.isVerifierOff(verifier), lines.getOrNull(0) == "hostname" && lines.getOrNull(1) == Backdoor.SAFE_DNS, Backdoor.parseConnections(connections))
     }
 
     private suspend fun refresh(link: TvLink) {
@@ -65,6 +77,7 @@ class SecurityViewModel(graph: AppGraph) : PilotViewModel(graph) {
             val result = Backdoor.scan(link.connection) { done, total -> progress.value = done.toFloat() / total.coerceAtLeast(1) }
             scan.value = result
             threats.value = result.findings
+            load(link)
         } finally {
             progress.value = null
         }
@@ -72,8 +85,10 @@ class SecurityViewModel(graph: AppGraph) : PilotViewModel(graph) {
 
     fun secure() = act {
         val link = graph.requireLink()
+        // Zapis przed zmianą: gdy połączenie padnie w połowie, strażnik dokończy przy następnym.
+        threats.value.forEach { graph.settings.setGuarded(link.specs.identity, it.packageName, true) }
         try {
-            threats.value.filter { it.state != Backdoor.State.REMOVED || it.isRunning }.forEach { Backdoor.secure(link.connection, it.packageName) }
+            threats.value.filter { it.state != Backdoor.State.DISABLED || it.isRunning }.forEach { Backdoor.secure(link.connection, it.packageName) }
         } finally {
             refresh(link)
         }
@@ -82,9 +97,19 @@ class SecurityViewModel(graph: AppGraph) : PilotViewModel(graph) {
 
     fun restore(finding: Backdoor.Finding) = act {
         val link = graph.requireLink()
+        graph.settings.setGuarded(link.specs.identity, finding.packageName, false)
         Backdoor.restore(link.connection, finding.packageName)
         refresh(link)
         graph.message(R.string.changed)
+    }
+
+    fun disable(packageName: String) = act {
+        val link = graph.requireLink()
+        // Doinstalowany ekran główny albo klawiatura też mogą być na tej liście, a bez nich TV byłoby trudno obsłużyć.
+        if (BootloopGuard.detect(link.connection).isProtected(packageName)) throw IOException(graph.app.getString(R.string.review_in_use))
+        graph.run(AppCommands.disable(packageName))
+        review.value = AppReview.read(link.connection)
+        graph.message(R.string.review_disabled, graph.labels.name(packageName))
     }
 
     fun enableVerifier() = change(Backdoor.VERIFIER_ON) { !it.verifierOff }
@@ -101,12 +126,17 @@ class SecurityViewModel(graph: AppGraph) : PilotViewModel(graph) {
 }
 
 @Composable
-fun SecurityScreen(onBack: () -> Unit) {
+fun SecurityScreen(navigator: Navigator) {
+    val graph = LocalGraph.current
+    val onBack = navigator::back
     val model = pilotViewModel { SecurityViewModel(it) }
     val state by model.state.collectAsStateWithLifecycle()
     val scan by model.scan.collectAsStateWithLifecycle()
     val progress by model.progress.collectAsStateWithLifecycle()
     val threats by model.threats.collectAsStateWithLifecycle()
+    val review by model.review.collectAsStateWithLifecycle()
+    val names by graph.labels.names.collectAsStateWithLifecycle()
+    var chosen by remember { mutableStateOf<ReviewedApp?>(null) }
     var restoring by remember { mutableStateOf<Backdoor.Finding?>(null) }
     val isOffline = rememberLink() == null
     Column(Modifier.fillMaxSize()) {
@@ -119,6 +149,7 @@ fun SecurityScreen(onBack: () -> Unit) {
                 return@ScreenList
             }
             item { Verdict(threats, scan, { model.secure() }) }
+            if (!s.servers.isNullOrEmpty()) item { Banner(t(R.string.servers_found), text = t(R.string.servers_found_text, s.servers.joinToString()), tone = Tone.ERROR) }
             items(threats, key = { it.packageName }) { finding -> FindingCard(finding) { restoring = finding } }
             if (threats.isNotEmpty()) item { PillButton(t(R.string.security_share), { model.share() }, Modifier.fillMaxWidth(), Icons.drawable.ic_share) }
             item {
@@ -133,10 +164,26 @@ fun SecurityScreen(onBack: () -> Unit) {
             }
 
             item { SectionTitle(t(R.string.security_more)) }
+            if (s.servers.isNullOrEmpty()) item {
+                ListRow(t(if (s.servers == null) R.string.servers_unknown else R.string.servers_none), subtitle = t(R.string.servers_text), leading = { IconTile(Icons.drawable.ic_lan) })
+            }
             if (s.verifierOff) item {
                 Banner(t(R.string.verifier_off), text = t(R.string.verifier_off_text), tone = Tone.WARNING, actions = { PillButton(t(R.string.verifier_on), { model.enableVerifier() }, primary = true) })
             } else item { ListRow(t(R.string.verifier_ok), leading = { IconTile(Icons.drawable.ic_verified_user_fill) }) }
             item { SwitchRow(t(R.string.safe_dns), s.safeDns, { model.setSafeDns(it) }, subtitle = t(R.string.safe_dns_text)) }
+
+            item { SectionTitle(t(R.string.review_title)) }
+            when (val apps = review) {
+                null -> item { SkeletonRows(2) }
+                else -> {
+                    item { Text(t(if (apps.isEmpty()) R.string.review_empty else R.string.review_text), Modifier.padding(horizontal = 8.dp), style = MaterialTheme.typography.bodyMedium, color = PilotColors.onSurfaceVariant) }
+                    if (apps.isNotEmpty()) item {
+                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            apps.forEachIndexed { i, app -> ListRow(graph.labels.name(app.packageName, names), subtitle = app.summary(), shape = groupShape(i, apps.size), onClick = { chosen = app }, trailing = { PilotIcon(Icons.drawable.ic_chevron_right, null) }) }
+                        }
+                    }
+                }
+            }
 
             if (threats.isNotEmpty()) {
                 item { SectionTitle(t(R.string.security_you)) }
@@ -151,10 +198,47 @@ fun SecurityScreen(onBack: () -> Unit) {
             }
         }
     }
+    chosen?.let { app ->
+        PilotSheet({ chosen = null }, graph.labels.name(app.packageName, names)) {
+            Text(app.packageName, style = MaterialTheme.typography.bodySmall, color = PilotColors.onSurfaceVariant)
+            app.powers.forEach { Bullet(Icons.drawable.ic_info, t(it.detail)) }
+            Text(t(R.string.review_advice), style = MaterialTheme.typography.bodyMedium)
+            PillButton(t(R.string.disable), { chosen = null; model.disable(app.packageName) }, Modifier.fillMaxWidth(), Icons.drawable.ic_block, primary = true)
+            PillButton(t(R.string.permissions), { chosen = null; navigator.open(Route.Permissions(app.packageName)) }, Modifier.fillMaxWidth(), Icons.drawable.ic_shield)
+        }
+    }
     restoring?.let { finding ->
         ConfirmDialog(t(R.string.security_restore), t(R.string.security_restore_text, finding.packageName), t(R.string.security_restore), t(R.string.cancel), { model.restore(finding) }, { restoring = null }, danger = true)
     }
 }
+
+@Composable
+private fun ReviewedApp.summary(): String {
+    val list = powers.map { t(it.text) } + if (fromStore) emptyList() else listOf(t(R.string.review_sideloaded))
+    return list.joinToString(" · ")
+}
+
+@get:StringRes
+private val Power.text: Int
+    get() = when (this) {
+        Power.ACCESSIBILITY -> R.string.power_accessibility
+        Power.ADMIN -> R.string.power_admin
+        Power.VPN -> R.string.power_vpn
+        Power.INSTALL -> R.string.power_install
+        Power.NOTIFICATIONS -> R.string.power_notifications
+        Power.OVERLAY -> R.string.power_overlay
+    }
+
+@get:StringRes
+private val Power.detail: Int
+    get() = when (this) {
+        Power.ACCESSIBILITY -> R.string.power_accessibility_text
+        Power.ADMIN -> R.string.power_admin_text
+        Power.VPN -> R.string.power_vpn_text
+        Power.INSTALL -> R.string.power_install_text
+        Power.NOTIFICATIONS -> R.string.power_notifications_text
+        Power.OVERLAY -> R.string.power_overlay_text
+    }
 
 @Composable
 private fun Verdict(threats: List<Backdoor.Finding>, scan: Backdoor.Scan?, onSecure: () -> Unit) {
@@ -168,7 +252,7 @@ private fun Verdict(threats: List<Backdoor.Finding>, scan: Backdoor.Scan?, onSec
         threats.isNotEmpty() -> {
             // Uruchomiony mimo wyłączenia: proces sprzed zmiany kończy dopiero restart.
             val running = threats.any { it.isRunning }
-            val partly = threats.any { it.state == Backdoor.State.DISABLED }
+            val partly = threats.any { it.state == Backdoor.State.REMOVED }
             Banner(
                 t(R.string.security_secured), text = t(if (running) R.string.security_running else if (partly) R.string.security_partly else R.string.security_secured_text),
                 tone = if (running) Tone.WARNING else Tone.INFO, icon = Icons.drawable.ic_shield,
@@ -194,6 +278,6 @@ private fun FindingCard(finding: Backdoor.Finding, onRestore: () -> Unit) = Pilo
         )
         Text(finding.sample?.let { t(R.string.finding_known, it) } ?: t(R.string.finding_name_only), style = MaterialTheme.typography.bodyMedium)
         SelectionContainer { Text(listOfNotNull(finding.app.path, finding.sha256).joinToString("\n"), style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        if (finding.state != Backdoor.State.ACTIVE) Row { PillButton(t(R.string.security_restore), onRestore) }
+        if (finding.state == Backdoor.State.DISABLED) Row { PillButton(t(R.string.security_restore), onRestore) }
     }
 }

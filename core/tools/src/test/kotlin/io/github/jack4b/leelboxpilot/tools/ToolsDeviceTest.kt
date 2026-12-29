@@ -129,19 +129,41 @@ class ToolsDeviceTest {
         val app = AppCatalog.list(c).first { it.isSystem && it.isEnabled && it.isInstalled && it.packageName in setOf("com.android.printspooler", "com.google.android.play.games", "com.google.android.videos", "com.android.wallpaperbackup", "com.google.android.tts") }
         val names = setOf(app.packageName)
         try {
-            assertEquals(Backdoor.State.REMOVED, Backdoor.secure(c, app.packageName))
-            Backdoor.quick(c, names).single().let { assertEquals(Backdoor.State.REMOVED, it.state); assertFalse(it.isRunning); assertTrue(it.sha256 != null) }
+            assertEquals(Backdoor.State.DISABLED, Backdoor.secure(c, app.packageName))
+            Backdoor.quick(c, names).single().let { assertEquals(Backdoor.State.DISABLED, it.state); assertFalse(it.isRunning); assertTrue(it.sha256 != null) }
+            // Na tym opiera się wybór samego wyłączenia: odinstalowanie je kasuje.
+            c.shell(AppCommands.uninstallKeepingData(app.packageName))
+            c.shell(AppCommands.restore(app.packageName))
+            assertEquals(Backdoor.State.ACTIVE, Backdoor.quick(c, names).single().state)
+            c.shell(AppCommands.uninstallKeepingData(app.packageName))
+            assertEquals(Backdoor.State.DISABLED, Backdoor.secure(c, app.packageName))
         } finally {
             assertEquals(Backdoor.State.ACTIVE, Backdoor.restore(c, app.packageName))
         }
         assertEquals(app, AppCatalog.list(c).single { it.packageName == app.packageName })
 
+        assertEquals("połączenia da się odczytać", emptyList<String>(), Backdoor.parseConnections(c.shell(Backdoor.CONNECTIONS).stdout))
         val before = c.shell("settings get global package_verifier_user_consent").stdout.trim()
         c.shell("settings put global package_verifier_user_consent -1")
         assertTrue(Backdoor.isVerifierOff(c.shell(Backdoor.VERIFIER_STATE).stdout))
         assertTrue(c.shell(Backdoor.VERIFIER_ON).isSuccess)
         assertFalse(Backdoor.isVerifierOff(c.shell(Backdoor.VERIFIER_STATE).stdout))
         if (before == "null") c.shell("settings delete global package_verifier_user_consent") else c.shell("settings put global package_verifier_user_consent $before")
+    }
+
+    @Test fun `przeglad uprawnien aplikacji`() = withDevice { c ->
+        val probe = "com.example.probe"
+        fun found(apps: List<ReviewedApp>) = apps.firstOrNull { it.packageName == probe }?.powers.orEmpty()
+        c.shell("cmd appops set --user 0 $probe SYSTEM_ALERT_WINDOW allow; cmd appops set --user 0 $probe REQUEST_INSTALL_PACKAGES allow")
+        try {
+            val apps = AppReview.read(c)
+            println("Przegląd: $apps")
+            assertTrue("$apps", Power.OVERLAY in found(apps))
+            assertFalse("z ADB, a nie ze sklepu", apps.first { it.packageName == probe }.fromStore)
+        } finally {
+            c.shell("cmd appops reset --user 0 $probe")
+        }
+        assertFalse(Power.OVERLAY in found(AppReview.read(c)))
     }
 
     @Test fun `opcje programisty`() = withDevice { c ->
