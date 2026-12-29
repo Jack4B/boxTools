@@ -10,16 +10,18 @@ import java.security.Signature
 import java.security.cert.CertificateFactory
 import java.security.cert.X509Certificate
 import java.security.interfaces.RSAPrivateCrtKey
+import java.security.interfaces.RSAPrivateKey
 import java.security.interfaces.RSAPublicKey
 import java.security.spec.PKCS8EncodedKeySpec
+import java.security.spec.RSAKeyGenParameterSpec
 import java.security.spec.RSAPublicKeySpec
 import java.util.Base64
 
 /** Klucz RSA 2048, którym telefon przedstawia się przystawce. */
-class AdbKey private constructor(val privateKey: RSAPrivateCrtKey) {
+class AdbKey internal constructor(val privateKey: RSAPrivateKey) {
 
     val publicKey: RSAPublicKey = KeyFactory.getInstance("RSA")
-        .generatePublic(RSAPublicKeySpec(privateKey.modulus, privateKey.publicExponent)) as RSAPublicKey
+        .generatePublic(RSAPublicKeySpec(privateKey.modulus, publicExponent(privateKey))) as RSAPublicKey
 
     /** Certyfikat self-signed do TLS. Przystawka porównuje tylko zawarty w nim klucz publiczny. */
     val certificate: X509Certificate by lazy { SelfSignedCertificate.create(this) }
@@ -62,8 +64,20 @@ class AdbKey private constructor(val privateKey: RSAPrivateCrtKey) {
 
         fun decode(pkcs8: ByteArray): AdbKey {
             val key = KeyFactory.getInstance("RSA").generatePrivate(PKCS8EncodedKeySpec(pkcs8))
-            require(key is RSAPrivateCrtKey && key.modulus.bitLength() == 2048) { "Oczekiwano klucza RSA 2048" }
+            require(key is RSAPrivateKey && key.modulus.bitLength() == 2048) { "Oczekiwano klucza RSA 2048" }
             return AdbKey(key)
+        }
+
+        /**
+         * Android 12 i starsze odczytują klucz bez wykładnika publicznego. Wszystkie nasze klucze mają 65537,
+         * a próba na jednej liczbie pokazuje, czy na pewno pasuje do klucza prywatnego.
+         */
+        private fun publicExponent(key: RSAPrivateKey): BigInteger {
+            if (key is RSAPrivateCrtKey) return key.publicExponent
+            val exponent = RSAKeyGenParameterSpec.F4
+            val probe = BigInteger.valueOf(2)
+            require(probe.modPow(key.privateExponent, key.modulus).modPow(exponent, key.modulus) == probe) { "Nieznany wykładnik klucza RSA" }
+            return exponent
         }
 
         internal fun encodeAndroidPublicKey(key: RSAPublicKey): ByteArray {

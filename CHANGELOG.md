@@ -25,6 +25,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), wersje: [SemVe
 - Lista ekranów głównych nie pokazuje już kreatora konfiguracji, bo wybrany zostawiłby TV w kreatorze.
 - Na Androidzie 16 lista ekranów głównych nie pokazuje już składnika, który system sam uśpił.
 - Polskie litery wpisywane szybko na przeciążonym TV rzadziej zamieniają się miejscami.
+- Na telefonie z Androidem 12 działa łączenie przez ADB i Wi-Fi oraz parowanie kodem.
 - Pilot przez Wi-Fi nie łączy się bez końca, gdy usługa pilota na TV się zacięła.
 
 ## [1.2.1]

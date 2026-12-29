@@ -81,7 +81,7 @@ internal object Ed25519 {
     val L: BigInteger = BigInteger.ONE.shiftLeft(252) + BigInteger("27742317777372353535851937790883648493")
     private val D = (BigInteger.valueOf(-121665) * BigInteger.valueOf(121666).modInverse(P)).mod(P)
     private val D2 = D.shiftLeft(1).mod(P)
-    private val SQRT_M1 = BigInteger.TWO.modPow((P - BigInteger.ONE).shiftRight(2), P)
+    private val SQRT_M1 = BigInteger.valueOf(2).modPow((P - BigInteger.ONE).shiftRight(2), P)
 
     private val IDENTITY = Point(BigInteger.ZERO, BigInteger.ONE, BigInteger.ONE, BigInteger.ZERO)
     val BASE: Point = run {

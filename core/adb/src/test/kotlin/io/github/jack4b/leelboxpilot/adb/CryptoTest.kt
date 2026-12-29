@@ -6,8 +6,13 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.math.BigInteger
 import java.net.InetAddress
 import java.nio.ByteBuffer
+import java.security.KeyFactory
+import java.security.interfaces.RSAPrivateCrtKey
+import java.security.interfaces.RSAPrivateKey
+import java.security.spec.RSAPrivateKeySpec
 import java.util.Base64
 
 class CryptoTest {
@@ -37,6 +42,18 @@ class CryptoTest {
         testKey.certificate.verify(testKey.publicKey)
         testKey.certificate.checkValidity()
         assertEquals(testKey.publicKey, AdbKey.decode(testKey.encoded()).publicKey)
+    }
+
+    /** Android 12 i starsze zwracają klucz bez wykładnika publicznego. */
+    @Test fun `klucz w ubozszej postaci dziala tak samo`() {
+        fun plain(key: AdbKey, privateExponent: BigInteger = key.privateKey.privateExponent) =
+            KeyFactory.getInstance("RSA").generatePrivate(RSAPrivateKeySpec(key.privateKey.modulus, privateExponent)) as RSAPrivateKey
+        assertFalse(plain(testKey) is RSAPrivateCrtKey)
+        val key = AdbKey(plain(testKey))
+        assertEquals(testKey.publicKey, key.publicKey)
+        assertArrayEquals(testKey.sign(ByteArray(20) { 7 }), key.sign(ByteArray(20) { 7 }))
+        key.certificate.verify(testKey.publicKey)
+        assertThrows(IllegalArgumentException::class.java) { AdbKey(plain(testKey, testKey.privateKey.privateExponent - BigInteger.ONE)) }
     }
 
     @Test fun `LanGuard przepuszcza tylko siec lokalna`() {
