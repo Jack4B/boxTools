@@ -88,6 +88,15 @@ class RemoteTest {
         Unit
     }
 
+    @Test fun `zacieta usluga pilota nie wstrzymuje laczenia bez konca`() = runBlocking {
+        FakeTvRemote().use { tv ->
+            val pin = tv.pairPhone()
+            tv.stuck = true
+            val error = withTimeout(20_000) { runCatching { WifiRemote.connect(HOST, key, pin, port = tv.port) }.exceptionOrNull() }
+            assertTrue("$error", error is RemoteClosedException)
+        }
+    }
+
     @Test fun `nigdy poza siec lokalna`() {
         assertThrows(PublicAddressException::class.java) { runBlocking { WifiRemote.connect("8.8.8.8", key, "") } }
         assertThrows(PublicAddressException::class.java) { runBlocking { WifiPairing.start("8.8.8.8", key, "") } }

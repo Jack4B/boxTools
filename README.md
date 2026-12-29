@@ -20,6 +20,7 @@ Uniwersalny pilot do TV boxów z Androidem TV i Google TV. Aplikacja na telefon 
 - **Debloat**: najpierw kopia stanu, potem podgląd poleceń, a na końcu zmiana, którą cofniesz jednym dotknięciem.
 - **Opcje programisty** i ekrany ustawień, których menu przystawki nie pokazuje.
 - **Narzędzia**: konsola QA (logcat, awarie, raport), makra, backup, pamięć i procesy, sieć, kodeki, prywatny DNS, wygaszacz, terminal. Ekran główny możesz zmienić na inny także wtedy, gdy Google TV wymusza swój.
+- **Bezpieczeństwo**: wykrywa fabryczny backdoor XCPE, zatrzymuje go i ostrzega, gdy wróci. [Szczegóły](#fabryczny-backdoor).
 - **Dodatki do włączenia w Ustawieniach**: aktualizacje w tle, Shizuku (aktualizacje bez pytania, terminal telefonu, wyłączenie oszczędzania baterii) i [moduły dla konkretnych boxów](#moduły-urządzeń).
 - Widżety, kafelek w szybkich ustawieniach, motywy (w tym AMOLED), polski i angielski.
 
@@ -95,6 +96,16 @@ Android 12 nie pozwala przez samo ADB wpisać polskich liter ani użyć schowka.
 
 Aplikacja działa na każdym boxie bez modułu. Moduł dodaje funkcje dla jednego modelu, np. skrót do ustawień, które producent ukrył. Moduły włączysz w Ustawienia → Moduły urządzeń, na razie jest tam Leelbox L1. Chcesz moduł dla swojego boxa? [Napisz, czego w nim brakuje](https://github.com/Jack4B/boxTools/issues/new?template=modul.yml).
 
+Moduł Leelbox L1 rozpoznaje ten model po wersji systemu i prowadzi do sprawdzenia opisanego niżej, bo w jego fabrycznym systemie potwierdzono backdoora.
+
+### Fabryczny backdoor
+
+W listopadzie 2026 badacze [opisali backdoora XCPE](https://github.com/synthient/public-research/tree/main/2026/11/Videostrong), który producent umieścił w systemie wielu boxów. Przyjmuje polecenia z internetu i używa domowego łącza do cudzego ruchu.
+
+- Przy każdym połączeniu przez ADB aplikacja sprawdza, czy TV ma znane pakiety tego backdoora. Narzędzia → Bezpieczeństwo porównuje też sumy SHA-256 wszystkich aplikacji z listą 138 znanych plików. Porównanie odbywa się w telefonie.
+- **Zabezpiecz** zatrzymuje backdoora, wyłącza go i odinstalowuje dla użytkownika. Da się to cofnąć, a „Przywróć kopię” i skrypt ratunkowy go nie włączą.
+- Pliku nie da się usunąć z systemu bez roota. Po przywróceniu ustawień fabrycznych backdoor wraca, a nowszej wersji spoza listy aplikacja może nie rozpoznać. Najpewniejsze jest odłączenie takiego boxa od internetu, zmiana haseł z innego urządzenia i zwrot. Dowód dla sprzedawcy udostępnisz z tego samego ekranu.
+
 ### Bezpieczny debloat i ratunek
 
 - Bez kopii bazowej niczego nie wyłączysz. Debloat nigdy nie rusza ekranu głównego, klawiatury, WebView, ustawień ani usług systemu.
@@ -138,6 +149,7 @@ The app is in Polish and English. [Screenshots](#kanapilot) show the Polish vers
 - **Debloat**: a snapshot first, then a preview of the exact commands, then a change you can undo with one tap.
 - **Developer options** and settings screens that the box menu does not show.
 - **Tools**: QA console (logcat, crashes, report), macros, backup, memory and processes, network, codecs, private DNS, screensaver, terminal. You can switch the home screen even when Google TV forces its own.
+- **Security**: finds the XCPE factory backdoor, stops it and warns you if it comes back. [Details](#factory-backdoor).
 - **Extras you can turn on in Settings**: background updates, Shizuku (updates without asking, phone terminal, battery saving off) and [modules for specific boxes](#device-modules).
 - Widgets, a Quick Settings tile, themes including AMOLED.
 
@@ -212,6 +224,16 @@ Android 12 cannot type characters outside its key map or use the clipboard throu
 ### Device modules
 
 The app works on any box without a module. A module adds features for one model, such as a shortcut to settings the manufacturer has hidden. Turn modules on in Settings → Device modules. Leelbox L1 is the only one so far. Want one for your box? [Tell us what it is missing](https://github.com/Jack4B/boxTools/issues/new?template=modul.yml).
+
+The Leelbox L1 module recognizes the model by its system version and leads to the check described below, because the backdoor was confirmed in its factory system.
+
+### Factory backdoor
+
+In November 2026 researchers [described the XCPE backdoor](https://github.com/synthient/public-research/tree/main/2026/11/Videostrong), which the manufacturer placed in the system of many boxes. It takes commands from the internet and uses your home connection for other people's traffic.
+
+- On every ADB connection the app checks whether the TV has the known packages of this backdoor. Tools → Security also compares SHA-256 sums of all apps with a list of 138 known files. The comparison runs on the phone.
+- **Secure** stops the backdoor, disables it and uninstalls it for the user. You can undo this, and neither "Restore snapshot" nor the rescue script turns it back on.
+- The file cannot be removed from the system without root. A factory reset brings the backdoor back, and the app may not recognize a newer version that is not on the list. The safest option is to disconnect such a box from the internet, change passwords from another device and return it. You can share evidence for the seller from the same screen.
 
 ### Safe debloat and recovery
 

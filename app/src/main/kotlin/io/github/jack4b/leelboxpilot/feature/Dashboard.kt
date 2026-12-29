@@ -50,6 +50,7 @@ import io.github.jack4b.leelboxpilot.design.*
 import io.github.jack4b.leelboxpilot.redeploy
 import io.github.jack4b.leelboxpilot.tools.AppCommands
 import io.github.jack4b.leelboxpilot.tools.DiskSpace
+import io.github.jack4b.leelboxpilot.tools.Backdoor
 import io.github.jack4b.leelboxpilot.tools.DeviceModule
 import io.github.jack4b.leelboxpilot.tools.LiveStats
 import io.github.jack4b.leelboxpilot.tools.StatsSample
@@ -156,6 +157,7 @@ fun DashboardScreen(navigator: Navigator, onInstall: () -> Unit) {
     val events by model.events.collectAsStateWithLifecycle()
     val macros by model.macros.collectAsStateWithLifecycle()
     val connected = link as? LinkState.Connected
+    val threats by graph.threats.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
     Column(Modifier.fillMaxSize()) {
@@ -163,6 +165,13 @@ fun DashboardScreen(navigator: Navigator, onInstall: () -> Unit) {
         ScreenList {
             item("device") { DeviceCard(link) { navigator.open(Route.Connect) } }
             if (connected == null) item("offline") { OfflineBanner({ navigator.open(Route.Connect) }) }
+            val active = threats.filter { it.state == Backdoor.State.ACTIVE }
+            if (connected != null && active.isNotEmpty()) item("threat") {
+                val confirmed = active.any { it.sample != null }
+                Banner(t(if (confirmed) R.string.threat_title else R.string.threat_maybe_title), text = t(R.string.threat_text, active.first().packageName), tone = Tone.ERROR, icon = Icons.drawable.ic_shield, actions = {
+                    PillButton(t(R.string.threat_open), { navigator.openOn(Tab.TOOLS, Route.Security) }, primary = true)
+                })
+            }
             if (connected != null && state.needsSnapshot) {
                 item("snapshot") {
                     Banner(t(R.string.snapshot_offer_title), text = t(R.string.snapshot_offer_text), icon = Icons.drawable.ic_shield, actions = {
@@ -175,6 +184,7 @@ fun DashboardScreen(navigator: Navigator, onInstall: () -> Unit) {
                 item(module.id) {
                     val matches = module.matches(connected.link.specs)
                     Banner(t(if (matches) R.string.module_ok else R.string.module_mismatch, module.device), text = t(if (matches) module.hint else R.string.module_mismatch_text), icon = Icons.drawable.ic_info, actions = {
+                        PillButton(t(R.string.tool_security), { navigator.openOn(Tab.TOOLS, Route.Security) })
                         PillButton(t(R.string.developer_options), { navigator.openOn(Tab.TOOLS, Route.System) })
                     })
                 }

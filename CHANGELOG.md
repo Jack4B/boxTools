@@ -2,6 +2,22 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), wersje: [SemVer](https://semver.org/lang/pl/).
 
+## [1.3.0]
+
+### Dodano
+- Bezpieczeństwo (Narzędzia): wykrywa fabryczny backdoor XCPE po nazwie i sumie pliku, zatrzymuje go, wyłącza i odinstalowuje dla użytkownika. Pulpit ostrzega, gdy backdoor działa lub wróci, np. po przywróceniu ustawień fabrycznych.
+- Pełne sprawdzenie porównuje pliki wszystkich aplikacji na TV z listą 138 znanych złośliwych plików.
+- Stan Play Protect z włączeniem jednym dotknięciem i opcjonalne blokowanie złośliwych adresów przez DNS Quad9.
+- Dowód dla sprzedawcy: model, wersja systemu, ścieżka i suma pliku.
+
+### Zmieniono
+- Moduł Leelbox L1 rozpoznaje box po wersji systemu, a nie po ilości pamięci, i prowadzi do sprawdzenia backdoora.
+- „Przywróć kopię” i skrypt ratunkowy nigdy nie włączają backdoora.
+- Debloat chroni usługi Skyworth i Dolby, od których zależą obraz i dźwięk.
+
+### Naprawiono
+- Pilot przez Wi-Fi nie łączy się bez końca, gdy usługa pilota na TV się zacięła.
+
 ## [1.2.2]
 
 ### Naprawiono

@@ -120,6 +120,30 @@ class ToolsDeviceTest {
         assertEquals(before, HomeScreens.read(c))
     }
 
+    @Test fun `sprawdzenie backdoora i zabezpieczenie`() = withDevice { c ->
+        val scan = Backdoor.scan(c)
+        println("Sprawdzone: ${scan.checked}, bez dostępu: ${scan.unreadable}")
+        assertEquals("obraz Google jest czysty", emptyList<Backdoor.Finding>(), scan.findings)
+        assertTrue(scan.unreadable.toString(), scan.checked > 50 && scan.unreadable.isEmpty())
+        // Zwykły pakiet systemowy zamiast backdoora: liczy się to, że zamki działają i dają się cofnąć.
+        val app = AppCatalog.list(c).first { it.isSystem && it.isEnabled && it.isInstalled && it.packageName in setOf("com.android.printspooler", "com.google.android.play.games", "com.google.android.videos", "com.android.wallpaperbackup", "com.google.android.tts") }
+        val names = setOf(app.packageName)
+        try {
+            assertEquals(Backdoor.State.REMOVED, Backdoor.secure(c, app.packageName))
+            Backdoor.quick(c, names).single().let { assertEquals(Backdoor.State.REMOVED, it.state); assertFalse(it.isRunning); assertTrue(it.sha256 != null) }
+        } finally {
+            assertEquals(Backdoor.State.ACTIVE, Backdoor.restore(c, app.packageName))
+        }
+        assertEquals(app, AppCatalog.list(c).single { it.packageName == app.packageName })
+
+        val before = c.shell("settings get global package_verifier_user_consent").stdout.trim()
+        c.shell("settings put global package_verifier_user_consent -1")
+        assertTrue(Backdoor.isVerifierOff(c.shell(Backdoor.VERIFIER_STATE).stdout))
+        assertTrue(c.shell(Backdoor.VERIFIER_ON).isSuccess)
+        assertFalse(Backdoor.isVerifierOff(c.shell(Backdoor.VERIFIER_STATE).stdout))
+        if (before == "null") c.shell("settings delete global package_verifier_user_consent") else c.shell("settings put global package_verifier_user_consent $before")
+    }
+
     @Test fun `opcje programisty`() = withDevice { c ->
         suspend fun state() = DeveloperOptions.parse(c.shell(DeveloperOptions.STATE, 60_000).stdout)
         val before = state()

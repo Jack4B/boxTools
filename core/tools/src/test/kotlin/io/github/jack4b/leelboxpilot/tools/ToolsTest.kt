@@ -24,7 +24,8 @@ class ParsersTest {
         assertEquals("12", specs.androidRelease)
         assertEquals(3044340L * 1024, specs.ramBytes)
         assertFalse(DeviceModule.LEELBOX_L1.matches(specs))
-        assertTrue(DeviceModule.LEELBOX_L1.matches(specs.copy(abis = listOf("armeabi-v7a", "armeabi"), ramBytes = 3_900_000_000)))
+        assertFalse("ta sama płytka, inna marka", DeviceModule.LEELBOX_L1.matches(specs.copy(fingerprint = "MECOOL/HPR311-MECOOL/RMQ:12/STTB.220726.001/C1.0.8_20250325:user/release-keys")))
+        assertTrue(DeviceModule.LEELBOX_L1.matches(specs.copy(fingerprint = "Leelbox/HPR322-Leelbox/RMQ:12/STTB.220726.001/C1.0.8_20250325:user/release-keys")))
         // Brak danych nie może udawać poprawnych wartości.
         assertEquals(0, DeviceSpecs.parse("", "", "", "").sdk)
     }

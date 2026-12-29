@@ -15,6 +15,7 @@ private class Tool(val title: Int, val text: Int, val icon: Int, val route: Rout
 
 private val TOOLS = listOf(
     Tool(R.string.tool_debloat, R.string.tool_debloat_text, Icons.drawable.ic_cleaning_services, Route.Debloat),
+    Tool(R.string.tool_security, R.string.tool_security_text, Icons.drawable.ic_shield, Route.Security),
     Tool(R.string.tool_qa, R.string.tool_qa_text, Icons.drawable.ic_bug_report, Route.Qa()),
     Tool(R.string.tool_macros, R.string.tool_macros_text, Icons.drawable.ic_bolt, Route.Macros),
     Tool(R.string.tool_backup, R.string.tool_backup_text, Icons.drawable.ic_settings_backup_restore, Route.Backup),

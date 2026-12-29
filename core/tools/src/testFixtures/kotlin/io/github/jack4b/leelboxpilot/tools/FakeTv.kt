@@ -20,6 +20,9 @@ class FakeTv(auth: FakeAdbd.Auth = FakeAdbd.Auth.NONE, private val serial: Strin
             "secure/screensaver_components" to "com.google.android.apps.tv.dreamx/.service.Backdrop", "global/window_animation_scale" to "1.0",
         ),
     )
+    /** Pakiet z plikiem o tej sumie, jak backdoor w fabrycznym systemie. */
+    @Volatile var backdoor: Pair<String, String>? = null
+    private val factoryApp get() = backdoor?.let { "\npackage:/system/priv-app/app_xcpe_preset/app_xcpe_preset.apk=${it.first} versionCode:12 uid:1000" }.orEmpty()
     private val ticks = AtomicInteger()
     val adbd = FakeAdbd(auth, shell = ::reply)
 
@@ -68,8 +71,12 @@ class FakeTv(auth: FakeAdbd.Auth = FakeAdbd.Auth.NONE, private val serial: Strin
             command == "cat /proc/net/dev" -> "eth0: ${load * 2_400_000L} 0 0 0 0 0 0 0 ${load * 310_000L} 0 0 0 0 0 0 0"
             command.startsWith("pm list packages -d") -> disabled.joinToString("\n") { "package:$it" }
             command.startsWith("pm list packages -3") -> fixture("pkgs3")
-            command.startsWith("pm list packages -u") -> fixture("pkgsu") + USER_APPS
-            command.startsWith("pm list packages") -> packages(fixture("pkgs") + USER_APPS) { it !in removed }
+            command.startsWith("pm list packages -u") -> fixture("pkgsu") + USER_APPS + factoryApp
+            command.startsWith("pm list packages") -> packages(fixture("pkgs") + USER_APPS + factoryApp) { it !in removed }
+            command.startsWith("sha256sum ") -> Regex("'(/[^']+)'").findAll(command).joinToString("\n") { m ->
+                "${if ("app_xcpe_preset" in m.groupValues[1]) backdoor!!.second else "0".repeat(64)}  ${m.groupValues[1]}"
+            }
+            command == "ps -A -o NAME" -> "NAME\nsystem_server\n" + backdoor?.first?.takeIf { it !in disabled }?.let { "$it:push" }.orEmpty()
             command == AppCatalog.DISK_STATS -> "Package Names: [\"com.example.tvsample\",\"com.example.probe\"]\nApp Sizes: [84200000,1200000]\nApp Data Sizes: [31000000,20000]\nCache Sizes: [12500000,0]"
             command.startsWith("dumpsys package ") -> fixture("dumpsys-package")
             command.startsWith("dumpsys activity exit-info") -> fixture("exitinfo")

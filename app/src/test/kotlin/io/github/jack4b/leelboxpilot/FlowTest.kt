@@ -107,6 +107,25 @@ class FlowTest : ScreenTest() {
         assertTrue(tv.disabled.isEmpty())
     }
 
+    @Test fun `backdoor widac na pulpicie i da sie go zatrzymac`() {
+        tv.backdoor = "com.oemservice" to "7316469fd5b9fa633d9474a14b72716b9ceb4bbf656725ab79409da608eda2be"
+        start()
+        waitText("Na tym boxie działa znany backdoor"); shot("backdoor-pulpit")
+        click("Sprawdź i zabezpiecz")
+        waitText("Zgodny ze znaną próbką"); shot("backdoor-wykryty")
+        click("Zabezpiecz")
+        waitText("Backdoor zatrzymany"); shot("backdoor-zatrzymany")
+        assertTrue("com.oemservice" in tv.disabled && "com.oemservice" in tv.removed)
+        click("Pulpit")
+        compose.waitUntil(15_000) { compose.onAllNodes(hasText("Na tym boxie działa znany backdoor")).fetchSemanticsNodes().isEmpty() }
+    }
+
+    @Test fun `czysty box po pelnym sprawdzeniu`() {
+        start("Narzędzia", "Bezpieczeństwo")
+        waitText("Nie znaleziono znanego backdoora"); click("Sprawdź wszystkie pliki")
+        waitText("Sprawdzone aplikacje"); shot("bezpieczenstwo-czysto")
+    }
+
     @Test fun `zmiana motywu dziala od razu i zostaje`() {
         start()
         for (mode in listOf(ThemeMode.LIGHT, ThemeMode.AMOLED)) {

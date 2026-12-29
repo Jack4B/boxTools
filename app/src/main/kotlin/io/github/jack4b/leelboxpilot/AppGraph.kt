@@ -34,15 +34,18 @@ import io.github.jack4b.leelboxpilot.data.WifiState
 import io.github.jack4b.leelboxpilot.remote.WifiPairing
 import io.github.jack4b.leelboxpilot.remote.WifiRemote
 import io.github.jack4b.leelboxpilot.data.TvLink
+import io.github.jack4b.leelboxpilot.tools.Backdoor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
@@ -153,11 +156,24 @@ class AppGraph(
     val elevated by lazy { Elevated(app) }
     val updates = Updates(this)
 
+    /** Znane backdoory na połączonym boxie. Pulpit i ekran bezpieczeństwa pokazują ten sam wynik. */
+    val threats = MutableStateFlow<List<Backdoor.Finding>>(emptyList())
+
     /** Czy widać któryś ekran aplikacji. Aktualizacja w tle wtedy czeka. */
     @Volatile var isVisible = false
 
     init {
         // Utratę połączenia widać na ekranie pilota, a brakujący klawisz po prostu nic by nie zrobił.
+        scope.launch {
+            link.state.map { (it as? LinkState.Connected)?.link }.distinctUntilChanged().collectLatest { link ->
+                threats.value = emptyList()
+                try {
+                    if (link != null) threats.value = Backdoor.quick(link.connection)
+                } catch (_: IOException) {
+                    // Zerwane połączenie: sprawdzimy po następnym.
+                }
+            }
+        }
         scope.launch { input.failures.filterIsInstance<MissingKeyException>().collect { message(R.string.key_missing) } }
     }
 

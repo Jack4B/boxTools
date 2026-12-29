@@ -289,6 +289,7 @@ class WifiRemote private constructor(private val socket: Socket, private val inp
 
         /** TV odzywa się co 5 s. Trzy opuszczone pytania oznaczają zerwane połączenie. */
         private const val SILENCE_MS = 16_000
+        private const val START_MS = 15_000L
 
         /** Tyle po klawiszu TV potrzebuje, żeby np. przejść do innego pola. */
         private const val SETTLE_MS = 200L
@@ -325,7 +326,8 @@ class WifiRemote private constructor(private val socket: Socket, private val inp
             }
             thread(name = "wifi-remote", isDaemon = true) { remote.readLoop() }
             try {
-                remote.started.await()
+                // Pytania „czy jesteś” podtrzymują połączenie także wtedy, gdy usługa pilota na TV się zacięła.
+                withTimeoutOrNull(START_MS) { remote.started.await() } ?: throw RemoteClosedException("Usługa pilota na TV nie odpowiada")
             } catch (e: Throwable) {
                 remote.close()
                 // W TLS 1.3 odrzucenie certyfikatu telefonu widać dopiero przy pierwszym odczycie.

@@ -27,6 +27,8 @@ class FakeTvRemote(private val key: AdbKey = AdbKey.generate()) : Closeable {
         private set
     @Volatile var pongs = 0
         private set
+    /** Usługa odpowiada na poziomie sieci, ale nie uruchamia sterowania. */
+    @Volatile var stuck = false
     @Volatile private var client: SSLSocket? = null
     private val pairing = server({ true }, ::pair)
     // Prawdziwe TV odrzuca obcy telefon już w uścisku TLS.
@@ -111,7 +113,7 @@ class FakeTvRemote(private val key: AdbKey = AdbKey.generate()) : Closeable {
         while (true) {
             val m = socket.inputStream.readMessage()
             if (1 in m) socket.send { message(2) {} }
-            if (2 in m) {
+            if (2 in m && !stuck) {
                 socket.send { message(40) { int(1, 1) } }
                 socket.send { message(50) { int(6, 100); int(7, 15) } }
                 socket.send { message(20) { message(1) { int(1, 4); string(12, "com.example.probe") }; message(2) { int(1, counter); string(2, screen); string(6, "Szukaj") } } }

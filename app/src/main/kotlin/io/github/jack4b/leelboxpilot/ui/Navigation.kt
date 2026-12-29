@@ -85,6 +85,7 @@ sealed interface Route : NavKey {
     @Serializable data object Network : Route
     @Serializable data object Codecs : Route
     @Serializable data object System : Route
+    @Serializable data object Security : Route
 }
 
 enum class Tab(val route: Route, val label: Int, val icon: Int, val selectedIcon: Int) {
@@ -181,6 +182,7 @@ fun PilotUi(incoming: Flow<Incoming>, startTab: Tab = Tab.DASHBOARD) {
         entry<Route.Network> { NetworkScreen(navigator::back) }
         entry<Route.Codecs> { CodecsScreen(navigator::back) }
         entry<Route.System> { SystemScreen(navigator::back) }
+        entry<Route.Security> { SecurityScreen(navigator::back) }
     }
     val entries = stacks.mapValues { (_, stack) ->
         rememberDecoratedNavEntries(stack, listOf(rememberSaveableStateHolderNavEntryDecorator(), rememberViewModelStoreNavEntryDecorator()), provider)

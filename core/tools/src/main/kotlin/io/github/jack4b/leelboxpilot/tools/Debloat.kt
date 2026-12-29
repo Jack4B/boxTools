@@ -64,7 +64,7 @@ class BootloopGuard(private val inUse: Set<String> = emptySet()) {
             // Nakładki konfiguracji: bez nich system traci ustawienia producenta.
             ".*(auto_generated_rro|\\.overlay\\.|\\.resoverlay).*", ".*\\.overlay",
             // Aktualizacje systemu i sterowniki producenta układu.
-            ".*\\.(ota|fota|systemupdate|systemupdater|updater|upgrade)(\\..*)?", "com\\.(realtek|rtk|leelbox|droidlogic|amlogic|rockchip|softwinner|allwinner|mediatek|hisilicon|broadcom|nvidia|unisoc)\\..*",
+            ".*\\.(ota|fota|systemupdate|systemupdater|updater|upgrade)(\\..*)?", "com\\.(sdt|dolby|realtek|rtk|leelbox|droidlogic|amlogic|rockchip|softwinner|allwinner|mediatek|hisilicon|broadcom|nvidia|unisoc)\\..*",
         ).map(::Regex)
 
         /** Pakiety używane w tej chwili: ekran główny, klawiatura, WebView, dostawca wygaszacza. */
@@ -144,7 +144,8 @@ data class Snapshot(
     /** Polecenia, które doprowadzą [current] do stanu z migawki. Tylko stan pakietów; dane aplikacji nie wracają. */
     fun restorePlan(current: List<InstalledApp>): List<PlannedCommand> {
         val now = current.associateBy { it.packageName }
-        return packages.flatMap { then ->
+        // Kopia sprzed zabezpieczenia pamięta backdoora jako włączonego.
+        return packages.filter { it.packageName !in Backdoor.PACKAGES }.flatMap { then ->
             val p = then.packageName
             val present = now[p]
             buildList {
@@ -181,7 +182,7 @@ object RescueScript {
      * nie wiadomo, jaki on jest; włączenie już włączonego pakietu nic nie zmienia.
      */
     private fun packages(snapshot: Snapshot, touched: Set<String>) =
-        snapshot.packages.filter { it.isInstalled && it.isEnabled && (touched.isEmpty() || it.packageName in touched) }.map { Shell.pkg(it.packageName) }
+        snapshot.packages.filter { it.isInstalled && it.isEnabled && it.packageName !in Backdoor.PACKAGES && (touched.isEmpty() || it.packageName in touched) }.map { Shell.pkg(it.packageName) }
 
     fun shell(snapshot: Snapshot, touched: Set<String> = emptySet()): String = buildString {
         appendLine("#!/bin/sh")
