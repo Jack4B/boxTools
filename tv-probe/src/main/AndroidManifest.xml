@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Android odbiera te zgody aplikacjom, które o nie nie proszą. Sprawdza je test przeglądu uprawnień. -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
     <application android:label="Probe" android:theme="@android:style/Theme.NoTitleBar">
         <activity android:name=".Main" android:exported="true">
             <intent-filter>

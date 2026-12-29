@@ -20,6 +20,11 @@ class FakeAdbd(
     port: Int = 0,
     private val shell: (String) -> ShellResult = { ShellResult(0, "echo:$it", "") },
 ) : Closeable {
+    private companion object {
+        /** Inne polecenia `exec:` milczą, żeby test mógł zerwać połączenie w trakcie. */
+        const val PACKAGE_MANAGER = "exec:cmd package "
+    }
+
     enum class Auth { NONE, KNOWN, APPROVE, REJECT, TLS, TLS_UNKNOWN }
 
     private val server = ServerSocket(port, 5, InetAddress.getLoopbackAddress())
@@ -105,7 +110,7 @@ class FakeAdbd(
                         // Celowo tnie na małe ramki, żeby sprawdzić składanie po stronie klienta.
                         credits[stream.local] = ArrayDeque(body.toList().chunked(maxOf(7, body.size / 20)).map { it.toByteArray() })
                         pump(stream, credits, streams) { c, a, b, d -> send(c, a, b, d) }
-                    } else if (service.startsWith("exec:")) {
+                    } else if (service.startsWith(PACKAGE_MANAGER)) {
                         stream.left = if ("install-write" in service) Regex("-S (\\d+)").find(service)!!.groupValues[1].toLong() else 0
                         if (stream.left == 0L) exec(stream)
                     }
@@ -114,7 +119,7 @@ class FakeAdbd(
                 AdbMessage.WRTE -> {
                     val stream = streams[m.arg1] ?: continue
                     send(AdbMessage.OKAY, stream.local, stream.remote)
-                    if (stream.service.startsWith("exec:")) {
+                    if (stream.service.startsWith(PACKAGE_MANAGER)) {
                         stream.left -= m.payload.size
                         if (stream.left == 0L) exec(stream)
                     }

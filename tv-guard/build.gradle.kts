@@ -36,6 +36,7 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+    testOptions { unitTests.isIncludeAndroidResources = true }
     packaging {
         resources.excludes += setOf("/META-INF/{AL2.0,LGPL2.1}", "/META-INF/versions/9/OSGI-INF/**", "DebugProbesKt.bin")
     }
@@ -52,4 +53,7 @@ android {
 
 dependencies {
     implementation(project(":core:adb"))
+    testImplementation(libs.junit)
+    testImplementation(libs.robolectric)
+    testImplementation(testFixtures(project(":core:tools")))
 }

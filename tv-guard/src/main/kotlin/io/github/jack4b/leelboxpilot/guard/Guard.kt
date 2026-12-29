@@ -43,9 +43,10 @@ object Guard {
 
     /**
      * @param force łączy się z adbd także wtedy, gdy nie ma czego wyłączać
+     * @param port inny tylko w testach
      * @param ask może wywołać na TV pytanie o zgodę mimo wcześniejszej odmowy
      */
-    suspend fun check(context: Context, force: Boolean, ask: Boolean): Result = withContext(Dispatchers.IO) {
+    suspend fun check(context: Context, force: Boolean, ask: Boolean, port: Int = AdbConnection.DEFAULT_PORT): Result = withContext(Dispatchers.IO) {
         single.withLock {
             if (packages(context).isEmpty()) return@withLock Result.IDLE
             val state = context.getSharedPreferences("state", Context.MODE_PRIVATE)
@@ -59,7 +60,7 @@ object Guard {
                 // Pytanie przy drugim połączeniu oznacza, że zgody nie zapamiętano.
                 for (attempt in 1..if (ask) 3 else 1) {
                     var asked = false
-                    AdbConnection.connect("127.0.0.1", AdbConnection.DEFAULT_PORT, key(context), noTls(), "Kanapilot", { asked = true }).use { c ->
+                    AdbConnection.connect("127.0.0.1", port, key(context), noTls(), "Kanapilot", { asked = true }).use { c ->
                         val commands = returned(context).map { "pm disable-user --user 0 $it && am force-stop $it" } +
                             "settings put global $SEEN \$(date +%s)"
                         c.shell(commands.joinToString("; "))

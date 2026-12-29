@@ -23,7 +23,8 @@ final class TextTyper {
 
     private boolean lastWasPaste;
     private long lastEnd;
-    private long lastDuration;
+    /** Czas obsługi klawisza, który maleje stopniowo: jedno szybkie zdarzenie nie znaczy, że TV przestał zwalniać. */
+    private long recentDuration;
 
     TextTyper(Input input, Clipboard clipboard) {
         this.input = input;
@@ -61,7 +62,7 @@ final class TextTyper {
      */
     private void settle(boolean paste) throws InterruptedException {
         if (paste != lastWasPaste) {
-            long pause = Math.max(MIN_SETTLE_MS, Math.min(MAX_SETTLE_MS, lastDuration * 8));
+            long pause = Math.max(MIN_SETTLE_MS, Math.min(MAX_SETTLE_MS, recentDuration * 8));
             long left = lastEnd + pause - SystemClock.uptimeMillis();
             if (left > 0) {
                 Thread.sleep(left);
@@ -74,7 +75,7 @@ final class TextTyper {
         long start = SystemClock.uptimeMillis();
         boolean delivered = input.inject(event, Input.WAIT_FOR_FINISH);
         lastEnd = SystemClock.uptimeMillis();
-        lastDuration = lastEnd - start;
+        recentDuration = Math.max(lastEnd - start, recentDuration * 3 / 4);
         return delivered;
     }
 

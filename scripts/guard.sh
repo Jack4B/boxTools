@@ -8,7 +8,7 @@ is_off() { tv "pm list packages -d --user 0" | grep -qx "package:$target"; }
 seen() { tv "settings get global kanapilot_guard_seen"; }
 fail() {
   echo "::error::$1"
-  tv "dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'; settings get global kanapilot_guard; getprop | grep -i adb; netstat -ltn; dumpsys jobscheduler | grep -A12 $guard | head -60; logcat -d | grep -iE 'leelboxpilot.guard|AdbDebugging|adbd' | tail -40" || true
+  tv "dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'; settings get global kanapilot_guard; getprop | grep -i adb; netstat -ltn; dumpsys jobscheduler | grep -A12 $guard | head -60; logcat -d | grep -iE 'leelboxpilot.guard|AdbDebugging|AndroidRuntime: ' | tail -40" || true
   exit 1
 }
 wait_off() { for _ in $(seq 1 "$1"); do is_off && return 0; sleep 2; done; return 1; }
@@ -25,8 +25,10 @@ for keys in "23 20 21 23" "23 20 22 23" "20 23 20 23" "20 23 20 22 23" "61 62 61
   sleep 2
   for key in $keys; do tv "input keyevent $key"; sleep 1; done
   sleep 5
+  if tv "logcat -d -b crash" | grep -q "Process: $guard"; then tv "logcat -d -b crash" | tail -40; fail "Strażnik się zamknął"; fi
   # Drugie pytanie znaczy, że klawisze nie zaznaczyły „Zawsze zezwalaj”.
   if [ "$(seen)" != null ] && ! tv "dumpsys window | grep mCurrentFocus" | grep -q UsbDebugging; then approved=1; break; fi
+  adb -s "$serial" exec-out screencap -p > "emulator-zgoda-${keys// /-}.png" || true
   tv "input keyevent 4"
 done
 [ -n "${approved:-}" ] || fail "Nie udało się zatwierdzić strażnika"

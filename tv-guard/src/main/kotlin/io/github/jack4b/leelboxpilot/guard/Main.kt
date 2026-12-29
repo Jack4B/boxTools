@@ -13,7 +13,8 @@ import kotlinx.coroutines.launch
 
 /** Jedyny ekran: stan strażnika i ponowna próba. */
 class Main : Activity() {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    // Bez Dispatchers.Main: wymagałby osobnej biblioteki, a do pokazania wyniku wystarczy runOnUiThread.
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var check: Job? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -26,19 +27,20 @@ class Main : Activity() {
 
     private fun run() {
         if (check?.isActive == true) return
+        val status = findViewById<TextView>(R.id.status)
+        status.setText(R.string.checking)
         check = scope.launch {
-            val status = findViewById<TextView>(R.id.status)
-            status.setText(R.string.checking)
             val result = Guard.check(this@Main, force = true, ask = true)
             if (result != Guard.Result.IDLE) CheckJob.schedule(this@Main, now = false)
-            status.setText(when (result) {
+            val text = when (result) {
                 Guard.Result.OK -> R.string.ok
                 Guard.Result.IDLE -> R.string.idle
                 Guard.Result.NO_ADB -> R.string.no_adb
                 Guard.Result.NOT_ALLOWED -> R.string.not_allowed
                 Guard.Result.NOT_REMEMBERED -> R.string.not_remembered
                 Guard.Result.FAILED -> R.string.failed
-            })
+            }
+            runOnUiThread { status.setText(text) }
         }
     }
 
