@@ -3,6 +3,7 @@ package io.github.jack4b.leelboxpilot.tools
 import io.github.jack4b.leelboxpilot.adb.AdbConnection
 import io.github.jack4b.leelboxpilot.adb.AdbKey
 import io.github.jack4b.leelboxpilot.adb.AdbTls
+import io.github.jack4b.leelboxpilot.adb.ApkSource
 import io.github.jack4b.leelboxpilot.adb.shell
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -85,5 +86,27 @@ class AppReviewTest {
             "a.b/.Klik:com.system/.X", "c.d/c.d.Sluch", "null", "Enabled Device Admins (User 0, provisioningState: 0):\n    a.b/.Admin:\n      uid=10100\n", "a.b\ncom.system", "No operations.",
         ))
         assertEquals(listOf(ReviewedApp("a.b", setOf(Power.ACCESSIBILITY, Power.ADMIN, Power.INSTALL), false), ReviewedApp("c.d", setOf(Power.NOTIFICATIONS), true)), apps)
+    }
+}
+
+class BoxGuardTest {
+    @Test fun `straznik na boxie dostaje liste i znika bez sladu`() {
+        val tv = FakeTv()
+        tv.use {
+            runBlocking {
+                AdbConnection.connect("127.0.0.1", tv.adbd.port, AdbKey.generate(), AdbTls({ error("bez TLS") }) { _, _, _ -> error("bez TLS") }, "test").use { c ->
+                    assertEquals(BoxGuard.State(false, null), BoxGuard.state(c))
+                    val apk = ByteArray(600_000)
+                    BoxGuard.enable(c, ApkSource("tv-guard.apk", apk.size.toLong(), apk::inputStream), listOf("com.oemservice", "x.cpe"))
+                    assertEquals("com.oemservice,x.cpe", tv.settings["global/kanapilot_guard"])
+                    assertEquals("czeka na zgodę", BoxGuard.State(true, null), BoxGuard.state(c))
+                    tv.settings["global/kanapilot_guard_seen"] = "1766000000"
+                    assertEquals(BoxGuard.State(true, 1766000000), BoxGuard.state(c))
+                    BoxGuard.disable(c)
+                    assertEquals(BoxGuard.State(false, null), BoxGuard.state(c))
+                    assertTrue(tv.settings.keys.none { "kanapilot" in it })
+                }
+            }
+        }
     }
 }

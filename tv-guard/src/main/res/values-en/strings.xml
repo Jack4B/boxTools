@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Kanapilot Guard</string>
+    <string name="checking">Checking… When the TV asks about debugging, tick “Always allow” and confirm.</string>
+    <string name="ok">Working. The backdoor is disabled, and the guard checks this after every TV start and every 15 minutes. You can close this screen.</string>
+    <string name="idle">The guard has nothing to watch. Turn it on in Kanapilot on your phone: Tools → Security.</string>
+    <string name="no_adb">The guard cannot connect. Turn on network debugging (ADB) in the TV developer options and try again.</string>
+    <string name="not_allowed">Debugging was not allowed. Try again, tick “Always allow” and confirm.</string>
+    <string name="not_remembered">The TV did not remember the permission, so the guard will not work after a restart. Try again and tick “Always allow”.</string>
+    <string name="failed">The TV did not let the guard disable the backdoor. Disconnect the TV from the internet and check it in Kanapilot on your phone.</string>
+    <string name="again">Check again</string>
+    <string name="close">Close</string>
+</resources>

@@ -14,4 +14,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "kanapilot"
-include(":core:adb", ":core:packages", ":core:tools", ":core:remote", ":core:data", ":core:designsystem", ":app", ":tv-helper", ":tv-probe")
+include(":core:adb", ":core:packages", ":core:tools", ":core:remote", ":core:data", ":core:designsystem", ":app", ":tv-helper", ":tv-guard", ":tv-probe")

@@ -20,6 +20,7 @@ import io.github.jack4b.leelboxpilot.feature.ConnectViewModel
 import io.github.jack4b.leelboxpilot.feature.InstallSheet
 import io.github.jack4b.leelboxpilot.packages.TestApk
 import io.github.jack4b.leelboxpilot.system.Incoming
+import io.github.jack4b.leelboxpilot.tools.FakeTv
 import io.github.jack4b.leelboxpilot.ui.PilotUi
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filter
@@ -195,5 +196,23 @@ class FlowTest : ScreenTest() {
         assertEquals(10_000, (parse(Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_TEXT, "a".repeat(50_000))) as Incoming.Text).value.length)
         assertNull(parse(Intent(Intent.ACTION_SEND)))
         assertNull(parse(Intent("cokolwiek")))
+    }
+}
+
+/** Strażnik na boxie działa tylko przy zwykłym porcie ADB, więc atrapa TV musi go zająć. */
+class BoxGuardFlowTest : ScreenTest() {
+    override fun newTv() = FakeTv(port = 5555).apply { backdoor = "com.oemservice" to "7316469fd5b9fa633d9474a14b72716b9ceb4bbf656725ab79409da608eda2be" }
+
+    @Test fun `straznik na boxie od wlaczenia do cofniecia`() {
+        start("Narzędzia", "Bezpieczeństwo")
+        waitText("Zabezpiecz"); click("Zabezpiecz")
+        waitText("Strażnik na boxie"); shot("straznik-wylaczony")
+        click("Strażnik na boxie"); waitText("Spójrz na TV"); shot("straznik-zgoda")
+        assertEquals("com.oemservice", tv.settings["global/kanapilot_guard"])
+        tv.settings["global/kanapilot_guard_seen"] = "1766000000"
+        waitText("Działa. Ostatnie połączenie"); shot("straznik-dziala")
+        click("Włącz z powrotem"); waitText("znów zacznie działać"); click("Włącz z powrotem")
+        waitText("Na tym boxie działa znany backdoor")
+        assertNull("strażnik nie może wyłączyć pakietu, który użytkownik właśnie włączył", tv.settings["global/kanapilot_guard"])
     }
 }

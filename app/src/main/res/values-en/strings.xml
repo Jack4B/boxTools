@@ -905,12 +905,12 @@
     <string name="threat_maybe_title">Suspicious app in the system</string>
     <string name="threat_text">%1$s can take commands from the internet and use your connection. You can turn it off.</string>
     <string name="threat_open">Check and secure</string>
-    <string name="threat_long">The file matches a sample described by researchers. It came with the system from the manufacturer. Securing disables and stops it, and the guard checks this on every connection. You can undo this.</string>
+    <string name="threat_long">The file matches a sample described by researchers. It came with the system from the manufacturer. Securing disables and stops it, and the phone checks this on every connection. You can undo this.</string>
     <string name="threat_maybe_long">The name matches the XCPE backdoor, but this file version is not on the list. It may also be a regular manufacturer service. You can undo disabling it.</string>
     <string name="security_secure">Secure</string>
     <string name="security_stronger">Secure further</string>
     <string name="security_secured">Backdoor stopped</string>
-    <string name="security_secured_text">It is disabled. The guard checks this on every connection to the TV and disables it again if it comes back.</string>
+    <string name="security_secured_text">It is disabled. The phone checks this on every connection to the TV and disables it again if it comes back.</string>
     <string name="security_partly">It is uninstalled, but it may come back enabled after the TV restarts. Disabling it lasts longer.</string>
     <string name="security_running">It is disabled, but its process is still running. Secure it again or restart the TV.</string>
     <string name="security_done">Secured</string>
@@ -970,4 +970,10 @@
     <string name="power_notifications_text">Reads notifications from all apps.</string>
     <string name="power_overlay">shows over other apps</string>
     <string name="power_overlay_text">Can cover other apps with its own window.</string>
+    <string name="guard_title">Guard on the box</string>
+    <string name="guard_text">Works without the phone: after every TV start and every 15 minutes it checks the backdoor and disables it if it is back. This installs a small app with permanent ADB access to this TV.</string>
+    <string name="guard_waiting">Look at the TV: tick “Always allow” and confirm.</string>
+    <string name="guard_changing">Changing…</string>
+    <string name="guard_works">Working. Last connection: %1$s.</string>
+    <string name="guard_impossible">Needs regular network debugging on port 5555. This TV is connected in a different way.</string>
 </resources>

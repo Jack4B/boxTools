@@ -43,7 +43,8 @@ import org.robolectric.annotation.GraphicsMode
 abstract class ScreenTest {
     @get:Rule val compose = createComposeRule()
     protected val app get() = ApplicationProvider.getApplicationContext<TestApp>()
-    protected val tv = FakeTv()
+    protected val tv = newTv()
+    protected open fun newTv() = FakeTv()
 
     @After fun close() { tv.close(); app.remote.close() }
 

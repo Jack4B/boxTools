@@ -53,7 +53,7 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - name: Budowanie
-        run: ./gradlew :tv-probe:assembleDebug :tv-probe:assembleHome :tv-helper:assembleRelease :core:tools:testClasses :core:adb:testClasses :core:remote:testClasses
+        run: ./gradlew :tv-probe:assembleDebug :tv-probe:assembleHome :tv-helper:assembleRelease :tv-guard:assembleRelease :core:tools:testClasses :core:adb:testClasses :core:remote:testClasses
       - name: Emulator
         run: |
           scripts/emulator.sh tv "${{ matrix.image }}" "${{ matrix.device || 'tv_1080p' }}" 5554 ${{ matrix.options }}
@@ -71,6 +71,10 @@ jobs:
           export HOME_PROBE_APK="$PWD/tv-probe/build/outputs/apk/home/tv-probe-home.apk"
           # --rerun dotyczy tylko zadania tuż przed nim. Bez niego wynik mógłby pochodzić z pamięci innego urządzenia.
           ./gradlew :core:adb:test --rerun ${{ !matrix.device && ':core:tools:test --rerun :core:remote:test --rerun' || '' }} --continue --max-workers=1
+      # Restart i zapamiętana zgoda: tylko tu emulator potrafi jedno i drugie.
+      - name: Strażnik po restarcie
+        if: ${{ matrix.report == '31-telefon' }}
+        run: PATH="$ANDROID_HOME/platform-tools:$PATH" scripts/guard.sh emulator-5554
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -78,6 +82,7 @@ jobs:
           path: |
             core/*/build/reports/tests/
             emulator-*.log
+            emulator-*.png
 
   e2e:
     name: Telefon steruje TV

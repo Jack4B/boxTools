@@ -20,6 +20,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.jack4b.leelboxpilot.adb.AdbConnection
+import io.github.jack4b.leelboxpilot.adb.ApkSource
 import io.github.jack4b.leelboxpilot.AppGraph
 import io.github.jack4b.leelboxpilot.R
 import io.github.jack4b.leelboxpilot.data.TvLink
@@ -28,12 +30,18 @@ import io.github.jack4b.leelboxpilot.tools.AppCommands
 import io.github.jack4b.leelboxpilot.tools.AppReview
 import io.github.jack4b.leelboxpilot.tools.Backdoor
 import io.github.jack4b.leelboxpilot.tools.BootloopGuard
+import io.github.jack4b.leelboxpilot.tools.BoxGuard
 import io.github.jack4b.leelboxpilot.tools.Power
 import io.github.jack4b.leelboxpilot.tools.ReviewedApp
 import io.github.jack4b.leelboxpilot.tools.SystemCommands
 import io.github.jack4b.leelboxpilot.tools.batch
 import io.github.jack4b.leelboxpilot.ui.*
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import java.text.DateFormat
+import java.util.Date
 import java.io.IOException
 import io.github.jack4b.leelboxpilot.design.R as Icons
 
@@ -46,15 +54,21 @@ class SecurityViewModel(graph: AppGraph) : PilotViewModel(graph) {
     val progress = MutableStateFlow<Float?>(null)
     val threats = graph.threats
     val review = MutableStateFlow<List<ReviewedApp>?>(null)
+    val guard = MutableStateFlow<BoxGuard.State?>(null)
+    val isGuardChanging = MutableStateFlow(false)
 
     init {
         onLink { link ->
             state.value = null
             scan.value = null
             review.value = null
+            guard.value = null
             if (link != null) {
                 load(link)
                 review.value = AppReview.read(link.connection)
+                guard.value = BoxGuard.state(link.connection)
+                // Po powrocie na ekran nadal widać, kiedy ktoś zatwierdzi zgodę na TV.
+                awaitGuard(link)
             }
         }
     }
@@ -89,6 +103,7 @@ class SecurityViewModel(graph: AppGraph) : PilotViewModel(graph) {
         threats.value.forEach { graph.settings.setGuarded(link.specs.identity, it.packageName, true) }
         try {
             threats.value.filter { it.state != Backdoor.State.DISABLED || it.isRunning }.forEach { Backdoor.secure(link.connection, it.packageName) }
+            if (guard.value?.isInstalled == true) BoxGuard.watch(link.connection, threats.value.map { it.packageName })
         } finally {
             refresh(link)
         }
@@ -98,9 +113,33 @@ class SecurityViewModel(graph: AppGraph) : PilotViewModel(graph) {
     fun restore(finding: Backdoor.Finding) = act {
         val link = graph.requireLink()
         graph.settings.setGuarded(link.specs.identity, finding.packageName, false)
+        // Najpierw lista strażnika na boxie, bo inaczej wyłączyłby pakiet z powrotem.
+        if (guard.value?.isInstalled == true) BoxGuard.watch(link.connection, threats.value.filter { it != finding && it.state == Backdoor.State.DISABLED }.map { it.packageName })
         Backdoor.restore(link.connection, finding.packageName)
         refresh(link)
         graph.message(R.string.changed)
+    }
+
+    fun setGuard(enabled: Boolean) = act {
+        val link = graph.requireLink()
+        isGuardChanging.value = true
+        try {
+            if (enabled) {
+                val apk = withContext(Dispatchers.IO) { graph.app.assets.open("tv-guard.apk").use { it.readBytes() } }
+                BoxGuard.enable(link.connection, ApkSource("tv-guard.apk", apk.size.toLong(), apk::inputStream), threats.value.map { it.packageName })
+            } else BoxGuard.disable(link.connection)
+        } finally {
+            guard.value = BoxGuard.state(link.connection)
+            isGuardChanging.value = false
+        }
+        if (enabled) awaitGuard(link) else graph.message(R.string.changed)
+    }
+
+    private suspend fun awaitGuard(link: TvLink) {
+        while (guard.value?.let { it.isInstalled && it.lastCheck == null } == true) {
+            delay(2_000)
+            guard.value = BoxGuard.state(link.connection)
+        }
     }
 
     fun disable(packageName: String) = act {
@@ -136,9 +175,12 @@ fun SecurityScreen(navigator: Navigator) {
     val threats by model.threats.collectAsStateWithLifecycle()
     val review by model.review.collectAsStateWithLifecycle()
     val names by graph.labels.names.collectAsStateWithLifecycle()
+    val guard by model.guard.collectAsStateWithLifecycle()
+    val isGuardChanging by model.isGuardChanging.collectAsStateWithLifecycle()
+    val link = rememberLink()
     var chosen by remember { mutableStateOf<ReviewedApp?>(null) }
     var restoring by remember { mutableStateOf<Backdoor.Finding?>(null) }
-    val isOffline = rememberLink() == null
+    val isOffline = link == null
     Column(Modifier.fillMaxSize()) {
         ScreenHeader(t(R.string.tool_security), onBack = onBack, backLabel = t(R.string.key_back))
         ScreenList {
@@ -152,6 +194,11 @@ fun SecurityScreen(navigator: Navigator) {
             if (!s.servers.isNullOrEmpty()) item { Banner(t(R.string.servers_found), text = t(R.string.servers_found_text, s.servers.joinToString()), tone = Tone.ERROR) }
             items(threats, key = { it.packageName }) { finding -> FindingCard(finding) { restoring = finding } }
             if (threats.isNotEmpty()) item { PillButton(t(R.string.security_share), { model.share() }, Modifier.fillMaxWidth(), Icons.drawable.ic_share) }
+            if (threats.isNotEmpty() && threats.all { it.state == Backdoor.State.DISABLED }) guard?.let { state ->
+                // Strażnik zna tylko zwykły port ADB. Debugowanie bezprzewodowe zmienia port i wymaga parowania.
+                val isPossible = link?.connection?.isTls == false && link.profile.port == AdbConnection.DEFAULT_PORT
+                item { GuardCard(state, isPossible, isGuardChanging, { model.setGuard(it) }) }
+            }
             item {
                 progress?.let { ProgressCard(t(R.string.security_scanning), it, detail = t(R.string.security_scanning_text)) }
                     ?: PillButton(t(R.string.security_scan), { model.runScan() }, Modifier.fillMaxWidth(), Icons.drawable.ic_search, primary = threats.none { it.state == Backdoor.State.ACTIVE })
@@ -210,6 +257,18 @@ fun SecurityScreen(navigator: Navigator) {
     restoring?.let { finding ->
         ConfirmDialog(t(R.string.security_restore), t(R.string.security_restore_text, finding.packageName), t(R.string.security_restore), t(R.string.cancel), { model.restore(finding) }, { restoring = null }, danger = true)
     }
+}
+
+@Composable
+private fun GuardCard(state: BoxGuard.State, isPossible: Boolean, isChanging: Boolean, onChange: (Boolean) -> Unit) {
+    val text = when {
+        isChanging -> t(R.string.guard_changing)
+        state.isInstalled && state.lastCheck == null -> t(R.string.guard_waiting)
+        state.isInstalled -> t(R.string.guard_works, DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(state.lastCheck!! * 1000)))
+        !isPossible -> t(R.string.guard_impossible)
+        else -> t(R.string.guard_text)
+    }
+    SwitchRow(t(R.string.guard_title), state.isInstalled, onChange, subtitle = text, enabled = !isChanging && (isPossible || state.isInstalled))
 }
 
 @Composable

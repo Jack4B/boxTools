@@ -932,12 +932,12 @@
     <string name="threat_maybe_title">Podejrzana aplikacja w systemie</string>
     <string name="threat_text">%1$s może przyjmować polecenia z internetu i używać Twojego łącza. Można go wyłączyć.</string>
     <string name="threat_open">Sprawdź i zabezpiecz</string>
-    <string name="threat_long">Plik zgadza się z próbką opisaną przez badaczy. Był w systemie od producenta. Zabezpieczenie wyłączy go i zatrzyma, a strażnik przypilnuje tego przy każdym połączeniu. Da się to cofnąć.</string>
+    <string name="threat_long">Plik zgadza się z próbką opisaną przez badaczy. Był w systemie od producenta. Zabezpieczenie wyłączy go i zatrzyma, a telefon przypilnuje tego przy każdym połączeniu. Da się to cofnąć.</string>
     <string name="threat_maybe_long">Nazwa zgadza się z backdoorem XCPE, ale tej wersji pliku nie ma na liście. To może być też zwykła usługa producenta. Wyłączenie da się cofnąć.</string>
     <string name="security_secure">Zabezpiecz</string>
     <string name="security_stronger">Zabezpiecz mocniej</string>
     <string name="security_secured">Backdoor zatrzymany</string>
-    <string name="security_secured_text">Jest wyłączony. Strażnik sprawdza to przy każdym połączeniu z TV i wyłączy go ponownie, jeśli wróci.</string>
+    <string name="security_secured_text">Jest wyłączony. Telefon sprawdza to przy każdym połączeniu z TV i wyłączy go ponownie, jeśli wróci.</string>
     <string name="security_partly">Jest odinstalowany, ale po restarcie TV może wrócić włączony. Wyłączenie jest trwalsze.</string>
     <string name="security_running">Jest wyłączony, ale jego proces nadal działa. Zabezpiecz jeszcze raz albo uruchom TV ponownie.</string>
     <string name="security_done">Zabezpieczono</string>
@@ -997,4 +997,10 @@
     <string name="power_notifications_text">Czyta powiadomienia wszystkich aplikacji.</string>
     <string name="power_overlay">wyświetla się nad innymi</string>
     <string name="power_overlay_text">Może zasłonić inne aplikacje własnym oknem.</string>
+    <string name="guard_title">Strażnik na boxie</string>
+    <string name="guard_text">Pilnuje bez telefonu: po każdym starcie TV i co 15 minut sprawdza backdoora i wyłącza go, gdy wróci. Zainstaluje się mała aplikacja ze stałym dostępem ADB do tego TV.</string>
+    <string name="guard_waiting">Spójrz na TV: zaznacz „Zawsze zezwalaj” i potwierdź.</string>
+    <string name="guard_changing">Zmieniam…</string>
+    <string name="guard_works">Działa. Ostatnie połączenie: %1$s.</string>
+    <string name="guard_impossible">Wymaga zwykłego debugowania przez sieć na porcie 5555. Ten TV jest połączony inaczej.</string>
 </resources>

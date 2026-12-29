@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<lint>
+    <!-- Ten sam wyjątek co w :app (Tls.kt i ADR-002). Strażnik łączy się bez TLS, więc nawet nie używa tego kodu. -->
+    <issue id="TrustAllX509TrustManager">
+        <ignore regexp="core/adb" />
+    </issue>
+</lint>

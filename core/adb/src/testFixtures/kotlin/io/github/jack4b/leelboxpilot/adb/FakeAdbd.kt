@@ -17,11 +17,12 @@ import kotlin.concurrent.thread
 class FakeAdbd(
     private val auth: Auth = Auth.KNOWN,
     private val trusted: RSAPublicKey = testKey.publicKey,
+    port: Int = 0,
     private val shell: (String) -> ShellResult = { ShellResult(0, "echo:$it", "") },
 ) : Closeable {
     enum class Auth { NONE, KNOWN, APPROVE, REJECT, TLS, TLS_UNKNOWN }
 
-    private val server = ServerSocket(0, 5, InetAddress.getLoopbackAddress())
+    private val server = ServerSocket(port, 5, InetAddress.getLoopbackAddress())
     val port get() = server.localPort
     val files = ConcurrentHashMap<String, ByteArray>()
     val directories: MutableSet<String> = ConcurrentHashMap.newKeySet()
@@ -48,6 +49,8 @@ class FakeAdbd(
 
     private class Stream(val local: Int, val remote: Int, val service: String) {
         val buffer = ByteArrayOutputStream()
+        /** Ile bajtów APK ma jeszcze przyjść, zanim menedżer pakietów odpowie. */
+        var left = 0L
         var push: Pair<String, ByteArrayOutputStream>? = null
     }
 
@@ -60,6 +63,10 @@ class FakeAdbd(
         val token = ByteArray(20) { it.toByte() }
         val streams = HashMap<Int, Stream>()
         val credits = HashMap<Int, ArrayDeque<ByteArray>>()
+        fun exec(stream: Stream) {
+            credits[stream.local] = ArrayDeque(listOf(shell(stream.service.removePrefix("exec:")).stdout.encodeToByteArray()))
+            pump(stream, credits, streams) { c, a, b, d -> send(c, a, b, d) }
+        }
         while (true) {
             val m = AdbMessage.read(input)
             when (m.command) {
@@ -98,12 +105,19 @@ class FakeAdbd(
                         // Celowo tnie na małe ramki, żeby sprawdzić składanie po stronie klienta.
                         credits[stream.local] = ArrayDeque(body.toList().chunked(maxOf(7, body.size / 20)).map { it.toByteArray() })
                         pump(stream, credits, streams) { c, a, b, d -> send(c, a, b, d) }
+                    } else if (service.startsWith("exec:")) {
+                        stream.left = if ("install-write" in service) Regex("-S (\\d+)").find(service)!!.groupValues[1].toLong() else 0
+                        if (stream.left == 0L) exec(stream)
                     }
                 }
                 AdbMessage.OKAY -> streams[m.arg1]?.let { s -> pump(s, credits, streams) { c, a, b, d -> send(c, a, b, d) } }
                 AdbMessage.WRTE -> {
                     val stream = streams[m.arg1] ?: continue
                     send(AdbMessage.OKAY, stream.local, stream.remote)
+                    if (stream.service.startsWith("exec:")) {
+                        stream.left -= m.payload.size
+                        if (stream.left == 0L) exec(stream)
+                    }
                     if (stream.service == "sync:") {
                         stream.buffer.write(m.payload)
                         sync(stream)?.let { reply ->

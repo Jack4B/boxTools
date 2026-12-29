@@ -7,6 +7,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), wersje: [SemVe
 ### Dodano
 - Bezpieczeństwo (Narzędzia): wykrywa fabryczny backdoor XCPE po nazwie i sumie pliku, wyłącza go i zatrzymuje. Pulpit ostrzega, gdy backdoor działa lub wróci, np. po przywróceniu ustawień fabrycznych.
 - Strażnik: przy każdym połączeniu z TV sprawdza, czy zabezpieczony backdoor nadal jest wyłączony, i wyłącza go ponownie, gdy wróci.
+- Strażnik na boxie, do włączenia: mała aplikacja na TV, która po każdym starcie i co 15 minut sama wyłącza backdoora, gdy wróci. Działa bez telefonu.
 - Przegląd doinstalowanych aplikacji z dużymi uprawnieniami, np. ułatwieniami dostępu, z wyłączaniem jednym dotknięciem.
 - Pełne sprawdzenie porównuje pliki wszystkich aplikacji na TV z listą 163 znanych złośliwych plików.
 - Sprawdzenie, czy TV łączy się ze znanymi serwerami backdoora.

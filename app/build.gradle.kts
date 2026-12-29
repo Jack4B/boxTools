@@ -78,11 +78,15 @@ android {
     }
 }
 
-/** Dokłada pomocnika TV do zasobów aplikacji. */
-abstract class BundleHelper : DefaultTask() {
+/** Dokłada do zasobów aplikacji programy na TV: pomocnika i strażnika. */
+abstract class BundleTvApps : DefaultTask() {
     @get:InputFile
     @get:PathSensitive(PathSensitivity.NONE)
     abstract val helper: RegularFileProperty
+
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val guard: RegularFileProperty
 
     @get:OutputDirectory
     abstract val output: DirectoryProperty
@@ -91,12 +95,14 @@ abstract class BundleHelper : DefaultTask() {
     fun copy() {
         val target = output.get().asFile.apply { deleteRecursively(); mkdirs() }
         helper.get().asFile.copyTo(target.resolve("tv-helper.apk"))
+        guard.get().asFile.copyTo(target.resolve("tv-guard.apk"))
     }
 }
 
-val bundleHelper = tasks.register<BundleHelper>("bundleHelper") {
-    dependsOn(":tv-helper:assembleRelease")
+val bundleTvApps = tasks.register<BundleTvApps>("bundleTvApps") {
+    dependsOn(":tv-helper:assembleRelease", ":tv-guard:assembleRelease")
     helper = rootProject.layout.projectDirectory.file("tv-helper/build/outputs/apk/release/tv-helper-release-unsigned.apk")
+    guard = rootProject.layout.projectDirectory.file("tv-guard/build/outputs/apk/release/tv-guard-release.apk")
 }
 
 /**
@@ -153,7 +159,7 @@ abstract class CheckPrivacy : DefaultTask() {
 
 extensions.configure<ApplicationAndroidComponentsExtension> {
     onVariants { variant ->
-        variant.sources.assets?.addGeneratedSourceDirectory(bundleHelper, BundleHelper::output)
+        variant.sources.assets?.addGeneratedSourceDirectory(bundleTvApps, BundleTvApps::output)
         if (variant.buildType == "release") tasks.register<CheckPrivacy>("checkPrivacy") {
             group = "verification"
             description = "Sprawdza uprawnienia, komponenty i biblioteki wydania."

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Strażnik Kanapilota</string>
+    <string name="checking">Sprawdzam… Gdy TV zapyta o debugowanie, zaznacz „Zawsze zezwalaj” i potwierdź.</string>
+    <string name="ok">Działa. Backdoor jest wyłączony, a strażnik sprawdza to po każdym starcie TV i co 15 minut. Możesz zamknąć ten ekran.</string>
+    <string name="idle">Strażnik nie ma czego pilnować. Włącz go w Kanapilocie na telefonie: Narzędzia → Bezpieczeństwo.</string>
+    <string name="no_adb">Strażnik nie może się połączyć. Włącz debugowanie przez sieć (ADB) w opcjach programisty TV i spróbuj ponownie.</string>
+    <string name="not_allowed">Brak zgody na debugowanie. Spróbuj ponownie, zaznacz „Zawsze zezwalaj” i potwierdź.</string>
+    <string name="not_remembered">TV nie zapamiętał zgody, więc po restarcie strażnik nie zadziała. Spróbuj ponownie i zaznacz „Zawsze zezwalaj”.</string>
+    <string name="failed">TV nie pozwolił wyłączyć backdoora. Odłącz TV od internetu i sprawdź go w Kanapilocie na telefonie.</string>
+    <string name="again">Sprawdź ponownie</string>
+    <string name="close">Zamknij</string>
+</resources>

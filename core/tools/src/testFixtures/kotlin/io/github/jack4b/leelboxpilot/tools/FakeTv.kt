@@ -10,7 +10,7 @@ import java.util.concurrent.atomic.AtomicInteger
 fun fixture(name: String): String = object {}.javaClass.getResource("/fixtures/$name")!!.readText()
 
 /** Symulowany TV box: odpowiada na polecenia aplikacji i pamięta, co wyłączono. */
-class FakeTv(auth: FakeAdbd.Auth = FakeAdbd.Auth.NONE, private val serial: String = "L1TEST0001", private val override: (String) -> String? = { null }) : Closeable {
+class FakeTv(auth: FakeAdbd.Auth = FakeAdbd.Auth.NONE, private val serial: String = "L1TEST0001", port: Int = 0, private val override: (String) -> String? = { null }) : Closeable {
     val commands = CopyOnWriteArrayList<String>()
     val disabled: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
     val removed: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
@@ -20,13 +20,15 @@ class FakeTv(auth: FakeAdbd.Auth = FakeAdbd.Auth.NONE, private val serial: Strin
             "secure/screensaver_components" to "com.google.android.apps.tv.dreamx/.service.Backdrop", "global/window_animation_scale" to "1.0",
         ),
     )
+    /** Strażnik zainstalowany na TV. */
+    @Volatile var boxGuard = false
     /** Odcisk systemu z prawdziwego Leelboxa L1. */
     @Volatile var leelbox = false
     /** Pakiet z plikiem o tej sumie, jak backdoor w fabrycznym systemie. */
     @Volatile var backdoor: Pair<String, String>? = null
     private val factoryApp get() = backdoor?.let { "\npackage:/system/priv-app/app_xcpe_preset/app_xcpe_preset.apk=${it.first} versionCode:12 uid:1000" }.orEmpty()
     private val ticks = AtomicInteger()
-    val adbd = FakeAdbd(auth, shell = ::reply)
+    val adbd = FakeAdbd(auth, port = port, shell = ::reply)
 
     private fun reply(command: String): ShellResult {
         if (MARK !in command) return single(command)
@@ -59,6 +61,11 @@ class FakeTv(auth: FakeAdbd.Auth = FakeAdbd.Auth.NONE, private val serial: Strin
         val load = ticks.get()
         return when {
             command == "getprop" -> (if (leelbox) PROPS.replace("Test/box/box:12/TEST/1", "Leelbox/HPR322-Leelbox/RMQ:12/STTB.220726.001/C1.0.8_20250325") else PROPS) + "[ro.serialno]: [$serial]\n"
+            command.startsWith("settings delete global ") -> "".also { command.split("; ").filter { it.startsWith("settings delete") }.forEach { settings -= "global/" + it.substringAfterLast(' ') }; if ("pm uninstall" in command) boxGuard = false }
+            command.startsWith("cmd package install-create") -> "Success: created install session [1]"
+            command.startsWith("cmd package install-write") -> "Success: streamed"
+            command.startsWith("cmd package install-commit") -> "Success".also { boxGuard = true }
+            command == "pm list packages --user 0 ${BoxGuard.PACKAGE}" -> if (boxGuard) "package:${BoxGuard.PACKAGE}" else ""
             command == "wm size" -> "Physical size: 1920x1080"
             command == "wm density" -> "Physical density: 320"
             command == "cat /proc/meminfo" -> "MemTotal:        4042876 kB\nMemFree:          412000 kB\nMemAvailable:    ${1_890_000 + (load % 7) * 21_000} kB\nSwapTotal:       2021436 kB\nSwapFree:        1700000 kB\n"
