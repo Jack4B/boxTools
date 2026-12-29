@@ -4,7 +4,7 @@ import io.github.jack4b.leelboxpilot.adb.ApkSource
 import io.github.jack4b.leelboxpilot.adb.install
 import io.github.jack4b.leelboxpilot.adb.shell
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -71,7 +71,13 @@ class ToolsDeviceTest {
         val probe = "com.example.probe.home"
         suspend fun homeOnScreen(name: String) {
             c.shell("input keyevent 224; input keyevent 3")
-            withTimeout(30_000) { while ("$name/" !in c.shell("dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'").stdout) delay(300) }
+            val shown = withTimeoutOrNull(30_000) { while ("$name/" !in c.shell("dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'").stdout) delay(300) }
+            if (shown == null) error(
+                "Home nie otworzył $name\n" + c.shell(
+                    "dumpsys window | grep -E 'mCurrentFocus|mFocusedApp|mAwake'; dumpsys activity activities | grep -E 'ResumedActivity|Hist '; settings get secure user_setup_complete; settings get global device_provisioned; " +
+                        "${SystemCommands.CURRENT_HOME}; logcat -d -t 4000 | grep -E 'ActivityTaskManager|WindowManager|AndroidRuntime|PackageManager' | tail -n 60", 60_000,
+                ).stdout,
+            )
         }
         suspend fun disabled() = c.shell(HomeScreens.DISABLED_PACKAGES).stdout.lines().toSet()
         val before = HomeScreens.read(c)
