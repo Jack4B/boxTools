@@ -37,6 +37,9 @@ class FakeTv(auth: FakeAdbd.Auth = FakeAdbd.Auth.NONE, private val serial: Strin
     private fun packages(text: String, keep: (String) -> Boolean) = text.lines().filter { it.startsWith("package:") && keep(name(it)) }.joinToString("\n")
     private fun name(line: String) = line.removePrefix("package:").substringBefore(" versionCode:").substringAfterLast('=')
 
+    /** Pakiet z [disabled], który wyłączył sam system. */
+    @Volatile var asleep: String? = null
+
     private fun homes(all: Boolean) = listOf(2 to "com.google.android.apps.tv.launcherx/.home.HomeActivity", 1 to "com.google.android.tungsten.setupwraith/.RecoveryActivity", 0 to "com.example.launcher/.Main")
         .filter { all || it.second.substringBefore('/') !in disabled }
 
@@ -77,6 +80,7 @@ class FakeTv(auth: FakeAdbd.Auth = FakeAdbd.Auth.NONE, private val serial: Strin
             command.startsWith("logcat -v") || command.startsWith("logcat -d") -> fixture("logcat")
             // Jak Google TV: ekran systemu wygrywa priorytetem, dopóki ktoś go nie wyłączy.
             command == SystemCommands.CURRENT_HOME -> homes(false).first().second
+            "enabled=3" in command -> disabled.filter { it != asleep && it in command }.joinToString("\n")
             command == HomeScreens.LIST -> homeList(homes(false))
             command == HomeScreens.LIST_WITH_DISABLED -> homeList(homes(true))
             command == SystemCommands.LIST_SCREENSAVERS -> "com.google.android.apps.tv.dreamx/.service.Backdrop\ncom.android.dreams.basic/.Colors"

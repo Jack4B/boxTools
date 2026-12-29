@@ -44,6 +44,15 @@ class HomeScreensTest {
         }
     }
 
+    @Test fun `ekran uspiony przez system nie jest do wyboru`() {
+        val tv = FakeTv().apply { disabled += other; asleep = other }
+        on(tv) { c ->
+            assertEquals(listOf(google, setup), HomeScreens.read(c).all.map { it.packageName })
+            tv.asleep = null
+            assertEquals(listOf(google, setup, other), HomeScreens.read(c).all.map { it.packageName })
+        }
+    }
+
     @Test fun `wylaczony ekran na starszym systemie`() {
         val dump = """
             Activity Resolver Table:

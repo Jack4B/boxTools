@@ -40,6 +40,10 @@ data class HomeScreens(val all: List<HomeScreen>, val current: String) {
         const val LIST_WITH_DISABLED = "cmd package query-activities --brief --query-flags 512 --user 0 $QUERY"
         const val DISABLED_PACKAGES = "pm list packages -d --user 0"
 
+        /** Wypisuje te z [packages], które ktoś wyłączył poleceniem `pm disable-user` (stan 3), a nie system. */
+        fun disabledByUser(packages: List<String>) =
+            packages.joinToString(" ", "for p in ", "; do dumpsys package \$p | grep -q 'User 0:.* enabled=3 ' && echo \$p; done; true") { Shell.pkg(it) }
+
         suspend fun read(c: AdbConnection): HomeScreens {
             val (list, current, disabled, withDisabled) = c.batch(LIST, SystemCommands.CURRENT_HOME, DISABLED_PACKAGES, LIST_WITH_DISABLED)
             val off = disabled.lines().map { it.trim().removePrefix("package:") }.filter(Shell::isPackageName).toSet()
@@ -51,8 +55,10 @@ data class HomeScreens(val all: List<HomeScreen>, val current: String) {
                     c.shell(off.joinToString(" ", "for p in ", "; do dumpsys package \$p | grep -E ' filter |category.HOME|mPriority='; done") { Shell.pkg(it) }, 90_000).stdout,
                 ).filter { it.packageName in off }
             }
+            // Składniki uśpione przez sam system, np. blokada urządzenia na raty w Androidzie 16, też zgłaszają się jako ekran główny.
+            val byUser = if (hidden.isEmpty()) emptySet() else c.shell(disabledByUser(hidden.map { it.packageName }.distinct())).stdout.lines().map(String::trim).toSet()
             return HomeScreens(
-                (parse(list).distinctBy { it.packageName } + hidden.distinctBy { it.packageName }.map { it.copy(isEnabled = false) }).sortedByDescending { it.rank },
+                (parse(list).distinctBy { it.packageName } + hidden.filter { it.packageName in byUser }.distinctBy { it.packageName }.map { it.copy(isEnabled = false) }).sortedByDescending { it.rank },
                 SystemCommands.parseComponents(current).firstOrNull().orEmpty(),
             )
         }
