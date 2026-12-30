@@ -64,6 +64,25 @@ class ToolsDeviceTest {
         DeviceSettings.restoreCommands(listOf(change)).forEach { assertTrue(c.shell(it).isSuccess) }
     }
 
+    /** Nagrywanie opiera się na nazwie widocznej aplikacji, a makro na tych poleceniach. */
+    @Test fun `widoczna aplikacja i polecenia makr`() = withDevice { c ->
+        suspend fun waitFor(name: String) {
+            val seen = withTimeoutOrNull(60_000) {
+                while (MacroRecorder.parseForeground(c.shell(MacroRecorder.FOREGROUND).stdout) != name) { closeDebuggingPrompt(c); delay(500) }
+            }
+            if (seen == null) error("Nie widać $name\n" + c.shell("dumpsys activity activities | grep -E 'ResumedActivity|Hist '").stdout)
+        }
+        val home = c.shell(SystemCommands.CURRENT_HOME).stdout.trim().substringBefore('/')
+        for (step in Macro.forApp("Test", "com.example.probe", wake = true, freeMemory = true, restart = true).steps) {
+            val result = c.shell(step.preview!!, 60_000)
+            assertTrue("$step\n$result", result.isSuccess && "Exception" !in result.message)
+        }
+        waitFor("com.example.probe")
+        assertTrue(c.shell(MacroStep.Key(Keys.VOLUME_DOWN, hold = true).preview!!, 60_000).isSuccess)
+        assertTrue(c.shell(MacroStep.Key(Keys.HOME).preview!!, 60_000).isSuccess)
+        waitFor(home)
+    }
+
     /** Wybór innego ekranu musi zadziałać także po naciśnięciu Home, a powrót odtworzyć stan sprzed zmiany. */
     @Test fun `wlasny ekran glowny i powrot do systemowego`() = withDevice { c ->
         val apk = System.getenv("HOME_PROBE_APK")

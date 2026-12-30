@@ -22,7 +22,6 @@ data class AppSettings(
     val welcomed: Boolean = false,
     val lastApkUri: String? = null,
     val neverTouch: Set<String> = emptySet(),
-    val cinemaPlayer: String? = null,
     /** Jedyna funkcja, która łączy się z internetem, dlatego domyślnie wyłączona. */
     val updates: Boolean = false,
     val shizuku: Boolean = false,
@@ -48,7 +47,6 @@ class SettingsStore(private val store: DataStore<Preferences>) {
             welcomed = p[WELCOMED] ?: false,
             lastApkUri = p[LAST_APK],
             neverTouch = p[NEVER_TOUCH].orEmpty(),
-            cinemaPlayer = p[CINEMA],
             updates = p[UPDATES] ?: false,
             shizuku = p[SHIZUKU] ?: false,
             modules = p.modules(),
@@ -66,7 +64,6 @@ class SettingsStore(private val store: DataStore<Preferences>) {
     suspend fun setHelperAllowed(value: Boolean) = store.edit { it[HELPER] = value }.let {}
     suspend fun setWelcomed() = store.edit { it[WELCOMED] = true }.let {}
     suspend fun setLastApk(uri: String) = store.edit { it[LAST_APK] = uri }.let {}
-    suspend fun setCinemaPlayer(value: String) = store.edit { it[CINEMA] = value }.let {}
     suspend fun setUpdates(value: Boolean) = store.edit { it[UPDATES] = value }.let {}
     suspend fun setShizuku(value: Boolean) = store.edit { it[SHIZUKU] = value }.let {}
     suspend fun setModule(id: String, enabled: Boolean) = store.edit { it[MODULES] = if (enabled) it.modules() + id else it.modules() - id }.let {}
@@ -91,7 +88,6 @@ class SettingsStore(private val store: DataStore<Preferences>) {
         val WELCOMED = booleanPreferencesKey("welcomed")
         val LAST_APK = stringPreferencesKey("last_apk")
         val NEVER_TOUCH = stringSetPreferencesKey("never_touch")
-        val CINEMA = stringPreferencesKey("cinema_player")
         val UPDATES = booleanPreferencesKey("updates")
         val SHIZUKU = booleanPreferencesKey("shizuku")
         val WIFI_OFFER = booleanPreferencesKey("wifi_offer_seen")

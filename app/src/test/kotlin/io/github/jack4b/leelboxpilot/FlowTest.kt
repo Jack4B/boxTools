@@ -5,6 +5,7 @@ import android.net.Uri
 import android.os.Looper
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.onFirst
@@ -20,7 +21,11 @@ import io.github.jack4b.leelboxpilot.feature.ConnectViewModel
 import io.github.jack4b.leelboxpilot.feature.InstallSheet
 import io.github.jack4b.leelboxpilot.packages.TestApk
 import io.github.jack4b.leelboxpilot.system.Incoming
+import io.github.jack4b.leelboxpilot.tools.AppCommands
 import io.github.jack4b.leelboxpilot.tools.FakeTv
+import io.github.jack4b.leelboxpilot.tools.Keys
+import io.github.jack4b.leelboxpilot.tools.MacroRecorder
+import io.github.jack4b.leelboxpilot.tools.MacroStep
 import io.github.jack4b.leelboxpilot.ui.PilotUi
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filter
@@ -28,6 +33,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -148,6 +154,63 @@ class FlowTest : ScreenTest() {
         start("Narzędzia", "Bezpieczeństwo")
         waitText("Nie znaleziono znanego backdoora"); click("Sprawdź wszystkie pliki")
         waitText("Sprawdzone aplikacje"); shot("bezpieczenstwo-czysto")
+    }
+
+    private fun savedMacros() = runBlocking { app.graph.macros.macros.first() }.map { it.macro }
+    private fun press(label: String) = compose.onAllNodes(hasContentDescription(label)).onFirst().performClick()
+
+    @Test fun `tryb kina pyta o aplikacje i daje ja zmienic`() {
+        start("Narzędzia", "Makra")
+        waitText("Tryb kina"); press("Uruchom makro: Tryb kina")
+        waitText("Wybierz aplikację"); waitText("com.example.tvsample"); click("com.example.tvsample")
+        waitText("Te kroki wykona aplikacja"); waitText("Uruchom: Tvsample"); shot("kino-uruchom")
+        assertTrue("bez zgody nic nie rusza", tv.commands.none { "trim-caches" in it })
+        click("Zmień"); waitText("com.example.probe"); click("com.example.probe")
+        waitText("Uruchom: Probe"); click("Uruchom")
+        compose.waitUntil(15_000) { AppCommands.launch("com.example.probe") in tv.commands }
+        assertEquals(MacroStep.Launch("com.example.probe"), savedMacros().first { it.name == "Tryb kina" }.steps.last())
+        assertTrue(tv.commands.none { it == AppCommands.launch("com.example.tvsample") })
+    }
+
+    @Test fun `makro dla aplikacji jednym wyborem`() {
+        start("Narzędzia", "Makra"); waitText("Tryb kina")
+        click("Nowe makro"); waitText("Nagraj pilotem"); shot("makro-kreator")
+        click("Makro dla aplikacji"); waitText("com.example.tvsample"); click("com.example.tvsample")
+        waitText("Zwolnij pamięć"); shot("makro-aplikacja"); click("Utwórz")
+        waitText("jest gotowe")
+        compose.waitUntil(15_000) { savedMacros().size == 4 }
+        assertFalse("rusza jednym dotknięciem", savedMacros().last().needsConfirmation)
+        press("Uruchom makro: Tvsample")
+        compose.waitUntil(15_000) { AppCommands.launch("com.example.tvsample") in tv.commands }
+        assertTrue("input keyevent 224" in tv.commands && "am kill-all" in tv.commands)
+    }
+
+    @Test fun `nagrane makro uruchamia aplikacje zamiast klikac po ekranie glownym`() {
+        app.pairWifi()
+        start("Narzędzia", "Makra"); waitText("Tryb kina")
+        click("Nowe makro"); waitText("Nagraj pilotem"); click("Nagraj pilotem")
+        waitText("Nagrywam makro"); waitText("Touchpad")
+        compose.waitUntil(15_000) { app.remote.events.any { it.startsWith("key ${Keys.HOME} ") } && tv.commands.count { it == MacroRecorder.FOREGROUND } > 1 }
+        press("W prawo"); press("OK")
+        waitText("Nagrane kroki: 3"); shot("makro-nagrywanie")
+        tv.foreground = "com.example.tvsample"
+        waitText("Nagrane kroki: 1")
+        press("Głośniej"); waitText("Nagrane kroki: 2")
+        click("Zakończ")
+        waitText("1. Uruchom: Tvsample"); waitText("Klawisz: Głośniej"); shot("makro-nagrane")
+        click("Zapisz")
+        compose.waitUntil(15_000) { savedMacros().size == 4 }
+        assertEquals(listOf(MacroStep.Launch("com.example.tvsample"), MacroStep.Key(Keys.VOLUME_UP)), savedMacros().last().steps.filter { it !is MacroStep.Wait })
+        assertNull(app.graph.macros.recording.value)
+    }
+
+    @Test fun `porzucone i puste nagranie niczego nie tworzy`() {
+        start("Narzędzia", "Makra"); waitText("Tryb kina")
+        click("Nowe makro"); waitText("Nagraj pilotem"); click("Nagraj pilotem"); waitText("Nagrywam makro")
+        press("Porzuć nagranie"); compose.waitUntil(15_000) { app.graph.macros.recording.value == null }
+        app.graph.macros.startRecording(); waitText("Nagrywam makro"); app.graph.macros.finishRecording()
+        waitText("Nic się nie nagrało")
+        assertNull(app.graph.macros.draft.value); assertEquals(3, savedMacros().size)
     }
 
     @Test fun `zmiana motywu dziala od razu i zostaje`() {

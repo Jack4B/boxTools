@@ -157,6 +157,7 @@ fun PilotUi(incoming: Flow<Incoming>, startTab: Tab = Tab.DASHBOARD) {
             }
         }
     }
+    LaunchedEffect(navigator) { graph.macros.recorded.collect { navigator.openOn(Tab.TOOLS, Route.MacroEditor(0)) } }
     LaunchedEffect(Unit) { graph.macroRequests.collect { macroRequest = it } }
     LaunchedEffect(snackbar) {
         graph.messages.collect { snackbar.showSnackbar(it.text, withDismissAction = it.isError, duration = if (it.isError) SnackbarDuration.Long else SnackbarDuration.Short) }
@@ -219,6 +220,7 @@ fun PilotUi(incoming: Flow<Incoming>, startTab: Tab = Tab.DASHBOARD) {
                         predictivePopTransitionSpec = { backward() },
                     )
                 }
+                MacroRecordingBar(Modifier.widthIn(max = 720.dp).padding(horizontal = 16.dp, vertical = 8.dp))
                 RecordingBar(Modifier.widthIn(max = 720.dp).padding(horizontal = 16.dp, vertical = 8.dp))
                 OperationsBar(Modifier.widthIn(max = 720.dp))
             }

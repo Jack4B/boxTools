@@ -44,6 +44,9 @@ class FakeTv(auth: FakeAdbd.Auth = FakeAdbd.Auth.NONE, private val serial: Strin
     private fun packages(text: String, keep: (String) -> Boolean) = text.lines().filter { it.startsWith("package:") && keep(name(it)) }.joinToString("\n")
     private fun name(line: String) = line.removePrefix("package:").substringBefore(" versionCode:").substringAfterLast('=')
 
+    /** Aplikacja widoczna na TV. */
+    @Volatile var foreground = "com.google.android.apps.tv.launcherx"
+
     /** Pakiet z [disabled], który wyłączył sam system. */
     @Volatile var asleep: String? = null
 
@@ -66,6 +69,7 @@ class FakeTv(auth: FakeAdbd.Auth = FakeAdbd.Auth.NONE, private val serial: Strin
             command.startsWith("cmd package install-write") -> "Success: streamed"
             command.startsWith("cmd package install-commit") -> "Success".also { boxGuard = true }
             command == "pm list packages --user 0 ${BoxGuard.PACKAGE}" -> if (boxGuard) "package:${BoxGuard.PACKAGE}" else ""
+            command == MacroRecorder.FOREGROUND -> "  topResumedActivity=ActivityRecord{1f u0 $foreground/.Main t12}"
             command == "wm size" -> "Physical size: 1920x1080"
             command == "wm density" -> "Physical density: 320"
             command == "cat /proc/meminfo" -> "MemTotal:        4042876 kB\nMemFree:          412000 kB\nMemAvailable:    ${1_890_000 + (load % 7) * 21_000} kB\nSwapTotal:       2021436 kB\nSwapFree:        1700000 kB\n"

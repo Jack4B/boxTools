@@ -10,7 +10,7 @@ Kanapilot nie zbiera i nie wysyła żadnych danych. Nie ma konta, reklam, statys
 - **Pilot Wi-Fi i Bluetooth** łączy się tylko z TV, które wybierzesz. Aplikacja nie wyszukuje urządzeń Bluetooth i nie ma na to uprawnienia. Zapamiętuje adres, nazwę i skrót klucza sparowanego TV.
 - **Klucz do TV** (ADB i Wi-Fi) powstaje na telefonie, jest zaszyfrowany kluczem z Android Keystore i nie trafia do kopii zapasowych.
 - **Strażnik na boxie** jest opcjonalny. Łączy się wyłącznie z samym TV (127.0.0.1), a jego klucz ADB zostaje na TV i znika razem z aplikacją.
-- **Na telefonie** zostają: adresy i nazwy przystawek, ustawienia, historia instalacji, migawki, makra i historia terminala. Usuwa je odinstalowanie aplikacji albo wyczyszczenie jej danych.
+- **Na telefonie** zostają: adresy i nazwy przystawek, ustawienia, historia instalacji, migawki, makra i historia terminala. Nagrywanie makra zapisuje klawisze i otwierane aplikacje, ale nigdy wpisywany tekst. Usuwa je odinstalowanie aplikacji albo wyczyszczenie jej danych.
 - **Raporty i pliki** opuszczają telefon tylko wtedy, gdy je udostępnisz. Raport zastępuje adresy IP i MAC, numery seryjne, nazwy sieci i adresy e-mail, ale treść logów warto przejrzeć przed wysłaniem. Pełny `bugreport` systemu tworzy Android i nie jest anonimizowany.
 - **Link do kodu źródłowego** w ustawieniach otwiera przeglądarkę.
 
@@ -39,7 +39,7 @@ Kanapilot collects and sends no data. There is no account, advertising, analytic
 - **The Wi-Fi and Bluetooth remote** connects only to the TV you choose. The app does not scan for Bluetooth devices and has no permission to. It remembers the address, name and key hash of the paired TV.
 - **The TV key** (ADB and Wi-Fi) is created on the phone, encrypted with a key from Android Keystore and excluded from backups.
 - **The guard on the box** is optional. It connects only to the TV itself (127.0.0.1). Its ADB key stays on the TV and is removed with the app.
-- **Kept on the phone**: box addresses and names, settings, install history, snapshots, macros and terminal history. Uninstalling the app or clearing its data removes them.
+- **Kept on the phone**: box addresses and names, settings, install history, snapshots, macros and terminal history. Recording a macro saves the keys and the apps you open, but never typed text. Uninstalling the app or clearing its data removes them.
 - **Reports and files** leave the phone only when you share them. A report masks IP and MAC addresses, serial numbers, network names and e-mail addresses, but read the log before you send it. Android creates the full system `bugreport`, and the app does not mask it.
 - **The source code link** in Settings opens your browser.
 

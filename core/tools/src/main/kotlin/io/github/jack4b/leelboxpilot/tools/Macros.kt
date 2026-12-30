@@ -15,8 +15,9 @@ sealed interface MacroStep {
     data class Run(val command: String, override val modifies: Boolean = true) : MacroStep
 
     @Serializable @SerialName("key")
-    data class Key(val code: Int) : MacroStep { override val modifies get() = false }
+    data class Key(val code: Int, val hold: Boolean = false) : MacroStep { override val modifies get() = false }
 
+    /** Pusty [packageName] znaczy, że aplikację trzeba dopiero wybrać. */
     @Serializable @SerialName("launch")
     data class Launch(val packageName: String) : MacroStep { override val modifies get() = false }
 
@@ -47,8 +48,8 @@ sealed interface MacroStep {
     val preview: String?
         get() = when (this) {
             is Run -> command
-            is Key -> Keys.command(code)
-            is Launch -> AppCommands.launch(packageName)
+            is Key -> if (hold) "input keyevent --longpress $code" else Keys.command(code)
+            is Launch -> if (packageName.isEmpty()) null else AppCommands.launch(packageName)
             is Stop -> AppCommands.stop(packageName)
             ClearCache -> AppCommands.TRIM_CACHES
             ClearLog -> Logcat.CLEAR
@@ -60,9 +61,28 @@ sealed interface MacroStep {
 @Serializable
 data class Macro(val name: String, val steps: List<MacroStep>, val icon: String = "bolt") {
     val needsConfirmation get() = steps.any { it.modifies }
+
+    /** Pierwszy krok, w którym trzeba jeszcze wybrać aplikację, albo -1. */
+    val appToChoose get() = steps.indexOfFirst { it is MacroStep.Launch && it.packageName.isEmpty() }
+    fun withApp(step: Int, packageName: String) = copy(steps = steps.mapIndexed { i, s -> if (i == step) MacroStep.Launch(packageName) else s })
     fun encode(): String = json.encodeToString(serializer(), this)
 
     companion object {
+        /** Zamyka aplikacje w tle, których system i tak może się pozbyć. Te, które coś robią, zostają. */
+        const val FREE_MEMORY = "am kill-all"
+
+        /** Makro dla jednej aplikacji. Bez [restart] nie zmienia niczego na stałe, więc rusza od razu, bez pytania. */
+        fun forApp(name: String, packageName: String, wake: Boolean, freeMemory: Boolean, restart: Boolean) = Macro(
+            name,
+            buildList {
+                if (wake) add(MacroStep.Key(Keys.WAKEUP))
+                if (restart) add(MacroStep.Stop(packageName))
+                if (freeMemory) add(MacroStep.Run(FREE_MEMORY, modifies = false))
+                add(MacroStep.Launch(packageName))
+            },
+            "live",
+        )
+
         private val json = Json { ignoreUnknownKeys = true; classDiscriminator = "type" }
         fun decode(text: String): Macro = json.decodeFromString(serializer(), text)
     }
@@ -116,7 +136,7 @@ object MacroRunner {
             output
         }
         else -> {
-            val result = host.shell(step.preview!!)
+            val result = host.shell(checkNotNull(step.preview) { "Najpierw wybierz aplikację" })
             check(result.isSuccess) { result.message.ifEmpty { "Kod wyjścia ${result.exitCode}" } }
             result.message
         }

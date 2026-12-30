@@ -54,6 +54,14 @@ val KEY_CHOICES: List<Pair<Int, Int>> = listOf(
     Keys.GUIDE to R.string.key_guide, Keys.INFO to R.string.key_info, Keys.PLAY_PAUSE to R.string.key_play, Keys.MUTE to R.string.key_mute,
 )
 
+/** Klawisze pilota, które mają własne przyciski, a w makrze są osobnym krokiem. */
+val MACRO_KEYS: List<Pair<Int, Int>> = listOf(
+    Keys.OK to R.string.key_ok, Keys.BACK to R.string.key_back, Keys.HOME to R.string.key_home, Keys.MENU to R.string.key_menu,
+    Keys.UP to R.string.key_up, Keys.DOWN to R.string.key_down, Keys.LEFT to R.string.key_left, Keys.RIGHT to R.string.key_right,
+    Keys.VOLUME_UP to R.string.key_volume_up, Keys.VOLUME_DOWN to R.string.key_volume_down, Keys.POWER to R.string.key_power,
+    Keys.PREVIOUS to R.string.key_previous, Keys.NEXT to R.string.key_next, Keys.REWIND to R.string.key_rewind, Keys.FAST_FORWARD to R.string.key_forward, Keys.STOP to R.string.key_stop,
+) + KEY_CHOICES
+
 @Composable
 fun ShortcutSheet(initial: RemoteShortcut, onDismiss: () -> Unit) = PilotSheet(onDismiss, t(if (initial.id == 0L) R.string.add_shortcut else R.string.edit_shortcut)) {
     val graph = LocalGraph.current

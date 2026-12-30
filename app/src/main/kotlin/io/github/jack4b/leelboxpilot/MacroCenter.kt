@@ -1,26 +1,36 @@
 package io.github.jack4b.leelboxpilot
 
+import android.os.SystemClock
 import io.github.jack4b.leelboxpilot.adb.InstallOptions
 import io.github.jack4b.leelboxpilot.adb.ShellResult
 import io.github.jack4b.leelboxpilot.adb.shell
 import io.github.jack4b.leelboxpilot.data.MacroRecord
 import io.github.jack4b.leelboxpilot.data.TvLink
+import io.github.jack4b.leelboxpilot.tools.KeyAction
+import io.github.jack4b.leelboxpilot.tools.Keys
 import io.github.jack4b.leelboxpilot.tools.LinkType
 import io.github.jack4b.leelboxpilot.tools.Macro
 import io.github.jack4b.leelboxpilot.tools.MacroEvent
 import io.github.jack4b.leelboxpilot.tools.MacroHost
+import io.github.jack4b.leelboxpilot.tools.MacroRecorder
 import io.github.jack4b.leelboxpilot.tools.MacroRunner
 import io.github.jack4b.leelboxpilot.tools.MacroStep
 import io.github.jack4b.leelboxpilot.tools.NetworkReport
 import io.github.jack4b.leelboxpilot.tools.SystemCommands
 import io.github.jack4b.leelboxpilot.tools.batch
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import java.io.IOException
 
 data class SavedMacro(val id: Long, val macro: Macro, val onDashboard: Boolean)
@@ -29,6 +39,9 @@ data class MacroRun(val macro: Macro, val results: List<MacroEvent> = emptyList(
     val failure get() = results.lastOrNull() as? MacroEvent.Failed
     fun result(step: Int): MacroEvent? = results.lastOrNull { it.index == step }
 }
+
+/** Trwające nagrywanie makra. */
+data class MacroRecording(val steps: Int = 0, val isFinishing: Boolean = false)
 
 class MacroCenter(private val graph: AppGraph) {
     private val dao get() = graph.database.tools()
@@ -48,7 +61,7 @@ class MacroCenter(private val graph: AppGraph) {
         listOf(
             Macro(
                 name(R.string.macro_cinema),
-                listOf(MacroStep.ClearCache, MacroStep.Run(SystemCommands.setScreenTimeout(30)), MacroStep.Launch(CINEMA_DEFAULT)), "theaters",
+                listOf(MacroStep.ClearCache, MacroStep.Run(SystemCommands.setScreenTimeout(30)), MacroStep.Launch("")), "theaters",
             ),
             Macro(name(R.string.macro_network), listOf(MacroStep.NetworkCheck), "lan"),
             Macro(name(R.string.macro_qa), listOf(MacroStep.ClearLog, MacroStep.Redeploy(grantPermissions = true)), "bug_report"),
@@ -80,6 +93,72 @@ class MacroCenter(private val graph: AppGraph) {
         _run.value = null
     }
 
+    private val _recording = MutableStateFlow<MacroRecording?>(null)
+    val recording: StateFlow<MacroRecording?> = _recording.asStateFlow()
+    private var recordingJob: Job? = null
+
+    /** Nagrane makro, które czeka na przejrzenie i zapis w edytorze. */
+    val draft = MutableStateFlow<Macro?>(null)
+    private val _recorded = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val recorded: SharedFlow<Unit> = _recorded.asSharedFlow()
+
+    /** Zapisuje klawisze i otwierane aplikacje. Zaczyna od ekranu głównego, żeby makro zawsze ruszało z tego samego miejsca. */
+    fun startRecording() {
+        if (_recording.value != null) return
+        _recording.value = MacroRecording()
+        recordingJob = graph.launch {
+            try {
+                val home = graph.run(SystemCommands.CURRENT_HOME).trim().substringBefore('/')
+                val recorder = MacroRecorder(home)
+                var hasSkipped = false
+                val listener = launch(start = CoroutineStart.UNDISPATCHED) {
+                    val pressed = mutableMapOf<Int, Long>()
+                    graph.input.activity.collect { event ->
+                        val now = SystemClock.elapsedRealtime()
+                        val code = event.code
+                        when {
+                            code == null -> hasSkipped = true
+                            event.action == KeyAction.CLICK -> recorder.key(code, false, now)
+                            event.action == KeyAction.DOWN -> pressed[code] = now
+                            else -> pressed.remove(code)?.let { recorder.key(code, code in HOLDABLE && now - it >= HOLD_MS, it) }
+                        }
+                        _recording.update { it?.copy(steps = recorder.stepCount) }
+                    }
+                }
+                graph.input.click(Keys.HOME)
+                while (true) {
+                    val askedAt = SystemClock.elapsedRealtime()
+                    // Chwilowa przerwa w połączeniu nie kasuje tego, co już nagrane.
+                    try {
+                        MacroRecorder.parseForeground(graph.shell(MacroRecorder.FOREGROUND).stdout)?.let { recorder.app(it, askedAt) }
+                    } catch (_: IOException) {
+                    }
+                    _recording.update { it?.copy(steps = recorder.stepCount) }
+                    if (_recording.value?.isFinishing == true && !recorder.isOpening(SystemClock.elapsedRealtime())) break
+                    delay(CHECK_MS)
+                }
+                listener.cancel()
+                finish(recorder.steps())
+                if (hasSkipped) graph.message(R.string.macro_recorded_skipped)
+            } finally {
+                _recording.value = null
+            }
+        }
+    }
+
+    private fun finish(steps: List<MacroStep>) {
+        if (steps.isEmpty()) return graph.message(R.string.macro_recorded_nothing)
+        val app = steps.filterIsInstance<MacroStep.Launch>().firstOrNull()?.packageName
+        draft.value = Macro(app?.let { graph.labels.name(it) } ?: graph.app.getString(R.string.macro_recorded_name), steps, if (app != null) "live" else "bolt")
+        _recorded.tryEmit(Unit)
+    }
+
+    fun finishRecording() = _recording.update { it?.copy(isFinishing = true) }
+
+    fun cancelRecording() {
+        recordingJob?.cancel()
+    }
+
     private val host = object : MacroHost {
         override suspend fun shell(command: String): ShellResult = graph.shell(command, 60_000)
         override suspend fun wait(millis: Long) = delay(millis)
@@ -101,7 +180,11 @@ class MacroCenter(private val graph: AppGraph) {
     }
 
     companion object {
-        const val CINEMA_DEFAULT = "com.google.android.youtube.tv"
+        private const val CHECK_MS = 700L
+        private const val HOLD_MS = 450L
+
+        /** Tylko te klawisze mają osobne działanie po przytrzymaniu. Przytrzymana strzałka to po prostu kilka naciśnięć. */
+        private val HOLDABLE = setOf(Keys.OK, Keys.BACK, Keys.HOME, Keys.MENU)
 
         suspend fun readNetwork(link: TvLink): NetworkReport {
             val (route, speed, wifi) = link.connection.batch(NetworkReport.ROUTE, NetworkReport.ETHERNET_SPEED, NetworkReport.WIFI)

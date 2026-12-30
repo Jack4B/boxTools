@@ -174,6 +174,9 @@ enum class TextStatus {
  * Wejście pilota. Klawisze trafiają do jednej kolejki, więc zachowują kolejność.
  * Tekst jest porównywany z tym, co już dotarło: gdy TV nie nadąża, szybkie zmiany zlewają się w jedną.
  */
+/** Co poszło na TV. [code] to null dla tekstu i kliknięcia myszą, których treści nikt nie powinien podglądać. */
+class InputActivity(val code: Int?, val action: KeyAction = KeyAction.CLICK)
+
 class RemoteInput(private val scope: CoroutineScope, private val driver: () -> InputDriver?) {
     private sealed interface Event {
         class Key(val code: Int, val action: KeyAction) : Event
@@ -185,6 +188,9 @@ class RemoteInput(private val scope: CoroutineScope, private val driver: () -> I
     private val queue = Channel<Event>(Channel.UNLIMITED)
     private val _failures = MutableSharedFlow<IOException>(extraBufferCapacity = 4)
     val failures: SharedFlow<IOException> = _failures.asSharedFlow()
+
+    private val _activity = MutableSharedFlow<InputActivity>(extraBufferCapacity = 64)
+    val activity: SharedFlow<InputActivity> = _activity.asSharedFlow()
 
     private val _textStatus = MutableStateFlow(TextStatus.IDLE)
     val textStatus: StateFlow<TextStatus> = _textStatus.asStateFlow()
@@ -247,6 +253,11 @@ class RemoteInput(private val scope: CoroutineScope, private val driver: () -> I
 
     private suspend fun handle(event: Event) {
         val driver = driver()
+        if (driver != null) when (event) {
+            is Event.Key -> _activity.tryEmit(InputActivity(event.code, event.action))
+            is Event.Mouse -> if (event.pressed) _activity.tryEmit(InputActivity(null))
+            Event.Text, is Event.Paste -> _activity.tryEmit(InputActivity(null))
+        }
         if (event is Event.Key && event.code in STEPPED) {
             // Po puszczeniu nie może nadbiec już żaden krok, nawet gdy TV w tym czasie zniknęło.
             held?.cancelAndJoin()

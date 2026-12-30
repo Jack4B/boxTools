@@ -83,6 +83,7 @@ class AppLabels(scope: CoroutineScope, private val iconDirectory: File, private 
             Triple("com.google.android.packageinstaller", "Instalator pakietów", "Package installer"),
             Triple("com.google.android.permissioncontroller", "Uprawnienia", "Permissions"),
             Triple("com.google.android.youtube.tv", "YouTube", "YouTube"),
+            Triple("ar.tvplayer.tv", "TiviMate", "TiviMate"),
             Triple("com.google.android.youtube.tvmusic", "YouTube Music", "YouTube Music"),
         )
         private val GENERIC = setOf("com", "org", "net", "io", "pl", "tv", "android", "app", "apps", "google", "mobile", "client", "main", "free", "androidtv", "leanback", "atv")

@@ -2,6 +2,16 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), wersje: [SemVer](https://semver.org/lang/pl/).
 
+## [1.4.0]
+
+### Dodano
+- Kreator makr. „Makro dla aplikacji” układa kroki samo po wybraniu aplikacji, np. TiviMate. „Nagraj pilotem” zapisuje to, co robisz na TV, a zamiast klikania po ekranie głównym od razu uruchamia otwartą aplikację.
+- W makrze można przytrzymać klawisz i wybrać z listy także strzałki, OK, Wstecz i głośność.
+
+### Zmieniono
+- Tryb kina pyta przy pierwszym użyciu, którą aplikację uruchomić, zamiast zawsze otwierać YouTube. Aplikację zmienisz przyciskiem „Zmień” w oknie przed uruchomieniem.
+- Kroki makr mają czytelne nazwy zamiast „Polecenie ADB shell”, gdy chodzi o zwolnienie pamięci albo wygaszanie ekranu.
+
 ## [1.3.0]
 
 ### Dodano

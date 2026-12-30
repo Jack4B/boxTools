@@ -19,7 +19,7 @@ Uniwersalny pilot do TV boxów z Androidem TV i Google TV. Aplikacja na telefon 
 - **Aplikacje i pliki**: wyłączanie, uprawnienia, zapis APK, kopiowanie plików w obie strony, edytor tekstu.
 - **Debloat**: najpierw kopia stanu, potem podgląd poleceń, a na końcu zmiana, którą cofniesz jednym dotknięciem.
 - **Opcje programisty** i ekrany ustawień, których menu przystawki nie pokazuje.
-- **Narzędzia**: konsola QA (logcat, awarie, raport), makra, backup, pamięć i procesy, sieć, kodeki, prywatny DNS, wygaszacz, terminal. Ekran główny możesz zmienić na inny także wtedy, gdy Google TV wymusza swój.
+- **Narzędzia**: konsola QA (logcat, awarie, raport), makra (także nagrywane pilotem), backup, pamięć i procesy, sieć, kodeki, prywatny DNS, wygaszacz, terminal. Ekran główny możesz zmienić na inny także wtedy, gdy Google TV wymusza swój.
 - **Bezpieczeństwo**: wykrywa fabryczny backdoor XCPE, zatrzymuje go i ostrzega, gdy wróci. [Szczegóły](#fabryczny-backdoor).
 - **Dodatki do włączenia w Ustawieniach**: aktualizacje w tle, Shizuku (aktualizacje bez pytania, terminal telefonu, wyłączenie oszczędzania baterii) i [moduły dla konkretnych boxów](#moduły-urządzeń).
 - Widżety, kafelek w szybkich ustawieniach, motywy (w tym AMOLED), polski i angielski.
@@ -151,7 +151,7 @@ The app is in Polish and English. [Screenshots](#kanapilot) show the Polish vers
 - **Apps and files**: disable, permissions, save APK, two-way file copy, text editor.
 - **Debloat**: a snapshot first, then a preview of the exact commands, then a change you can undo with one tap.
 - **Developer options** and settings screens that the box menu does not show.
-- **Tools**: QA console (logcat, crashes, report), macros, backup, memory and processes, network, codecs, private DNS, screensaver, terminal. You can switch the home screen even when Google TV forces its own.
+- **Tools**: QA console (logcat, crashes, report), macros you can record with the remote, backup, memory and processes, network, codecs, private DNS, screensaver, terminal. You can switch the home screen even when Google TV forces its own.
 - **Security**: finds the XCPE factory backdoor, stops it and warns you if it comes back. [Details](#factory-backdoor).
 - **Extras you can turn on in Settings**: background updates, Shizuku (updates without asking, phone terminal, battery saving off) and [modules for specific boxes](#device-modules).
 - Widgets, a Quick Settings tile, themes including AMOLED.

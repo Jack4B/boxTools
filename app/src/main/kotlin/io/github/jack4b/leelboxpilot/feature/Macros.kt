@@ -32,6 +32,7 @@ import io.github.jack4b.leelboxpilot.R
 import io.github.jack4b.leelboxpilot.SavedMacro
 import io.github.jack4b.leelboxpilot.design.*
 import io.github.jack4b.leelboxpilot.system.updateWidgets
+import io.github.jack4b.leelboxpilot.tools.Keys
 import io.github.jack4b.leelboxpilot.tools.Macro
 import io.github.jack4b.leelboxpilot.tools.MacroEvent
 import io.github.jack4b.leelboxpilot.tools.MacroStep
@@ -43,9 +44,13 @@ import io.github.jack4b.leelboxpilot.design.R as Icons
 fun MacroStep.title(): String {
     val graph = LocalGraph.current
     return when (this) {
-        is MacroStep.Run -> t(R.string.step_shell)
-        is MacroStep.Key -> t(R.string.step_key, KEY_CHOICES.firstOrNull { it.first == code }?.let { t(it.second) } ?: code.toString())
-        is MacroStep.Launch -> t(R.string.step_launch, graph.labels.name(packageName))
+        is MacroStep.Run -> when {
+            command == Macro.FREE_MEMORY -> t(R.string.step_free_memory)
+            command.startsWith(SCREEN_TIMEOUT) -> command.removePrefix(SCREEN_TIMEOUT).toLongOrNull()?.let { t(R.string.step_screen_timeout, it / 60_000) } ?: t(R.string.step_shell)
+            else -> t(R.string.step_shell)
+        }
+        is MacroStep.Key -> t(if (hold) R.string.step_key_hold else R.string.step_key, MACRO_KEYS.firstOrNull { it.first == code }?.let { t(it.second) } ?: code.toString())
+        is MacroStep.Launch -> if (packageName.isEmpty()) t(R.string.step_launch_choose) else t(R.string.step_launch, graph.labels.name(packageName))
         is MacroStep.Stop -> t(R.string.step_stop, graph.labels.name(packageName))
         is MacroStep.Wait -> t(R.string.step_wait, (millis / 1000f).let { if (it % 1f == 0f) it.toInt().toString() else it.toString() })
         MacroStep.ClearCache -> t(R.string.step_cache)
@@ -56,15 +61,18 @@ fun MacroStep.title(): String {
     }
 }
 
+private const val SCREEN_TIMEOUT = "settings put system screen_off_timeout "
+
 @Composable
 fun MacrosScreen(navigator: Navigator) {
     val graph = LocalGraph.current
     val macros by remember { graph.macros.macros }.collectAsStateWithLifecycle(null)
     val link = rememberLink()
     var installing by remember { mutableStateOf(false) }
+    var creating by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
         ScreenHeader(t(R.string.tool_macros), onBack = navigator::back, backLabel = t(R.string.key_back)) {
-            IconAction(Icons.drawable.ic_add, t(R.string.new_macro), { navigator.open(Route.MacroEditor(0)) })
+            IconAction(Icons.drawable.ic_add, t(R.string.new_macro), { creating = true })
         }
         ScreenList(spacing = 3.dp) {
             if (link == null) item { OfflineBanner({ navigator.open(Route.Connect) }, Modifier.padding(bottom = 9.dp)) }
@@ -72,14 +80,15 @@ fun MacrosScreen(navigator: Navigator) {
             if (list == null) item { SkeletonRows(3) } else {
                 itemsIndexed(list, { _, m -> m.id }) { index, saved ->
                     ListRow(
-                        saved.macro.name, subtitle = saved.macro.steps.map { it.title() }.joinToString(" → "), subtitleLines = 3, shape = groupShape(index, list.size + 1),
+                        saved.macro.name, subtitle = saved.macro.steps.map { it.title() }.joinToString(" → "), subtitleLines = 3, shape = groupShape(index, list.size),
                         onClick = { navigator.open(Route.MacroEditor(saved.id)) }, leading = { IconTile(macroIcon(saved.macro.icon)) },
                         trailing = { IconAction(Icons.drawable.ic_play_arrow, t(R.string.run_macro, saved.macro.name), { graph.macroRequests.tryEmit(saved.id) }, enabled = link != null) },
                     )
                 }
+                item { PillButton(t(R.string.new_macro), { creating = true }, Modifier.fillMaxWidth().padding(vertical = 9.dp), Icons.drawable.ic_add, primary = true) }
                 item {
                     ListRow(
-                        t(R.string.bulk_install), subtitle = t(R.string.bulk_install_text), shape = groupShape(list.size, list.size + 1), leading = { IconTile(Icons.drawable.ic_android) },
+                        t(R.string.bulk_install), subtitle = t(R.string.bulk_install_text), leading = { IconTile(Icons.drawable.ic_android) },
                         onClick = { graph.installer.setOptions(graph.installer.queue.value.options.copy(grantPermissions = true)); installing = true }, trailing = { PilotIcon(Icons.drawable.ic_chevron_right, null) },
                     )
                 }
@@ -87,6 +96,7 @@ fun MacrosScreen(navigator: Navigator) {
             }
         }
     }
+    if (creating) MacroWizard(navigator) { creating = false }
     if (installing) InstallSheet({ installing = false; graph.installer.clear() }) { installing = false; navigator.open(Route.Qa(it)) }
 }
 
@@ -100,9 +110,10 @@ fun MacroEditorScreen(id: Long, onBack: () -> Unit) {
     var adding by remember { mutableStateOf(false) }
     var leaving by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
-    LaunchedEffect(id) {
+    val recorded by graph.macros.draft.collectAsStateWithLifecycle()
+    LaunchedEffect(id, if (id == 0L) recorded else null) {
         original = if (id == 0L) SavedMacro(0, Macro(untitled, emptyList()), true) else graph.macros.macros.first().firstOrNull { it.id == id }
-        draft = original
+        draft = recorded?.takeIf { id == 0L }?.let { SavedMacro(0, it, true) } ?: original
         if (original == null) onBack()
     }
     val current = draft ?: return
@@ -199,9 +210,10 @@ private fun StepSheet(initial: MacroStep, isNew: Boolean, onSave: (MacroStep) ->
             ListRow(if (name.isEmpty()) t(R.string.choose_app) else graph.labels.name(name), subtitle = name.ifEmpty { null }, subtitleMono = true, onClick = { picking = true }, leading = { IconTile(Icons.drawable.ic_android) }, trailing = { PilotIcon(Icons.drawable.ic_chevron_right, null) })
         }
         is MacroStep.Key -> {
-            Field(if (s.code == 0) "" else s.code.toString(), { step = MacroStep.Key(it.filter(Char::isDigit).take(3).toIntOrNull() ?: 0) }, t(R.string.key_code_label), Modifier.fillMaxWidth(), keyboard = KeyboardType.Number)
+            Field(if (s.code == 0) "" else s.code.toString(), { step = s.copy(code = it.filter(Char::isDigit).take(3).toIntOrNull() ?: 0) }, t(R.string.key_code_label), Modifier.fillMaxWidth(), keyboard = KeyboardType.Number)
+            SwitchRow(t(R.string.key_hold), s.hold, { step = s.copy(hold = it) }, enabled = s.code != Keys.POWER)
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                KEY_CHOICES.forEachIndexed { index, (code, label) -> ListRow(t(label), shape = groupShape(index, KEY_CHOICES.size), selected = s.code == code, onClick = { step = MacroStep.Key(code) }) }
+                MACRO_KEYS.forEachIndexed { index, (code, label) -> ListRow(t(label), shape = groupShape(index, MACRO_KEYS.size), selected = s.code == code, onClick = { step = MacroStep.Key(code, s.hold && code != Keys.POWER) }) }
             }
         }
         is MacroStep.Wait -> Field(seconds, { v -> seconds = v.filter(Char::isDigit).take(3); step = MacroStep.Wait((seconds.toLongOrNull() ?: 0) * 1000) }, t(R.string.seconds), Modifier.fillMaxWidth(), keyboard = KeyboardType.Number)
@@ -230,28 +242,48 @@ private fun StepSheet(initial: MacroStep, isNew: Boolean, onSave: (MacroStep) ->
 fun MacroSheets(requestId: Long?, onConsumed: () -> Unit) {
     val graph = LocalGraph.current
     val run by graph.macros.run.collectAsStateWithLifecycle()
-    var confirm by remember { mutableStateOf<Macro?>(null) }
+    var confirm by remember { mutableStateOf<SavedMacro?>(null) }
+    var choosing by remember { mutableStateOf<Pair<SavedMacro, Int>?>(null) }
+    fun proceed(saved: SavedMacro) {
+        val missing = saved.macro.appToChoose
+        when {
+            missing >= 0 -> choosing = saved to missing
+            saved.macro.needsConfirmation -> confirm = saved
+            else -> graph.macros.start(saved.macro)
+        }
+    }
     LaunchedEffect(requestId) {
         if (requestId == null) return@LaunchedEffect
-        val macro = graph.macros.macros.first().firstOrNull { it.id == requestId }?.macro
+        val macro = graph.macros.macros.first().firstOrNull { it.id == requestId }
         onConsumed()
         when {
             macro == null -> graph.message(R.string.macro_missing)
             // Z widżetu można trafić tu, zanim telefon zdąży się połączyć.
             !graph.ensureLink() -> graph.message(R.string.error_no_link)
-            macro.needsConfirmation -> confirm = macro
-            else -> graph.macros.start(macro)
+            else -> proceed(macro)
         }
     }
-    confirm?.let { macro ->
+    confirm?.let { saved ->
+        val macro = saved.macro
         PilotSheet({ confirm = null }, macro.name) {
             Text(t(R.string.macro_preview), style = MaterialTheme.typography.bodyMedium)
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 macro.steps.forEachIndexed { index, step ->
-                    ListRow("${index + 1}. ${step.title()}", subtitle = step.preview, subtitleMono = true, subtitleLines = 3, shape = groupShape(index, macro.steps.size), trailing = { if (step.modifies) Tag(t(R.string.modifies), container = PilotColors.tertiaryContainer, content = PilotColors.onTertiaryContainer) })
+                    ListRow("${index + 1}. ${step.title()}", subtitle = step.preview, subtitleMono = true, subtitleLines = 3, shape = groupShape(index, macro.steps.size), trailing = {
+                        if (step is MacroStep.Launch) PillButton(t(R.string.change_app), { choosing = saved to index })
+                        if (step.modifies) Tag(t(R.string.modifies), container = PilotColors.tertiaryContainer, content = PilotColors.onTertiaryContainer)
+                    })
                 }
             }
             PillButton(t(R.string.run), { confirm = null; graph.macros.start(macro) }, Modifier.fillMaxWidth(), Icons.drawable.ic_play_arrow, primary = true)
+        }
+    }
+    choosing?.let { (saved, step) ->
+        AppPicker({ choosing = null }) { picked ->
+            val changed = saved.copy(macro = saved.macro.withApp(step, picked))
+            graph.launch { graph.macros.save(changed) }
+            choosing = null
+            proceed(changed)
         }
     }
     run?.let { RunSheet(it, graph.macros::stop, graph.macros::dismiss) }
