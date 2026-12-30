@@ -21,6 +21,8 @@ data class AppSettings(
     val helperAllowed: Boolean? = null,
     val welcomed: Boolean = false,
     val lastApkUri: String? = null,
+    /** Folder z paczkami wskazany przez użytkownika. */
+    val apkFolder: String? = null,
     val neverTouch: Set<String> = emptySet(),
     /** Jedyna funkcja, która łączy się z internetem, dlatego domyślnie wyłączona. */
     val updates: Boolean = false,
@@ -46,6 +48,7 @@ class SettingsStore(private val store: DataStore<Preferences>) {
             helperAllowed = p[HELPER],
             welcomed = p[WELCOMED] ?: false,
             lastApkUri = p[LAST_APK],
+            apkFolder = p[APK_FOLDER],
             neverTouch = p[NEVER_TOUCH].orEmpty(),
             updates = p[UPDATES] ?: false,
             shizuku = p[SHIZUKU] ?: false,
@@ -63,7 +66,8 @@ class SettingsStore(private val store: DataStore<Preferences>) {
     suspend fun setKeepInBackground(value: Boolean) = store.edit { it[BACKGROUND] = value }.let {}
     suspend fun setHelperAllowed(value: Boolean) = store.edit { it[HELPER] = value }.let {}
     suspend fun setWelcomed() = store.edit { it[WELCOMED] = true }.let {}
-    suspend fun setLastApk(uri: String) = store.edit { it[LAST_APK] = uri }.let {}
+    suspend fun setLastApk(uri: String?) = store.edit { if (uri == null) it -= LAST_APK else it[LAST_APK] = uri }.let {}
+    suspend fun setApkFolder(uri: String?) = store.edit { if (uri == null) it -= APK_FOLDER else it[APK_FOLDER] = uri }.let {}
     suspend fun setUpdates(value: Boolean) = store.edit { it[UPDATES] = value }.let {}
     suspend fun setShizuku(value: Boolean) = store.edit { it[SHIZUKU] = value }.let {}
     suspend fun setModule(id: String, enabled: Boolean) = store.edit { it[MODULES] = if (enabled) it.modules() + id else it.modules() - id }.let {}
@@ -87,6 +91,7 @@ class SettingsStore(private val store: DataStore<Preferences>) {
         val HELPER = booleanPreferencesKey("helper_allowed")
         val WELCOMED = booleanPreferencesKey("welcomed")
         val LAST_APK = stringPreferencesKey("last_apk")
+        val APK_FOLDER = stringPreferencesKey("apk_folder")
         val NEVER_TOUCH = stringSetPreferencesKey("never_touch")
         val UPDATES = booleanPreferencesKey("updates")
         val SHIZUKU = booleanPreferencesKey("shizuku")

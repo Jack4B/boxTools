@@ -25,8 +25,14 @@ class PhoneFiles(private val context: Context) {
 
     suspend fun describe(uri: Uri): PhoneFile = runInterruptible(Dispatchers.IO) {
         resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { c ->
-            if (c.moveToFirst()) PhoneFile(uri, safeName(c.getString(0) ?: "plik"), if (c.isNull(1)) -1 else c.getLong(1)) else null
+            if (c.moveToFirst()) PhoneFile(uri, nameOf(uri, c.getString(0)), if (c.isNull(1)) -1 else c.getLong(1)) else null
         } ?: throw IOException("Nie można odczytać pliku")
+    }
+
+    /** Menedżery plików czasem podają nazwę bez rozszerzenia albo wcale. O paczce mówi wtedy adres albo typ pliku. */
+    private fun nameOf(uri: Uri, shown: String?): String {
+        val name = safeName(shown ?: uri.lastPathSegment ?: "plik")
+        return if (!Installer.isPackage(name) && resolver.getType(uri) == APK_TYPE) "$name.apk" else name
     }
 
     fun open(uri: Uri): InputStream = resolver.openInputStream(uri) ?: throw IOException("Nie można otworzyć pliku")
@@ -118,6 +124,8 @@ class PhoneFiles(private val context: Context) {
     }
 
     companion object {
+        private const val APK_TYPE = "application/vnd.android.package-archive"
+
         /** Nazwa z innej aplikacji nie może wyjść poza katalog ani zawierać znaków sterujących. */
         fun safeName(name: String): String = name.substringAfterLast('/').substringAfterLast('\\')
             .filter { it >= ' ' && it !in "<>:\"|?*" }.trim().trim('.').take(120).ifEmpty { "plik" }

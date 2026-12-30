@@ -364,9 +364,12 @@
     <string name="no_packages_in_folder">W tym folderze nie ma paczek aplikacji</string>
     <string name="install_on_tv">Zainstaluj na TV</string>
     <string name="from_files">Pliki</string>
-    <string name="from_files_text">APK, XAPK, APKS, APKM. Możesz zaznaczyć kilka</string>
-    <string name="from_folder">Cały folder</string>
-    <string name="from_folder_text">Wszystkie paczki z wybranego folderu</string>
+    <string name="from_files_text">APK, XAPK, APKS, APKM. Także z menedżera plików i Dysku</string>
+    <string name="from_folder">Mój folder z paczkami</string>
+    <string name="from_folder_text">Np. Download/Telegram. Zapamiętam go i pokażę paczki od najnowszej</string>
+    <string name="folder_change">Wybierz inny folder</string>
+    <string name="folder_add_all">Dodaj wszystkie: %1$d</string>
+    <string name="folder_lost">Nie mogę otworzyć tego folderu. Wybierz go jeszcze raz.</string>
     <string name="from_tv_hint">Paczkę zapisaną na TV zainstalujesz z zakładki Pliki.</string>
     <string name="install_many">Paczki do instalacji: %1$d</string>
     <string name="guard_blocked_title">Ta paczka nie zadziała</string>

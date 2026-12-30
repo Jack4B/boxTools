@@ -216,7 +216,7 @@ class Installer(
         record(item, failure)
         if (failure == null) {
             File(workspace, item.id.toString()).deleteRecursively()
-            (item.source as? PackageSource.Document)?.let { if (files.persist(it.uri)) settings.setLastApk(it.uri.toString()) }
+            (item.source as? PackageSource.Document)?.let { remember(it) }
             onInstalled(bundle.packageName)
         }
     }
@@ -232,9 +232,20 @@ class Installer(
         )
     }
 
-    /** Ostatni plik wybrany z telefonu, dostępny także po restarcie aplikacji. */
+    /** Plik, do którego dostęp skończy się razem z aplikacją. */
+    @Volatile private var temporary: PackageSource.Document? = null
+
+    /** Plik do ponownego wgrania. Menedżery plików zwykle nie dają stałego dostępu, więc taki pamiętamy tylko do zamknięcia aplikacji. */
+    suspend fun remember(source: PackageSource.Document) {
+        val isLasting = files.persist(source.uri)
+        temporary = source.takeUnless { isLasting }
+        // Bez tego po restarcie wróciłaby starsza, inna paczka.
+        settings.setLastApk(source.uri.toString().takeIf { isLasting })
+    }
+
+    /** Ostatni plik wybrany z telefonu. */
     suspend fun lastSource(): PackageSource.Document? {
-        val uri = settings.settings.first().lastApkUri ?: return null
+        val uri = temporary?.uri?.toString() ?: settings.settings.first().lastApkUri ?: return null
         return try {
             files.describe(uri.toUri()).let { PackageSource.Document(it.uri, it.name, it.size) }
         } catch (_: IOException) {

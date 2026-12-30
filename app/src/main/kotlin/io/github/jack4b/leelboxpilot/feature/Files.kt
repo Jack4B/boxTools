@@ -201,7 +201,7 @@ fun FilesScreen(navigator: Navigator, onInstall: () -> Unit) {
     var prompt by remember { mutableStateOf<Prompt?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
     val selecting = state.selected.isNotEmpty()
-    val upload = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { if (it.isNotEmpty()) model.upload(it) }
+    val upload = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { if (it.isNotEmpty()) model.upload(it) }
     val download = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree -> tree?.let { model.download(state.selected, it); model.clearSelection() } }
     BackHandler(selecting || state.searchResults || state.path !in state.volumes && state.path != "/" && state.volumes.isNotEmpty()) { if (selecting) model.clearSelection() else model.up() }
 
@@ -221,7 +221,7 @@ fun FilesScreen(navigator: Navigator, onInstall: () -> Unit) {
                 link == null -> item { OfflineBanner({ navigator.open(Route.Connect) }) }
                 rows == null -> item { SkeletonRows(8) }
                 state.error != null -> item { Placeholder(Icons.drawable.ic_lock, t(R.string.folder_error), text = state.error, action = t(R.string.retry) to model::refresh) }
-                rows.isEmpty() -> item { Placeholder(Icons.drawable.ic_folder, t(if (state.searchResults) R.string.nothing_found else R.string.folder_empty), action = if (state.searchResults) null else t(R.string.send_from_phone) to { upload.launch(arrayOf("*/*")) }) }
+                rows.isEmpty() -> item { Placeholder(Icons.drawable.ic_folder, t(if (state.searchResults) R.string.nothing_found else R.string.folder_empty), action = if (state.searchResults) null else t(R.string.send_from_phone) to { upload.launch("*/*") }) }
                 else -> itemsIndexed(rows, { _, row -> row.path }) { index, row ->
                     val selected = row.path in state.selected
                     ListRow(
@@ -252,7 +252,7 @@ fun FilesScreen(navigator: Navigator, onInstall: () -> Unit) {
                     PillButton(t(R.string.cancel), model::cancelPaste)
                 }
                 else -> {
-                    PillButton(t(R.string.send_from_phone), { upload.launch(arrayOf("*/*")) }, icon = Icons.drawable.ic_upload, primary = true)
+                    PillButton(t(R.string.send_from_phone), { upload.launch("*/*") }, icon = Icons.drawable.ic_upload, primary = true)
                     PillButton(t(R.string.new_folder), { prompt = Prompt.Folder }, icon = Icons.drawable.ic_create_new_folder)
                 }
             }

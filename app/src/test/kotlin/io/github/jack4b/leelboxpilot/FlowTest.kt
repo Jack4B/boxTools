@@ -1,8 +1,15 @@
 package io.github.jack4b.leelboxpilot
 
+import android.content.ContentProvider
+import android.content.ContentValues
 import android.content.Intent
+import android.database.Cursor
+import android.database.MatrixCursor
 import android.net.Uri
 import android.os.Looper
+import android.os.ParcelFileDescriptor
+import android.provider.DocumentsContract
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasContentDescription
@@ -41,6 +48,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowContentResolver
 
 /** Najważniejsze ścieżki od dotknięcia do polecenia na przystawce. */
 @OptIn(ExperimentalRoborazziApi::class)
@@ -80,6 +88,60 @@ class FlowTest : ScreenTest() {
         shot("guard-ok")
         assertEquals(1, app.graph.installer.queue.value.ready)
         assertTrue("nic nie poszło na TV bez zgody", tv.adbd.services.none { "install" in it })
+    }
+
+    /** Pliki telefonu i obcego menedżera plików, który nazwę podaje bez rozszerzenia. */
+    private class FakeDocuments(private val children: List<Triple<String, Long, Long>>, private val apk: java.io.File) : ContentProvider() {
+        override fun onCreate() = true
+        override fun query(uri: Uri, projection: Array<out String>?, selection: String?, args: Array<out String>?, order: String?): Cursor =
+            if (uri.lastPathSegment == "children") MatrixCursor(projection!!).apply { children.forEach { (name, size, time) -> addRow(arrayOf<Any>(name, name, size, "application/octet-stream", time)) } }
+            else MatrixCursor(projection!!).apply { addRow(arrayOf<Any>(uri.lastPathSegment!!, apk.length())) }
+        override fun getType(uri: Uri) = if (uri.lastPathSegment == "bez-nazwy") "application/vnd.android.package-archive" else "text/plain"
+        override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor = ParcelFileDescriptor.open(apk, ParcelFileDescriptor.MODE_READ_ONLY)
+        override fun insert(uri: Uri, values: ContentValues?) = null
+        override fun delete(uri: Uri, selection: String?, args: Array<out String>?) = 0
+        override fun update(uri: Uri, values: ContentValues?, selection: String?, args: Array<out String>?) = 0
+    }
+
+    private fun documents(vararg children: Triple<String, Long, Long>): Uri {
+        val provider = FakeDocuments(children.toList(), TestApk.apk(tmp.root, "player.apk", abis = listOf("armeabi-v7a")))
+        ShadowContentResolver.registerProviderInternal("com.example.files", provider)
+        return DocumentsContract.buildTreeDocumentUri("com.example.files", "primary:Download/Telegram")
+    }
+
+    @Test fun `wybor plikow pokazuje tez menedzery plikow`() {
+        app.connect(tv)
+        compose.setContent { PilotRoot(app.graph) { InstallSheet({}, {}) } }
+        waitText("Także z menedżera plików"); shot("instalacja-zrodla")
+        click("Pliki")
+        val opened = generateSequence { shadowOf(app).nextStartedActivity }.first { it.hasCategory(Intent.CATEGORY_OPENABLE) }
+        assertEquals("OPEN_DOCUMENT ukrywa Moje pliki na Samsungu", Intent.ACTION_GET_CONTENT, opened.action)
+        assertTrue(opened.getBooleanExtra(Intent.EXTRA_ALLOW_MULTIPLE, false)); assertEquals("*/*", opened.type)
+    }
+
+    @Test fun `plik z menedzera bez rozszerzenia i bez stalego dostepu`() = runBlocking {
+        documents()
+        val uri = Uri.parse("content://com.example.files/document/bez-nazwy")
+        val source = Incoming.document(uri, app.graph.files)!!
+        assertEquals("bez-nazwy.apk", source.name)
+        assertNull("to nie paczka", Incoming.document(Uri.parse("content://com.example.files/document/zdjecie.jpg"), app.graph.files))
+        assertNull("prywatny plik aplikacji", Incoming.document(Uri.parse("file:///data/data/io.github.jack4b.leelboxpilot/x.apk"), app.graph.files))
+        app.graph.installer.remember(source)
+        assertEquals(source, app.graph.installer.lastSource())
+    }
+
+    @Test fun `zapamietany folder pokazuje najnowsze paczki`() {
+        val day = 86_400_000L
+        val tree = documents(Triple("stara.apk", 5_000_000, 20_000 * day), Triple("nowa.xapk", 84_000_000, 20_800 * day), Triple("notatki.txt", 100, 20_900 * day))
+        runBlocking { app.graph.settings.setApkFolder(tree.toString()); withTimeout(5_000) { app.graph.appSettings.first { it?.apkFolder != null } } }
+        app.connect(tv)
+        compose.setContent { PilotRoot(app.graph) { InstallSheet({}, {}) } }
+        waitText("Mój folder z paczkami"); click("Mój folder z paczkami")
+        waitText("nowa.xapk"); waitText("Dodaj wszystkie: 2"); shot("instalacja-folder")
+        val rows = compose.onAllNodes(hasText("a.", substring = true)).fetchSemanticsNodes().sortedBy { it.positionInRoot.y }.map { it.config[SemanticsProperties.Text].first().text }
+        assertEquals(listOf("nowa.xapk", "stara.apk"), rows)
+        click("stara.apk")
+        compose.waitUntil(15_000) { app.graph.installer.queue.value.items.singleOrNull()?.source?.name == "stara.apk" }
     }
 
     @Test fun `debloat pokazuje polecenia zanim cokolwiek zmieni`() {

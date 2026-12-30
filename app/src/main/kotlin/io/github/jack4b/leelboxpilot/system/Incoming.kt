@@ -12,6 +12,7 @@ import io.github.jack4b.leelboxpilot.MainActivity
 import io.github.jack4b.leelboxpilot.PackageSource
 import io.github.jack4b.leelboxpilot.PhoneFiles
 import io.github.jack4b.leelboxpilot.R
+import kotlinx.coroutines.CancellationException
 import java.io.IOException
 import java.util.UUID
 
@@ -54,19 +55,24 @@ sealed interface Incoming {
         }
 
         private suspend fun packages(uris: List<Uri>, files: PhoneFiles): Packages {
-            val accepted = uris.take(MAX_FILES).mapNotNull { uri ->
-                // Adres `file://` mógłby wskazywać prywatne pliki tej aplikacji.
-                if (uri.scheme != "content" || uri.authority.orEmpty().startsWith("io.github.jack4b.leelboxpilot")) return@mapNotNull null
-                try {
-                    files.describe(uri).takeIf { Installer.isPackage(it.name) && it.size <= MAX_SIZE }?.let { PackageSource.Document(it.uri, it.name, it.size) }
-                } catch (_: IOException) {
-                    null
-                } catch (_: RuntimeException) {
-                    // Obcy dostawca plików może rzucić czymkolwiek, także brakiem uprawnień.
-                    null
-                }
-            }
+            val accepted = uris.take(MAX_FILES).mapNotNull { document(it, files) }
             return Packages(accepted, uris.size - accepted.size)
+        }
+
+        /** Paczka wskazana przez inną aplikację, także przez menedżer plików z okna wyboru. Null, gdy to nie paczka. */
+        suspend fun document(uri: Uri, files: PhoneFiles): PackageSource.Document? {
+            // Adres `file://` mógłby wskazywać prywatne pliki tej aplikacji.
+            if (uri.scheme != "content" || uri.authority.orEmpty().startsWith("io.github.jack4b.leelboxpilot")) return null
+            return try {
+                files.describe(uri).takeIf { Installer.isPackage(it.name) && it.size <= MAX_SIZE }?.let { PackageSource.Document(it.uri, it.name, it.size) }
+            } catch (_: IOException) {
+                null
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: RuntimeException) {
+                // Obcy dostawca plików może rzucić czymkolwiek, także brakiem uprawnień.
+                null
+            }
         }
 
         private fun uris(intent: Intent): List<Uri> =

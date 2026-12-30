@@ -353,9 +353,12 @@
     <string name="no_packages_in_folder">There are no app packages in this folder</string>
     <string name="install_on_tv">Install on TV</string>
     <string name="from_files">Files</string>
-    <string name="from_files_text">APK, XAPK, APKS, APKM. You can select several</string>
-    <string name="from_folder">Whole folder</string>
-    <string name="from_folder_text">Every package in a folder</string>
+    <string name="from_files_text">APK, XAPK, APKS, APKM. File managers and Drive work too</string>
+    <string name="from_folder">My package folder</string>
+    <string name="from_folder_text">Such as Download/Telegram. The app remembers it and lists the newest packages first</string>
+    <string name="folder_change">Choose another folder</string>
+    <string name="folder_add_all">Add all: %1$d</string>
+    <string name="folder_lost">This folder cannot be opened. Choose it again.</string>
     <string name="from_tv_hint">To install a package stored on the TV, use the Files tab.</string>
     <string name="install_many">Packages to install: %1$d</string>
     <string name="guard_blocked_title">This package will not run</string>

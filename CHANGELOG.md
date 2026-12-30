@@ -2,6 +2,15 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), wersje: [SemVer](https://semver.org/lang/pl/).
 
+## [1.5.0]
+
+### Dodano
+- Folder z paczkami: wskaż go raz, np. Download/Telegram, a przy instalacji zobaczysz z niego paczki od najnowszej, z wyszukiwaniem.
+
+### Zmieniono
+- Okno wyboru plików pokazuje też menedżery plików i inne aplikacje, np. Moje pliki na Samsungu i Dysk. Dotyczy instalacji i wysyłania plików na TV.
+- Plik wybrany przez menedżer plików da się wgrać ponownie do zamknięcia aplikacji. Do stałego ponownego wgrywania wybierz go w konsoli QA.
+
 ## [1.4.0]
 
 ### Dodano

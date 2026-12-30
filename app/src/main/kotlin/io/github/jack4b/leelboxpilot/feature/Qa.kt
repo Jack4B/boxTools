@@ -39,6 +39,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import io.github.jack4b.leelboxpilot.AppGraph
 import io.github.jack4b.leelboxpilot.EventKind
+import io.github.jack4b.leelboxpilot.PackageSource
 import io.github.jack4b.leelboxpilot.R
 import io.github.jack4b.leelboxpilot.Utf8Stream
 import io.github.jack4b.leelboxpilot.adb.ShellSession
@@ -262,8 +263,8 @@ private fun RedeploySheet(onDismiss: () -> Unit, onRedeploy: (Boolean) -> Unit) 
             val file = graph.files.describe(uri)
             if (!io.github.jack4b.leelboxpilot.Installer.isPackage(file.name)) graph.message(R.string.share_rejected, 1)
             else {
-                graph.files.persist(uri)
-                graph.settings.setLastApk(uri.toString())
+                graph.installer.remember(PackageSource.Document(uri, file.name, file.size))
+                name = file.name
             }
         }
     }

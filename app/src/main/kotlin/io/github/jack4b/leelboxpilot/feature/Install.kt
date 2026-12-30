@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.provider.DocumentsContract
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
@@ -35,6 +36,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
+import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import io.github.jack4b.leelboxpilot.AppGraph
@@ -42,15 +44,19 @@ import io.github.jack4b.leelboxpilot.InstallItem
 import io.github.jack4b.leelboxpilot.InstallStage
 import io.github.jack4b.leelboxpilot.Installer
 import io.github.jack4b.leelboxpilot.PackageSource
+import io.github.jack4b.leelboxpilot.PhoneFile
 import io.github.jack4b.leelboxpilot.R
 import io.github.jack4b.leelboxpilot.adb.InstallOptions
 import io.github.jack4b.leelboxpilot.design.*
 import io.github.jack4b.leelboxpilot.packages.Finding
 import io.github.jack4b.leelboxpilot.packages.Severity
+import io.github.jack4b.leelboxpilot.system.Incoming
 import io.github.jack4b.leelboxpilot.ui.*
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.io.IOException
+import java.text.DateFormat
+import java.util.Date
 import io.github.jack4b.leelboxpilot.design.R as Icons
 
 data class PhoneApp(val packageName: String, val label: String)
@@ -62,14 +68,7 @@ private fun phoneApps(context: Context): List<PhoneApp> {
 }
 
 fun AppGraph.addDocuments(uris: List<Uri>, onAdded: () -> Unit) = launch {
-    val sources = uris.mapNotNull { uri ->
-        files.persist(uri)
-        try {
-            files.describe(uri).takeIf { Installer.isPackage(it.name) }?.let { PackageSource.Document(it.uri, it.name, it.size) }
-        } catch (_: IOException) {
-            null
-        }
-    }
+    val sources = uris.mapNotNull { Incoming.document(it, files) }
     if (sources.size < uris.size) message(R.string.share_rejected, uris.size - sources.size)
     if (sources.isNotEmpty()) withContext(Dispatchers.Main) {
         installer.add(sources)
@@ -82,16 +81,25 @@ fun AppGraph.addDocuments(uris: List<Uri>, onAdded: () -> Unit) = launch {
 fun InstallSourceSheet(onDismiss: () -> Unit, onAdded: () -> Unit) {
     val graph = LocalGraph.current
     val context = LocalContext.current
+    val settings by graph.appSettings.collectAsStateWithLifecycle()
     var choosingApp by remember { mutableStateOf(false) }
-    val files = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> if (uris.isNotEmpty()) graph.addDocuments(uris, onAdded) }
+    var inFolder by remember { mutableStateOf(false) }
+    // GET_CONTENT, a nie OPEN_DOCUMENT: tylko wtedy okno wyboru pokazuje też menedżery plików, np. Moje pliki na Samsungu.
+    val files = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris -> if (uris.isNotEmpty()) graph.addDocuments(uris, onAdded) }
     val folder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
         if (tree != null) graph.launch {
-            val found = graph.files.listTree(tree).filter { !it.isDirectory && Installer.isPackage(it.name) }
-            if (found.isEmpty()) graph.message(R.string.no_packages_in_folder) else withContext(Dispatchers.Main) {
-                graph.installer.add(found.map { PackageSource.Document(it.uri, it.name, it.size) })
-                onAdded()
-            }
+            graph.files.persist(tree)
+            graph.settings.setApkFolder(tree.toString())
+            inFolder = true
         }
+    }
+    val chosenFolder = settings?.apkFolder
+    if (inFolder && chosenFolder != null) {
+        FolderSheet(chosenFolder.toUri(), { inFolder = false }, { folder.launch(null) }) { picked ->
+            graph.installer.add(picked.map { PackageSource.Document(it.uri, it.name, it.size) })
+            onAdded()
+        }
+        return
     }
     if (choosingApp) {
         PilotSheet({ choosingApp = false }, t(R.string.from_phone_apps)) {
@@ -110,8 +118,8 @@ fun InstallSourceSheet(onDismiss: () -> Unit, onAdded: () -> Unit) {
     }
     PilotSheet(onDismiss, t(R.string.install_on_tv)) {
         val options = listOf(
-            Triple(Icons.drawable.ic_description, R.string.from_files to R.string.from_files_text) { files.launch(arrayOf("*/*")) },
-            Triple(Icons.drawable.ic_folder, R.string.from_folder to R.string.from_folder_text) { folder.launch(null) },
+            Triple(Icons.drawable.ic_description, R.string.from_files to R.string.from_files_text) { files.launch("*/*") },
+            Triple(Icons.drawable.ic_folder, R.string.from_folder to R.string.from_folder_text) { if (chosenFolder != null) inFolder = true else folder.launch(null) },
             Triple(Icons.drawable.ic_android, R.string.from_phone_apps to R.string.from_phone_apps_text) { choosingApp = true },
         )
         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -120,6 +128,48 @@ fun InstallSourceSheet(onDismiss: () -> Unit, onAdded: () -> Unit) {
         Text(t(R.string.from_tv_hint), Modifier.padding(horizontal = 8.dp), style = MaterialTheme.typography.bodySmall, color = PilotColors.onSurfaceVariant)
     }
 }
+
+/** Paczki z zapamiętanego folderu, od najnowszej. */
+@Composable
+private fun FolderSheet(tree: Uri, onDismiss: () -> Unit, onChange: () -> Unit, onPick: (List<PhoneFile>) -> Unit) {
+    val graph = LocalGraph.current
+    var failed by remember(tree) { mutableStateOf(false) }
+    val found by produceState<List<PhoneFile>?>(null, tree) {
+        value = try {
+            graph.files.listTree(tree).filter { !it.isDirectory && Installer.isPackage(it.name) }.sortedByDescending { it.modified }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Folder zniknął albo ktoś cofnął zgodę w ustawieniach telefonu.
+            failed = true
+            emptyList()
+        }
+    }
+    var query by remember { mutableStateOf("") }
+    PilotSheet(onDismiss, folderName(tree)) {
+        val list = found
+        when {
+            list == null -> SkeletonRows(4)
+            failed -> Text(t(R.string.folder_lost), style = MaterialTheme.typography.bodyMedium)
+            list.isEmpty() -> Text(t(R.string.no_packages_in_folder), style = MaterialTheme.typography.bodyMedium)
+            else -> {
+                if (list.size > 5) Field(query, { query = it }, t(R.string.search), Modifier.fillMaxWidth())
+                val shown = list.filter { it.name.contains(query.trim(), true) }
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    shown.take(100).forEachIndexed { index, file ->
+                        val time = if (file.modified > 0) DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(file.modified)) else null
+                        ListRow(file.name, subtitle = listOfNotNull(bytes(file.size), time).joinToString(" · "), shape = groupShape(index, minOf(shown.size, 100)), leading = { IconTile(Icons.drawable.ic_android) }, onClick = { onPick(listOf(file)) })
+                    }
+                }
+                if (shown.size > 1) PillButton(t(R.string.folder_add_all, shown.size), { onPick(shown) }, Modifier.fillMaxWidth(), Icons.drawable.ic_select_all)
+            }
+        }
+        PillButton(t(R.string.folder_change), onChange, Modifier.fillMaxWidth(), Icons.drawable.ic_folder)
+    }
+}
+
+/** Ostatni człon ścieżki, np. „Telegram” z „primary:Download/Telegram”. */
+private fun folderName(tree: Uri): String = DocumentsContract.getTreeDocumentId(tree).substringAfterLast('/').substringAfterLast(':').ifEmpty { "/" }
 
 @Composable
 private fun PhoneAppIcon(packageName: String) {
