@@ -29,3 +29,7 @@ Aplikacja nigdy nie wysyła przytrzymanego klawisza POWER. Na Androidzie 12 otwi
 Nie jest aplikacją: nie ma go na liście pakietów, nie dostaje uprawnień i kończy się razem z połączeniem. Przycisk „Usuń pomocnika” kasuje plik.
 
 Bez pomocnika UI wysyła zwykły tekst i oznacza wprost, czego nie da się wpisać.
+
+### Sterowanie głosowe (hybryda)
+1. **Wi-Fi (ATVRP v2, `FEATURE_VOICE = 0x08`)**: po kliknięciu mikrofonu w rzędzie nawigacji (`Wstecz | Ekran główny | Mikrofon | Menu`) i udzieleniu opcjonalnej zgody `RECORD_AUDIO` telefon wysyła `KEYCODE_SEARCH`, odbiera `RemoteVoiceBegin` z `session_id`, odsyła potwierdzenie, a następnie strumieniuje dźwięk PCM 16-bit LE, 8 kHz, mono w paczkach `RemoteVoicePayload` (8–20 KiB) prosto do TV po lokalnym TLS i kończy sesję `RemoteVoiceEnd`.
+2. **Fallback (`RecognizerIntent`)**: gdy brak połączenia Wi-Fi (Bluetooth, ADB), TV nie ogłasza bitu głosu, nie odpowie na `KEYCODE_SEARCH` albo użytkownik odmówi zgody `RECORD_AUDIO`, otwiera się systemowe rozpoznawanie mowy telefonu (`ACTION_RECOGNIZE_SPEECH`), a wynik trafia przez `Keys.SEARCH` + wpisanie tekstu (lub bezpośrednio do pola w zakładce Klawiatura).

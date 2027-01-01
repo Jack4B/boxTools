@@ -29,6 +29,11 @@ class FakeTvRemote(private val key: AdbKey = AdbKey.generate()) : Closeable {
         private set
     /** Usługa odpowiada na poziomie sieci, ale nie uruchamia sterowania. */
     @Volatile var stuck = false
+    /** Czy TV ogłasza obsługę głosu (bit 0x08). */
+    @Volatile var voiceEnabled = true
+    /** Czy TV odpowiada na KEYCODE_SEARCH wiadomością RemoteVoiceBegin. */
+    @Volatile var voiceReply = true
+    val voiceBytes = java.io.ByteArrayOutputStream()
     @Volatile private var client: SSLSocket? = null
     private val pairing = server({ true }, ::pair)
     // Prawdziwe TV odrzuca obcy telefon już w uścisku TLS.
@@ -39,6 +44,7 @@ class FakeTvRemote(private val key: AdbKey = AdbKey.generate()) : Closeable {
     fun trust(phone: RSAPublicKey) = trusted.add(phone)
     fun forgetPhones() = trusted.clear()
     fun dropClient() = client?.close()
+    fun endVoiceFromTv(sessionId: Int) { client?.send { message(32) { int(1, sessionId) } } }
 
     private fun server(accepts: (RSAPublicKey) -> Boolean, handle: (SSLSocket) -> Unit): ServerSocket {
         val anyone = object : X509TrustManager {
@@ -102,6 +108,7 @@ class FakeTvRemote(private val key: AdbKey = AdbKey.generate()) : Closeable {
         socket.startHandshake()
         client = socket
         var counter = 9
+        var voiceSession = 1
         val changes = java.util.concurrent.Executors.newSingleThreadScheduledExecutor { Thread(it).apply { isDaemon = true } }
         // Kasowanie idzie na TV wolniejszą drogą niż tekst, tak jak naprawdę.
         fun change(afterMs: Long, edit: (String) -> String) = changes.schedule({
@@ -109,7 +116,7 @@ class FakeTvRemote(private val key: AdbKey = AdbKey.generate()) : Closeable {
             counter++
             socket.send { message(22) { message(2) { int(1, counter); string(2, screen); string(6, "Szukaj") } } }
         }, afterMs, java.util.concurrent.TimeUnit.MILLISECONDS)
-        socket.send { message(1) { int(1, 0x26f); message(2) { string(1, "Atrapa") } } }
+        socket.send { message(1) { int(1, if (voiceEnabled) 0x26f else 0x267); message(2) { string(1, "Atrapa") } } }
         while (true) {
             val m = socket.inputStream.readMessage()
             if (1 in m) socket.send { message(2) {} }
@@ -123,9 +130,20 @@ class FakeTvRemote(private val key: AdbKey = AdbKey.generate()) : Closeable {
             m.message(10)?.let { k ->
                 events += "key ${k.int(1)} ${k.int(2)}"
                 if (k.int(1) == 67 && k.int(2) != 2) change(40) { it.substring(0, it.offsetByCodePoints(it.length, -1)) }
+                if (k.int(1) == 84 && voiceEnabled && voiceReply) {
+                    val id = voiceSession++
+                    socket.send { message(30) { int(1, id); string(2, "com.google.android.katniss") } }
+                }
             }
             m.message(21)?.let { events += "text ${it.message(3)!!.message(2)!!.string(3)} ${it.int(1)}/${it.int(2)}" }
             m.message(21)?.let { e -> val added = e.message(3)!!.message(2)!!.string(3); change(0) { it + added } }
+            m.message(30)?.let { v -> events += "voice_begin ${v.int(1)}" }
+            m.message(31)?.let { v ->
+                val samples = v.bytes(2) ?: ByteArray(0)
+                synchronized(voiceBytes) { voiceBytes.write(samples) }
+                events += "voice_payload ${v.int(1)} ${samples.size}"
+            }
+            m.message(32)?.let { v -> events += "voice_end ${v.int(1)}" }
         }
     }
 

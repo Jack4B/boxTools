@@ -322,6 +322,19 @@ class FlowTest : ScreenTest() {
         assertNull(parse(Intent(Intent.ACTION_SEND)))
         assertNull(parse(Intent("cokolwiek")))
     }
+
+    @Test fun `mikrofon otwiera systemowe rozpoznawanie gdy brak glosu po wifi`() {
+        start("Pilot")
+        waitText("Touchpad")
+        compose.onNode(hasContentDescription("Sterowanie głosowe")).performClick()
+        val opened = generateSequence { shadowOf(app).nextStartedActivity }.firstOrNull { it.action == android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH }
+        assertEquals(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH, opened?.action)
+        click("Klawiatura")
+        waitText("Schowek")
+        compose.onNode(hasContentDescription("Dyktuj do TV")).performClick()
+        val dictated = generateSequence { shadowOf(app).nextStartedActivity }.firstOrNull { it.action == android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH }
+        assertEquals(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH, dictated?.action)
+    }
 }
 
 /** Strażnik na boxie działa tylko przy zwykłym porcie ADB, więc atrapa TV musi go zająć. */

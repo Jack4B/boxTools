@@ -124,4 +124,71 @@ class RemoteTest {
         assertEquals(95, (' '..'~').onEach { HidRemote.type(it.toString()) }.count())
         assertEquals(listOf("017f8100", "0149ff00"), HidRemote.mouse(200, -128, 0, true).map(::hex))
     }
+
+    @Test fun `podzial probek PCM`() {
+        assertTrue(splitVoiceChunks(ByteArray(0)).isEmpty())
+        val small = splitVoiceChunks(ByteArray(100) { 7 })
+        assertEquals(listOf(WifiRemote.VOICE_MIN_CHUNK), small.map { it.size })
+        assertEquals(7.toByte(), small[0][99])
+        assertEquals(0.toByte(), small[0][100])
+        val large = splitVoiceChunks(ByteArray(45_000) { (it % 127).toByte() })
+        assertEquals(listOf(WifiRemote.VOICE_MAX_CHUNK, WifiRemote.VOICE_MAX_CHUNK, WifiRemote.VOICE_MIN_CHUNK), large.map { it.size })
+    }
+
+    @Test fun `strumien glosowy po wifi`() = runBlocking {
+        FakeTvRemote().use { tv ->
+            WifiRemote.connect(HOST, key, tv.pairPhone(), port = tv.port).use { r ->
+                assertTrue(r.supportsVoice)
+                val session = r.startVoice(timeoutMs = 2_000)
+                assertNotNull(session)
+                val samples = ByteArray(25_000) { (it and 0x7f).toByte() }
+                session!!.send(samples)
+                session.finish()
+                until { tv.events.any { it.startsWith("voice_end ") } }
+                assertEquals(
+                    listOf("key 84 3", "voice_begin 1", "voice_payload 1 20480", "voice_payload 1 8192", "voice_end 1"),
+                    tv.events.filterNot { it.startsWith("pair ") },
+                )
+                val received = tv.voiceBytes.toByteArray()
+                assertEquals(20_480 + 8_192, received.size)
+                assertTrue(samples.contentEquals(received.copyOf(samples.size)))
+            }
+        }
+    }
+
+    @Test fun `brak obslugi glosu zwraca null`() = runBlocking {
+        FakeTvRemote().use { tv ->
+            tv.voiceEnabled = false
+            WifiRemote.connect(HOST, key, tv.pairPhone(), port = tv.port).use { r ->
+                assertTrue(!r.supportsVoice)
+                assertNull(r.startVoice())
+            }
+        }
+        FakeTvRemote().use { tv ->
+            tv.voiceReply = false
+            WifiRemote.connect(HOST, key, tv.pairPhone(), port = tv.port).use { r ->
+                assertTrue(r.supportsVoice)
+                assertNull(r.startVoice(timeoutMs = 150))
+            }
+        }
+    }
+
+    @Test fun `tv moze zakonczyc sesje glosowa`() = runBlocking {
+        FakeTvRemote().use { tv ->
+            WifiRemote.connect(HOST, key, tv.pairPhone(), port = tv.port).use { r ->
+                val first = r.startVoice(timeoutMs = 2_000)!!
+                assertTrue(!first.isEnded)
+                assertNull("druga sesja podczas pierwszej", r.startVoice(timeoutMs = 100))
+                tv.endVoiceFromTv(first.sessionId)
+                until { first.isEnded }
+                first.finish()
+                delay(50)
+                assertTrue("nie odsyła voice_end po zakończeniu przez TV", tv.events.none { it == "voice_end 1" })
+                val second = r.startVoice(timeoutMs = 2_000)
+                assertNotNull("kolejna sesja po zakończeniu przez TV", second)
+                second!!.finish()
+                until { "voice_end 2" in tv.events }
+            }
+        }
+    }
 }

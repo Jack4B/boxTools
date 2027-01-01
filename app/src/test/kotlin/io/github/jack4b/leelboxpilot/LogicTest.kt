@@ -161,4 +161,17 @@ class LogicTest {
         assertEquals("YouTube Music", AppLabels.guess("com.google.android.youtube.tvmusic", polish = true))
         assertEquals("Smarttube", AppLabels.guess("org.smarttube.tv", polish = true))
     }
+
+    @Test fun `poziom glosnosci z probek PCM`() {
+        assertEquals(0f, io.github.jack4b.leelboxpilot.feature.computeAudioLevel(ByteArray(0), 0), 0.001f)
+        assertEquals(0f, io.github.jack4b.leelboxpilot.feature.computeAudioLevel(ByteArray(16), 16), 0.001f)
+        val quiet = ByteArray(4) { i -> if (i % 2 == 0) 0x00 else 0x10 } // 4096 (~0.125 RMS * 5 ≈ 0.625)
+        val mid = io.github.jack4b.leelboxpilot.feature.computeAudioLevel(quiet, quiet.size)
+        assertTrue("mid=$mid", mid in 0.5f..0.75f)
+        val loud = ByteArray(4) { i -> if (i % 2 == 0) 0xff.toByte() else 0x7f.toByte() } // Max positive
+        assertEquals(1f, io.github.jack4b.leelboxpilot.feature.computeAudioLevel(loud, loud.size), 0.001f)
+        assertEquals("0:00", io.github.jack4b.leelboxpilot.feature.formatVoiceTimer(-3))
+        assertEquals("0:03", io.github.jack4b.leelboxpilot.feature.formatVoiceTimer(3))
+        assertEquals("1:05", io.github.jack4b.leelboxpilot.feature.formatVoiceTimer(65))
+    }
 }

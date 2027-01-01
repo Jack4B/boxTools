@@ -80,6 +80,7 @@ fun RemoteScreen(navigator: Navigator, typed: String?, onTypedConsumed: () -> Un
     val enabled = remote != null
     val settings by graph.appSettings.collectAsStateWithLifecycle()
     val input = graph.input
+    val voice = rememberVoiceController()
     var choosing by rememberSaveable { mutableStateOf(false) }
     var pairing by rememberSaveable { mutableStateOf(false) }
 
@@ -111,8 +112,8 @@ fun RemoteScreen(navigator: Navigator, typed: String?, onTypedConsumed: () -> Un
             Segments(RemoteMode.entries.map { it to t(it.label) }, mode, { mode = it })
             if (preview && link != null) ScreenPreview(link)
             when (mode) {
-                RemoteMode.DPAD -> DpadPanel(input, enabled, link != null, room, wide)
-                RemoteMode.TOUCHPAD -> TouchpadPanel(input, enabled, room)
+                RemoteMode.DPAD -> DpadPanel(input, enabled, link != null, room, wide, voice.start, voice.isActive)
+                RemoteMode.TOUCHPAD -> TouchpadPanel(input, enabled, room, voice.start, voice.isActive)
                 RemoteMode.KEYBOARD -> KeyboardPanel(typed, onTypedConsumed, enabled)
             }
         }
@@ -120,17 +121,19 @@ fun RemoteScreen(navigator: Navigator, typed: String?, onTypedConsumed: () -> Un
     }
     if (choosing) RemoteSourceSheet({ choosing = false }, { choosing = false; navigator.open(Route.Connect) })
     if (pairing) WifiPairSheet { pairing = false }
+    VoiceSheet(voice)
 }
 
 private val SEGMENTS_HEIGHT = 60.dp
 private val NAVIGATION_HEIGHT = 76.dp
 private val ROCKER_HEIGHT = 156.dp
 
-/** Klawisze wspólne dla wszystkich trybów. */
+/** Klawisze wspólne dla D-pada, touchpada i małego pilota (Wariant A: mikrofon w rzędzie nawigacji). */
 @Composable
-fun NavigationKeys(input: RemoteInput, enabled: Boolean) = Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+fun NavigationKeys(input: RemoteInput, enabled: Boolean, onVoice: (() -> Unit)? = null, listening: Boolean = false) = Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
     HoldKey(input, Icons.drawable.ic_arrow_back, R.string.key_back, Keys.BACK, enabled, Modifier.weight(1f), round = true)
-    HoldKey(input, Icons.drawable.ic_home_fill, R.string.key_home, Keys.HOME, enabled, Modifier.weight(1.3f), round = true, prominent = true)
+    HoldKey(input, Icons.drawable.ic_home_fill, R.string.key_home, Keys.HOME, enabled, Modifier.weight(if (onVoice != null) 1.1f else 1.3f), round = true, prominent = true)
+    if (onVoice != null) VoiceKey(enabled, listening, onVoice, Modifier.weight(1.1f).height(NAVIGATION_HEIGHT), round = true)
     HoldKey(input, Icons.drawable.ic_menu, R.string.key_menu, Keys.MENU, enabled, Modifier.weight(1f), round = true)
 }
 
@@ -173,20 +176,20 @@ private fun MediaKeys(input: RemoteInput, enabled: Boolean) {
 }
 
 @Composable
-private fun DpadPanel(input: RemoteInput, enabled: Boolean, adb: Boolean, room: Dp, wide: Boolean) {
+private fun DpadPanel(input: RemoteInput, enabled: Boolean, adb: Boolean, room: Dp, wide: Boolean, onVoice: () -> Unit, listening: Boolean) {
     val size = (room - NAVIGATION_HEIGHT - ROCKER_HEIGHT - 36.dp).coerceIn(270.dp, 420.dp)
     if (wide) {
         // Telefon poziomo: D-pad pod jednym kciukiem, reszta pod drugim.
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Dpad(input, enabled, Modifier.width(room.coerceIn(220.dp, 420.dp)))
             Column(Modifier.weight(1f), Arrangement.spacedBy(12.dp)) {
-                NavigationKeys(input, enabled)
+                NavigationKeys(input, enabled, onVoice, listening)
                 MediaKeys(input, enabled)
             }
         }
     } else {
         Box(Modifier.fillMaxWidth(), Alignment.Center) { Dpad(input, enabled, Modifier.widthIn(max = size).fillMaxWidth()) }
-        NavigationKeys(input, enabled)
+        NavigationKeys(input, enabled, onVoice, listening)
         MediaKeys(input, enabled)
     }
     ShortcutGrid(adb)
@@ -269,7 +272,7 @@ fun Dpad(input: RemoteInput, enabled: Boolean, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun TouchpadPanel(input: RemoteInput, enabled: Boolean, room: Dp) {
+private fun TouchpadPanel(input: RemoteInput, enabled: Boolean, room: Dp, onVoice: () -> Unit, listening: Boolean) {
     val mouseAvailable = rememberRemote()?.driver?.supportsMouse == true
     var preferMouse by rememberSaveable { mutableStateOf(false) }
     val mouse = preferMouse && mouseAvailable
@@ -286,7 +289,7 @@ private fun TouchpadPanel(input: RemoteInput, enabled: Boolean, room: Dp) {
             Text(t(if (mouse) R.string.touch_help_mouse else R.string.touch_help_gestures), color = PilotColors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
         }
     }
-    NavigationKeys(input, enabled)
+    NavigationKeys(input, enabled, onVoice, listening)
     KeyRow(input, rememberRemote()?.driver, Triple(Icons.drawable.ic_volume_down, R.string.key_volume_down, Keys.VOLUME_DOWN), Triple(Icons.drawable.ic_play_pause, R.string.key_play, Keys.PLAY_PAUSE), Triple(Icons.drawable.ic_volume_up, R.string.key_volume_up, Keys.VOLUME_UP))
 }
 

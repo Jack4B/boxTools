@@ -1,0 +1,492 @@
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
+
+package io.github.jack4b.leelboxpilot.feature
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.media.AudioFormat
+import android.media.AudioRecord
+import android.media.MediaRecorder
+import android.speech.RecognizerIntent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import io.github.jack4b.leelboxpilot.R
+import io.github.jack4b.leelboxpilot.data.WifiState
+import io.github.jack4b.leelboxpilot.design.Mono
+import io.github.jack4b.leelboxpilot.design.PilotColors
+import io.github.jack4b.leelboxpilot.design.PilotIcon
+import io.github.jack4b.leelboxpilot.design.PilotSheet
+import io.github.jack4b.leelboxpilot.design.PillButton
+import io.github.jack4b.leelboxpilot.design.rememberTick
+import io.github.jack4b.leelboxpilot.remote.VoiceSession
+import io.github.jack4b.leelboxpilot.remote.WifiRemote
+import io.github.jack4b.leelboxpilot.tools.Keys
+import io.github.jack4b.leelboxpilot.ui.LocalGraph
+import io.github.jack4b.leelboxpilot.ui.t
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.min
+import kotlin.math.sqrt
+import io.github.jack4b.leelboxpilot.design.R as Icons
+
+private const val MAX_VOICE_MS = 15_000L
+private const val SEARCH_SETTLE_MS = 700L
+
+sealed interface VoiceStatus {
+    data object Idle : VoiceStatus
+    data object Connecting : VoiceStatus
+    data class Listening(val level: Float = 0f, val seconds: Int = 0) : VoiceStatus
+}
+
+class VoiceController(
+    val statusState: State<VoiceStatus>,
+    val activeState: State<Boolean>,
+    val start: () -> Unit,
+    val finish: () -> Unit,
+    val cancel: () -> Unit,
+) {
+    val status: VoiceStatus get() = statusState.value
+    val isActive: Boolean get() = activeState.value
+}
+
+/**
+ * Znormalizowany poziom głośności (0..1) z próbek PCM 16-bit LE.
+ * Służy do animacji paska poziomu w arkuszu nasłuchiwania.
+ */
+internal fun computeAudioLevel(pcm: ByteArray, length: Int): Float {
+    val samples = length / 2
+    if (samples <= 0) return 0f
+    var sum = 0.0
+    for (i in 0 until samples) {
+        val lo = pcm[i * 2].toInt() and 0xff
+        val hi = pcm[i * 2 + 1].toInt() shl 8
+        val sample = (lo or hi).toShort().toDouble()
+        sum += sample * sample
+    }
+    val rms = sqrt(sum / samples) / Short.MAX_VALUE
+    return min(1f, (rms * 5.0).toFloat())
+}
+
+/** Formatuje czas nagrywania jako `0:03` bez szerokiego odstępu czcionki o stałej szerokości. */
+internal fun formatVoiceTimer(seconds: Int): String {
+    val clamped = seconds.coerceAtLeast(0)
+    return String.format(Locale.US, "%d:%02d", clamped / 60, clamped % 60)
+}
+
+/** Systemowe rozpoznawanie mowy (bez uprawnienia RECORD_AUDIO w aplikacji). */
+@Composable
+fun rememberSpeechLauncher(onText: (String) -> Unit): () -> Unit {
+    val graph = LocalGraph.current
+    val prompt = t(R.string.voice_prompt)
+    val latestOnText by rememberUpdatedState(onText)
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode != Activity.RESULT_OK) return@rememberLauncherForActivityResult
+        val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.trim().orEmpty()
+        if (spoken.isNotEmpty()) latestOnText(spoken)
+    }
+    return remember(launcher, prompt) {
+        {
+            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_PROMPT, prompt)
+                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+            }
+            try {
+                launcher.launch(intent)
+            } catch (_: ActivityNotFoundException) {
+                graph.message(R.string.voice_unavailable)
+            }
+        }
+    }
+}
+
+/**
+ * Hybrydowe sterowanie głosowe:
+ * 1. Wi-Fi z `FEATURE_VOICE` i zgodą `RECORD_AUDIO`: strumień PCM 8 kHz mono po lokalnym TLS prosto do TV.
+ * 2. Fallback (BT, ADB, brak wsparcia na TV, brak odpowiedzi `RemoteVoiceBegin` albo odmowa zgody):
+ *    systemowe `RecognizerIntent`, a następnie `Keys.SEARCH` + wpisanie tekstu i zatwierdzenie.
+ */
+@Composable
+fun rememberVoiceController(): VoiceController {
+    val graph = LocalGraph.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val statusState = remember { mutableStateOf<VoiceStatus>(VoiceStatus.Idle) }
+    val activeState = remember { derivedStateOf { statusState.value !is VoiceStatus.Idle } }
+    var job by remember { mutableStateOf<Job?>(null) }
+    var currentSession by remember { mutableStateOf<VoiceSession?>(null) }
+    var stopSignal by remember { mutableStateOf<AtomicBoolean?>(null) }
+
+    val sendSearchText: (String) -> Unit = remember(graph) {
+        { text ->
+            graph.launch {
+                graph.input.click(Keys.SEARCH)
+                delay(SEARCH_SETTLE_MS)
+                graph.input.newField()
+                graph.input.paste(text)
+                graph.input.click(Keys.ENTER)
+            }
+        }
+    }
+    val launchSystemSpeech = rememberSpeechLauncher(sendSearchText)
+
+    fun activeWifiVoice(): WifiRemote? {
+        val remote = (graph.wifi.state.value as? WifiState.Connected)?.remote
+        return remote?.takeIf { it.supportsVoice }
+    }
+
+    /** Kończy nagrywanie, dosyła pozostały bufor i zamyka sesję, by TV wykonało polecenie. */
+    fun finish() {
+        val signal = stopSignal
+        if (signal != null) {
+            signal.set(true)
+        } else {
+            job?.cancel()
+        }
+    }
+
+    /** Przerywa nagrywanie bez dosyłania ogona i zamyka nakładkę głosową na TV klawiszem Wstecz. */
+    fun cancel() {
+        if (statusState.value is VoiceStatus.Idle && job == null) return
+        val dismissTv = currentSession != null || statusState.value is VoiceStatus.Connecting
+        stopSignal = null
+        job?.cancel()
+        if (dismissTv) graph.input.click(Keys.BACK)
+    }
+
+    fun startWifiStream(remote: WifiRemote) {
+        job?.cancel()
+        val finishRequested = AtomicBoolean(false)
+        stopSignal = finishRequested
+        statusState.value = VoiceStatus.Connecting
+        var launched: Job? = null
+        launched = scope.launch {
+            var session: VoiceSession? = null
+            try {
+                session = remote.startVoice()
+                if (session == null) {
+                    if (job == launched) statusState.value = VoiceStatus.Idle
+                    graph.message(R.string.voice_fallback_note)
+                    launchSystemSpeech()
+                    return@launch
+                }
+                currentSession = session
+                streamMicrophone(session, finishRequested) { level, seconds ->
+                    if (job == launched) statusState.value = VoiceStatus.Listening(level, seconds)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: SecurityException) {
+                if (job == launched) statusState.value = VoiceStatus.Idle
+                graph.message(R.string.voice_fallback_note)
+                launchSystemSpeech()
+            } catch (e: IOException) {
+                graph.report(e)
+            } catch (_: IllegalStateException) {
+                graph.message(R.string.voice_mic_error)
+            } finally {
+                val closing = session
+                if (currentSession === closing) currentSession = null
+                if (closing != null) withContext(NonCancellable) { closing.finish() }
+                if (job == launched) {
+                    statusState.value = VoiceStatus.Idle
+                    stopSignal = null
+                    job = null
+                }
+            }
+        }
+        job = launched
+    }
+
+    val requestMic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val remote = activeWifiVoice()
+        if (granted && remote != null) startWifiStream(remote) else launchSystemSpeech()
+    }
+
+    // Po zablokowaniu ekranu lub przejściu do innej aplikacji mikrofon musi natychmiast przestać nagrywać.
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+        if (statusState.value !is VoiceStatus.Idle) cancel()
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            job?.cancel()
+            currentSession?.close()
+            currentSession = null
+        }
+    }
+
+    val start: () -> Unit = {
+        val remote = activeWifiVoice()
+        when {
+            statusState.value !is VoiceStatus.Idle -> finish()
+            remote == null -> launchSystemSpeech()
+            ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED ->
+                startWifiStream(remote)
+            else -> requestMic.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+
+    val latestStart by rememberUpdatedState(start)
+    val latestFinish by rememberUpdatedState(::finish)
+    val latestCancel by rememberUpdatedState(::cancel)
+
+    return remember(statusState, activeState) {
+        VoiceController(statusState, activeState, { latestStart() }, { latestFinish() }, { latestCancel() })
+    }
+}
+
+@SuppressLint("MissingPermission")
+private suspend fun streamMicrophone(
+    session: VoiceSession,
+    finishRequested: AtomicBoolean,
+    onProgress: (level: Float, seconds: Int) -> Unit,
+) = withContext(Dispatchers.IO) {
+    val rate = WifiRemote.VOICE_SAMPLE_RATE
+    val minBuffer = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
+    if (minBuffer <= 0) throw IllegalStateException("AudioRecord unavailable")
+    val bufferSize = maxOf(minBuffer * 2, WifiRemote.VOICE_MIN_CHUNK)
+    val recorder = createRecorder(rate, bufferSize) ?: throw IllegalStateException("AudioRecord init failed")
+    // 100 ms próbek daje szybki podgląd poziomu głośności i natychmiastowe zatrzymanie,
+    // a do TV wysyłamy pełne paczki 8 KiB bez sztucznego dopełniania zerami w środku zdania.
+    val frame = ByteArray(1_600)
+    val packet = ByteArrayOutputStream(WifiRemote.VOICE_MIN_CHUNK)
+    val startedAt = System.nanoTime()
+    try {
+        recorder.startRecording()
+        if (recorder.recordingState != AudioRecord.RECORDSTATE_RECORDING) throw IllegalStateException("AudioRecord not recording")
+        withContext(Dispatchers.Main.immediate) { onProgress(0f, 0) }
+        while (isActive && !session.isEnded && !finishRequested.get()) {
+            val elapsedMs = (System.nanoTime() - startedAt) / 1_000_000
+            if (elapsedMs >= MAX_VOICE_MS) break
+            val read = recorder.read(frame, 0, frame.size)
+            if (read < 0) throw IOException("Błąd odczytu mikrofonu ($read)")
+            if (read == 0) continue
+            val level = computeAudioLevel(frame, read)
+            val seconds = (elapsedMs / 1000L).toInt()
+            withContext(Dispatchers.Main.immediate) { onProgress(level, seconds) }
+            packet.write(frame, 0, read)
+            if (packet.size() >= WifiRemote.VOICE_MIN_CHUNK) {
+                session.send(packet.toByteArray())
+                packet.reset()
+            }
+        }
+        // Przy „Gotowe” lub limicie czasu dosyłamy ogon raz; przy anulowaniu (CancellationException) pomijamy go.
+        if (isActive && !session.isEnded && packet.size() > 0) {
+            session.send(packet.toByteArray())
+            packet.reset()
+        }
+    } finally {
+        try {
+            recorder.stop()
+        } catch (_: IllegalStateException) {
+        }
+        recorder.release()
+    }
+}
+
+@SuppressLint("MissingPermission")
+private fun createRecorder(rate: Int, bufferSize: Int): AudioRecord? {
+    for (source in intArrayOf(MediaRecorder.AudioSource.VOICE_RECOGNITION, MediaRecorder.AudioSource.MIC)) {
+        val candidate = runCatching {
+            AudioRecord(source, rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, bufferSize)
+        }.getOrNull() ?: continue
+        if (candidate.state == AudioRecord.STATE_INITIALIZED) return candidate
+        candidate.release()
+    }
+    return null
+}
+
+/**
+ * Klawisz mikrofonu w rzędzie nawigacji (Wariant A). Używa zwykłego `clickable`, więc przewijanie ekranu
+ * albo zsunięcie palca nie uruchamia mikrofonu przypadkiem, a kształt pod palcem zgrywa się z resztą klawiszy.
+ */
+@Composable
+fun VoiceKey(
+    enabled: Boolean,
+    listening: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    round: Boolean = true,
+) {
+    val label = t(R.string.key_voice)
+    val tick = rememberTick()
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val corner by animateDpAsState(
+        if (pressed) (if (round) 18.dp else 34.dp) else (if (round) 38.dp else 24.dp),
+        MaterialTheme.motionScheme.fastSpatialSpec(),
+        label = "róg-mikrofonu",
+    )
+    val shape = RoundedCornerShape(corner.coerceAtLeast(0.dp))
+    val container = if (listening) PilotColors.primary else PilotColors.primaryContainer
+    val content = if (listening) PilotColors.onPrimary else PilotColors.onPrimaryContainer
+    CompositionLocalProvider(LocalContentColor provides content) {
+        Box(
+            modifier
+                .heightIn(min = 52.dp)
+                .clip(shape)
+                .background(container)
+                .alpha(if (enabled) 1f else 0.38f)
+                .semantics(mergeDescendants = true) { contentDescription = label }
+                .clickable(interaction, ripple(), enabled, onClickLabel = label, role = Role.Button) {
+                    tick()
+                    onClick()
+                },
+            Alignment.Center,
+        ) {
+            PilotIcon(Icons.drawable.ic_mic, null, Modifier.size(if (round) 36.dp else 26.dp))
+        }
+    }
+}
+
+@Composable
+fun VoiceSheet(voice: VoiceController) {
+    val status = voice.status
+    if (status is VoiceStatus.Idle) return
+    PilotSheet(onDismiss = voice.cancel, title = t(R.string.key_voice)) {
+        VoiceSheetContent(status, voice.finish, voice.cancel)
+    }
+}
+
+@Composable
+fun VoiceSheetContent(status: VoiceStatus, onDone: () -> Unit, onCancel: () -> Unit) {
+    val listening = status as? VoiceStatus.Listening
+    val level by animateFloatAsState(listening?.level ?: 0.08f, label = "poziom")
+    val factors = remember { listOf(0.35f, 0.65f, 0.9f, 1f, 0.85f, 0.6f, 0.35f) }
+    Column(
+        Modifier.fillMaxWidth().padding(bottom = 8.dp),
+        Arrangement.spacedBy(16.dp),
+        Alignment.CenterHorizontally,
+    ) {
+        Row(
+            Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
+            Arrangement.spacedBy(12.dp),
+            Alignment.CenterVertically,
+        ) {
+            Row(
+                Modifier.weight(1f),
+                Arrangement.spacedBy(8.dp),
+                Alignment.CenterVertically,
+            ) {
+                Box(Modifier.size(10.dp).clip(CircleShape).background(PilotColors.primary))
+                Text(
+                    t(if (listening != null) R.string.voice_listening else R.string.voice_connecting),
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (listening != null) {
+                Text(
+                    formatVoiceTimer(listening.seconds),
+                    style = Mono,
+                    color = PilotColors.onSurfaceVariant,
+                    maxLines = 1,
+                )
+            }
+        }
+        Box(
+            Modifier.fillMaxWidth().height(64.dp).clip(RoundedCornerShape(24.dp)).background(PilotColors.surfaceContainer),
+            Alignment.Center,
+        ) {
+            if (listening != null) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    factors.forEachIndexed { index, factor ->
+                        val target = (10f + 38f * (0.22f + level * 0.78f) * factor).dp
+                        val h by animateDpAsState(target, label = "slupek-$index")
+                        Box(Modifier.width(8.dp).height(h).clip(CircleShape).background(PilotColors.primary))
+                    }
+                }
+            } else {
+                LinearProgressIndicator(Modifier.fillMaxWidth(0.55f).height(6.dp).clip(CircleShape))
+            }
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                t(R.string.voice_wifi_badge),
+                style = Mono,
+                color = PilotColors.primary,
+                textAlign = TextAlign.Center,
+            )
+            Text(
+                t(R.string.voice_privacy_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = PilotColors.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+        }
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+            PillButton(t(R.string.cancel), onCancel, Modifier.weight(1f))
+            PillButton(t(R.string.voice_stop), onDone, Modifier.weight(1.2f), Icons.drawable.ic_check, enabled = listening != null, primary = true)
+        }
+    }
+}

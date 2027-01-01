@@ -2,6 +2,13 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), wersje: [SemVer](https://semver.org/lang/pl/).
 
+## [1.6.0]
+
+### Dodano
+- Sterowanie głosowe w pilocie: przycisk mikrofonu w rzędzie nawigacji (D-pad, Touchpad i mały pilot) oraz przycisk dyktowania w zakładce Klawiatura.
+- Po Wi-Fi głos trafia jako strumień PCM 8 kHz prosto do sparowanego TV po lokalnym TLS (protokół Android TV Remote v2, bit `FEATURE_VOICE`), z wizualizacją poziomu dźwięku, obsługą zakończenia po stronie TV i natychmiastowym wyłączeniem mikrofonu po wyjściu z aplikacji.
+- Automatyczne przejście na systemowe rozpoznawanie mowy telefonu po Bluetooth, ADB, bez zgody na mikrofon albo gdy TV nie obsługuje strumienia głosowego.
+
 ## [1.5.0]
 
 ### Dodano

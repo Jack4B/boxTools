@@ -17,7 +17,7 @@ info refresh terminal memory speed thermostat hard_drive wifi lan lock drive_fil
 unarchive tag undo settings_backup_restore fullscreen menu widgets rocket_launch block visibility star star-fill stop pause
 sort filter_list select_all open_in_new save description image movie music_note android schedule dns bedtime wallpaper
 palette language radar key chevron_right backspace keyboard_return send monitor_heart hd input play_arrow bolt tune
-cast link_off sync live_tv pin code restart_alt checklist password fiber_manual_record-fill
+cast link_off sync live_tv pin code restart_alt checklist password fiber_manual_record-fill mic
 """.split()
 
 source = pathlib.Path(sys.argv[1])

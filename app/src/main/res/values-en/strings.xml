@@ -1004,4 +1004,15 @@
     <string name="guard_changing">Changing…</string>
     <string name="guard_works">Working. Last connection: %1$s.</string>
     <string name="guard_impossible">Needs regular network debugging on port 5555. This TV is connected in a different way.</string>
+    <string name="key_voice">Voice control</string>
+    <string name="voice_dictate">Dictate to TV</string>
+    <string name="voice_connecting">Connecting mic to TV…</string>
+    <string name="voice_listening">Listening… speak into the phone</string>
+    <string name="voice_wifi_badge">Wi-Fi → TV (TLS, PCM 8\u00A0kHz)</string>
+    <string name="voice_privacy_note">Audio goes straight to the paired TV and is never saved.</string>
+    <string name="voice_stop">Done</string>
+    <string name="voice_prompt">Speak to the TV…</string>
+    <string name="voice_unavailable">No speech recognition service is available on this phone.</string>
+    <string name="voice_fallback_note">The TV did not accept audio — using phone dictation.</string>
+    <string name="voice_mic_error">Could not start the phone microphone.</string>
 </resources>

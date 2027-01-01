@@ -147,6 +147,8 @@ abstract class CheckPrivacy : DefaultTask() {
             "FOREGROUND_SERVICE", "FOREGROUND_SERVICE_CONNECTED_DEVICE", "VIBRATE", "WAKE_LOCK",
             // Pilot Bluetooth. Bez zgody na wyszukiwanie urządzeń.
             "BLUETOOTH_CONNECT",
+            // Sterowanie głosowe przez Wi-Fi: dźwięk trafia wyłącznie do sparowanego TV po TLS (port 6466).
+            "RECORD_AUDIO",
             // Aktualizacje z GitHuba i Shizuku. Obie funkcje są domyślnie wyłączone.
             "REQUEST_INSTALL_PACKAGES", "UPDATE_PACKAGES_WITHOUT_USER_ACTION", "RECEIVE_BOOT_COMPLETED",
         ).map { "android.permission.$it" }.toSet() + "moe.shizuku.manager.permission.API_V23"

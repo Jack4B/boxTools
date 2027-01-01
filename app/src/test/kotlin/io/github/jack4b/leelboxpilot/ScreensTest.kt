@@ -1,6 +1,8 @@
 package io.github.jack4b.leelboxpilot
 
 import android.os.Looper
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasContentDescription
@@ -121,6 +123,75 @@ class ScreensTest : ScreenTest() {
     }
     @Test fun klawiatura() { app.pairWifi(); start("Pilot"); waitText("Klawiatura"); click("Klawiatura"); waitText("Schowek"); shot("klawiatura") }
     @Test fun touchpad() { app.pairWifi(); start("Pilot"); waitText("Touchpad"); click("Touchpad"); waitText("Dwa palce"); shot("touchpad") }
+    @Test @Config(qualifiers = "pl-w411dp-h891dp-notnight-420dpi") fun pilotJasny() { app.pairWifi(); start("Pilot"); waitText("Touchpad"); shot("pilot-jasny") }
+    @Test fun glosArkusz() {
+        compose.setContent {
+            io.github.jack4b.leelboxpilot.design.KanapilotTheme(io.github.jack4b.leelboxpilot.design.PilotTheme.DARK) {
+                androidx.compose.material3.Surface(color = io.github.jack4b.leelboxpilot.design.PilotColors.surface) {
+                    androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.padding(16.dp)) {
+                        io.github.jack4b.leelboxpilot.feature.VoiceSheetContent(
+                            io.github.jack4b.leelboxpilot.feature.VoiceStatus.Listening(level = 0.68f, seconds = 3),
+                            onDone = {},
+                            onCancel = {},
+                        )
+                    }
+                }
+            }
+        }
+        waitText("Słucham")
+        shot("glos-ciemny")
+    }
+    @Test @Config(qualifiers = "pl-w411dp-h891dp-notnight-420dpi") fun glosArkuszJasny() {
+        compose.setContent {
+            io.github.jack4b.leelboxpilot.design.KanapilotTheme(io.github.jack4b.leelboxpilot.design.PilotTheme.LIGHT) {
+                androidx.compose.material3.Surface(color = io.github.jack4b.leelboxpilot.design.PilotColors.surface) {
+                    androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.padding(16.dp)) {
+                        io.github.jack4b.leelboxpilot.feature.VoiceSheetContent(
+                            io.github.jack4b.leelboxpilot.feature.VoiceStatus.Listening(level = 0.68f, seconds = 3),
+                            onDone = {},
+                            onCancel = {},
+                        )
+                    }
+                }
+            }
+        }
+        waitText("Słucham")
+        shot("glos-jasny")
+    }
+    @Test @Config(qualifiers = "pl-w360dp-h640dp-night-320dpi", fontScale = 1.5f) fun glosMalyCzcionka() {
+        compose.setContent {
+            io.github.jack4b.leelboxpilot.design.KanapilotTheme(io.github.jack4b.leelboxpilot.design.PilotTheme.DARK) {
+                androidx.compose.material3.Surface(color = io.github.jack4b.leelboxpilot.design.PilotColors.surface) {
+                    androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.padding(16.dp)) {
+                        io.github.jack4b.leelboxpilot.feature.VoiceSheetContent(
+                            io.github.jack4b.leelboxpilot.feature.VoiceStatus.Listening(level = 0.68f, seconds = 12),
+                            onDone = {},
+                            onCancel = {},
+                        )
+                    }
+                }
+            }
+        }
+        waitText("0:12")
+        shot("glos-maly-czcionka")
+    }
+    @Test fun glosLaczenie() {
+        compose.setContent {
+            io.github.jack4b.leelboxpilot.design.KanapilotTheme(io.github.jack4b.leelboxpilot.design.PilotTheme.DARK) {
+                androidx.compose.material3.Surface(color = io.github.jack4b.leelboxpilot.design.PilotColors.surface) {
+                    androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.padding(16.dp)) {
+                        io.github.jack4b.leelboxpilot.feature.VoiceSheetContent(
+                            io.github.jack4b.leelboxpilot.feature.VoiceStatus.Connecting,
+                            onDone = {},
+                            onCancel = {},
+                        )
+                    }
+                }
+            }
+        }
+        waitText("Łączę mikrofon")
+        shot("glos-laczenie")
+    }
     @Test fun aplikacje() { start("Aplikacje"); waitText("com.example"); shot("aplikacje") }
     @Test fun pliki() {
         tv.adbd.directories += listOf("/sdcard/Download", "/sdcard/Movies", "/sdcard/Music")

@@ -37,7 +37,9 @@ import io.github.jack4b.leelboxpilot.feature.Dpad
 import io.github.jack4b.leelboxpilot.feature.NavigationKeys
 import io.github.jack4b.leelboxpilot.feature.PowerKey
 import io.github.jack4b.leelboxpilot.feature.RemoteOffline
+import io.github.jack4b.leelboxpilot.feature.VoiceSheet
 import io.github.jack4b.leelboxpilot.feature.rememberRemote
+import io.github.jack4b.leelboxpilot.feature.rememberVoiceController
 import io.github.jack4b.leelboxpilot.graph
 import io.github.jack4b.leelboxpilot.tools.Keys
 import io.github.jack4b.leelboxpilot.ui.*
@@ -92,6 +94,7 @@ private fun Panel(onClose: () -> Unit, onOpen: () -> Unit) {
     val link = rememberLink()
     val input = graph.input
     val enabled = rememberRemote() != null
+    val voice = rememberVoiceController()
     Box(Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null, onClickLabel = t(R.string.close), onClick = onClose), Alignment.BottomCenter) {
         Column(
             Modifier.widthIn(max = 480.dp).fillMaxWidth().clip(RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)).background(PilotColors.background)
@@ -106,7 +109,7 @@ private fun Panel(onClose: () -> Unit, onOpen: () -> Unit) {
             }
             if (!enabled) RemoteOffline(onOpen)
             Dpad(input, enabled, Modifier.widthIn(max = 300.dp))
-            NavigationKeys(input, enabled)
+            NavigationKeys(input, enabled, voice.start, voice.isActive)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(Triple(Icons.drawable.ic_volume_down, R.string.key_volume_down, Keys.VOLUME_DOWN), Triple(Icons.drawable.ic_play_pause, R.string.key_play, Keys.PLAY_PAUSE), Triple(Icons.drawable.ic_volume_up, R.string.key_volume_up, Keys.VOLUME_UP)).forEach { (icon, label, code) ->
                     RemoteKey(icon, t(label), { input.press(code) }, { input.release(code) }, Modifier.weight(1f).height(72.dp), enabled, iconSize = 34.dp)
@@ -114,4 +117,5 @@ private fun Panel(onClose: () -> Unit, onOpen: () -> Unit) {
             }
         }
     }
+    VoiceSheet(voice)
 }

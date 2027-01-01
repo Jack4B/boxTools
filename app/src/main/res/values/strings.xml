@@ -1031,4 +1031,15 @@
     <string name="guard_changing">Zmieniam…</string>
     <string name="guard_works">Działa. Ostatnie połączenie: %1$s.</string>
     <string name="guard_impossible">Wymaga zwykłego debugowania przez sieć na porcie 5555. Ten TV jest połączony inaczej.</string>
+    <string name="key_voice">Sterowanie głosowe</string>
+    <string name="voice_dictate">Dyktuj do TV</string>
+    <string name="voice_connecting">Łączę mikrofon z TV…</string>
+    <string name="voice_listening">Słucham… mów do telefonu</string>
+    <string name="voice_wifi_badge">Wi-Fi → TV (TLS, PCM 8\u00A0kHz)</string>
+    <string name="voice_privacy_note">Dźwięk trafia wyłącznie do sparowanego TV i nigdzie się nie zapisuje.</string>
+    <string name="voice_stop">Gotowe</string>
+    <string name="voice_prompt">Mów do TV…</string>
+    <string name="voice_unavailable">Na tym telefonie nie ma usługi rozpoznawania mowy.</string>
+    <string name="voice_fallback_note">TV nie przyjęło dźwięku — używam dyktowania telefonu.</string>
+    <string name="voice_mic_error">Nie udało się uruchomić mikrofonu telefonu.</string>
 </resources>

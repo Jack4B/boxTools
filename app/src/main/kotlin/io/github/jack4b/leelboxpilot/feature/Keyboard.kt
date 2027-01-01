@@ -109,6 +109,12 @@ fun KeyboardPanel(typed: String?, onTypedConsumed: () -> Unit, enabled: Boolean)
         }
     }
 
+    val dictate = rememberSpeechLauncher { spoken ->
+        val at = value.selection
+        val needsSpace = at.min == at.max && at.min > 0 && !value.text[at.min - 1].isWhitespace()
+        insert(if (needsSpace) " $spoken" else spoken)
+    }
+
     OutlinedTextField(
         value, ::change, Modifier.fillMaxWidth().focusRequester(focus),
         enabled = enabled,
@@ -119,7 +125,12 @@ fun KeyboardPanel(typed: String?, onTypedConsumed: () -> Unit, enabled: Boolean)
         visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
         keyboardOptions = KeyboardOptions(keyboardType = if (secret) KeyboardType.Password else KeyboardType.Text, imeAction = ImeAction.Send),
         keyboardActions = KeyboardActions(onSend = { submit() }),
-        trailingIcon = { if (value.text.isNotEmpty()) IconAction(Icons.drawable.ic_close, t(R.string.clear_text), { change(TextFieldValue()) }) },
+        trailingIcon = {
+            Row(Modifier.padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (value.text.isNotEmpty()) IconAction(Icons.drawable.ic_close, t(R.string.clear_text), { change(TextFieldValue()) })
+                if (!secret) IconAction(Icons.drawable.ic_mic, t(R.string.voice_dictate), dictate, enabled = enabled, tint = PilotColors.primary)
+            }
+        },
         supportingText = { StatusLine(status, live) },
     )
 

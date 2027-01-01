@@ -14,17 +14,23 @@
     <!-- Pilot Bluetooth. Pytamy dopiero wtedy, gdy ktoś go wybierze. -->
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
+    <!-- Sterowanie głosowe przez Wi-Fi (audio trafia wyłącznie do sparowanego TV po TLS). Pytamy dopiero po stuknięciu mikrofonu. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <!-- Aktualizacja samej aplikacji z GitHuba, domyślnie wyłączona. Po restarcie telefonu WorkManager odtwarza jej harmonogram. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
-    <!-- Lista aplikacji z telefonu, które można wysłać na TV. Bez uprawnienia QUERY_ALL_PACKAGES. -->
+    <!-- Lista aplikacji z telefonu, które można wysłać na TV, oraz systemowe dyktowanie. Bez uprawnienia QUERY_ALL_PACKAGES. -->
     <queries>
         <package android:name="moe.shizuku.privileged.api" />
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+        <intent>
+            <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
         </intent>
     </queries>
 
