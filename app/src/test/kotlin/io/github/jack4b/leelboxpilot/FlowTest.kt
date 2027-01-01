@@ -449,6 +449,155 @@ class FlowTest : ScreenTest() {
         }
         assertTrue("odrzucenie prośby nie wysyła voice_end do TV", app.remote.events.none { it == "voice_end 77" })
     }
+
+    @Test fun `kompozytor slajdow 16 na 9 dyptyk nawigacja i sortowanie chronologiczne EXIF`() {
+        val portraitA = android.graphics.Bitmap.createBitmap(180, 320, android.graphics.Bitmap.Config.ARGB_8888).apply {
+            eraseColor(android.graphics.Color.rgb(30, 120, 160))
+        }
+        val portraitB = android.graphics.Bitmap.createBitmap(180, 320, android.graphics.Bitmap.Config.ARGB_8888).apply {
+            eraseColor(android.graphics.Color.rgb(180, 90, 40))
+        }
+        val exif = PhotoExif(
+            takenAtEpochMs = 1_750_000_000_000L,
+            takenDisplay = "14.07.2026 · 19:42",
+            camera = "Pixel 9 Pro",
+            focalLength = "24 mm",
+            aperture = "f/1.7",
+            shutter = "1/500 s",
+            iso = "ISO 64",
+            width = 3000,
+            height = 4000,
+            latitude = 54.352,
+            longitude = 18.646,
+            locationLabel = "Gdańsk, Polska",
+        )
+
+        // Sprawdzenie wszystkich 4 trybów kadrowania + nakładek EXIF, mapy GPS offline i zegara.
+        for (mode in io.github.jack4b.leelboxpilot.data.SlideFitMode.entries) {
+            val settings = io.github.jack4b.leelboxpilot.data.SlideshowSettings(
+                fitMode = mode,
+                showExif = true,
+                showMap = true,
+                showClock = true,
+                quality = io.github.jack4b.leelboxpilot.data.SlideQuality.HD_1080,
+            )
+            val composed = SlideRenderer.composeBitmap(
+                primary = portraitA,
+                companion = if (mode == io.github.jack4b.leelboxpilot.data.SlideFitMode.DIPTYCH) portraitB else null,
+                exif = exif,
+                settings = settings,
+                clockNowMs = 1_750_000_000_000L,
+            )
+            assertEquals(1920, composed.width)
+            assertEquals(1080, composed.height)
+            // Rozmyte tło wypełnia boki ekranu kolorami zamiast czystej czerni.
+            if (mode == io.github.jack4b.leelboxpilot.data.SlideFitMode.BLUR_BG) {
+                assertTrue(composed.getPixel(12, 540) != android.graphics.Color.BLACK)
+            }
+            composed.recycle()
+        }
+
+        val rotated = SlideRenderer.rotateBitmap(
+            android.graphics.Bitmap.createBitmap(100, 200, android.graphics.Bitmap.Config.ARGB_8888),
+            90,
+        )
+        assertEquals(200, rotated.width)
+        assertEquals(100, rotated.height)
+        rotated.recycle()
+        portraitA.recycle()
+        portraitB.recycle()
+
+        // Dyptyk 2×, pomijanie filmów, pętla i sortowanie chronologiczne EXIF.
+        fun photoItem(id: String, name: String, w: Int, h: Int, epoch: Long? = null, rot: Int = 0) = CastMediaItem(
+            id = id,
+            uri = Uri.parse("content://example/$id"),
+            name = name,
+            mimeType = "image/jpeg",
+            size = 1000L,
+            kind = CastMediaKind.PHOTO,
+            exif = PhotoExif(takenAtEpochMs = epoch, width = w, height = h),
+            rotationDeg = rot,
+        )
+        val p1 = photoItem("p1", "z_pozniejsze.jpg", 3000, 4000, epoch = 2000L)
+        val v1 = CastMediaItem("v1", Uri.parse("content://example/v1"), "klip.mp4", "video/mp4", 5000L, CastMediaKind.VIDEO)
+        val p2 = photoItem("p2", "a_wczesniejsze.jpg", 3000, 4000, epoch = 1000L)
+        val p3 = photoItem("p3", "poziome.jpg", 4000, 3000, epoch = 3000L)
+        val queue = listOf(p1, v1, p2, p3)
+        val order = queue.indices.toList()
+        val diptychSettings = io.github.jack4b.leelboxpilot.data.SlideshowSettings(
+            fitMode = io.github.jack4b.leelboxpilot.data.SlideFitMode.DIPTYCH,
+            loop = true,
+            playVideos = false,
+        )
+        // Z pomijaniem filmów pionowe p1 dobiera pionowe p2 jako partnera dyptyku!
+        assertEquals(2, MediaCastManager.findDiptychPartner(queue, order, 0, diptychSettings, skipVideos = true))
+        // Krok do przodu z p1 (partner p2) przeskakuje p2 i ląduje na p3.
+        assertEquals(3, MediaCastManager.findStepIndex(queue, order, 0, delta = 1, loop = true, skipVideos = true, skipIndex = 2))
+        // Obrót poziomego zdjęcia p3 o 90° czyni je pionowym.
+        assertFalse(p3.effectivePortrait)
+        assertTrue(p3.copy(rotationDeg = 90).effectivePortrait)
+        // Sortowanie chronologiczne: najpierw najstarsze EXIF, na końcu brak daty (film v1).
+        assertEquals(listOf("p2", "p1", "p3", "v1"), MediaCastManager.sortQueueChronologically(queue).map { it.id })
+    }
+
+    @Test fun `obrot zdjecia i zmiana opcji pokazu odswiezaja URL w Google Cast i zapisuja sie w ustawieniach`() = runBlocking {
+        // Przygotowujemy prawdziwy plik PNG w tmp, aby ImageDecoder + SlideRenderer wyrenderowały slajd JPEG 16:9.
+        val bmp = android.graphics.Bitmap.createBitmap(120, 200, android.graphics.Bitmap.Config.ARGB_8888).apply {
+            eraseColor(android.graphics.Color.rgb(40, 150, 120))
+        }
+        val photoFile = java.io.File(tmp.root, "gory.png")
+        photoFile.outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        bmp.recycle()
+
+        val provider = object : ContentProvider() {
+            override fun onCreate() = true
+            override fun query(uri: Uri, projection: Array<out String>?, selection: String?, args: Array<out String>?, order: String?): Cursor =
+                MatrixCursor(projection!!).apply { addRow(arrayOf<Any>("gory.png", photoFile.length())) }
+            override fun getType(uri: Uri) = "image/png"
+            override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor = ParcelFileDescriptor.open(photoFile, ParcelFileDescriptor.MODE_READ_ONLY)
+            override fun insert(uri: Uri, values: ContentValues?) = null
+            override fun delete(uri: Uri, selection: String?, args: Array<out String>?) = 0
+            override fun update(uri: Uri, values: ContentValues?, selection: String?, args: Array<out String>?) = 0
+        }
+        provider.attachInfo(app, android.content.pm.ProviderInfo().apply { authority = "com.example.photos" })
+        ShadowContentResolver.registerProviderInternal("com.example.photos", provider)
+        app.connect(tv)
+        val castTv = app.castTv
+
+        app.graph.mediaCast.castUris(listOf(Uri.parse("content://com.example.photos/gory.png")), replace = true)
+        withTimeout(10_000) {
+            app.graph.mediaCast.state.first { it.transport == CastTransport.CAST && !it.isLoading }
+        }
+        val firstUrl = castTv.loadedUrl!!
+        assertTrue("URL zdjęcia powinien zawierać wersję cache-busting: $firstUrl", firstUrl.endsWith("_v0.jpg"))
+        assertEquals("image/jpeg", castTv.loadedType)
+
+        // Obrót o 90° podbija renderVersion i wymusza nowy URL na Chromecast.
+        app.graph.mediaCast.rotateCurrent(90)
+        withTimeout(10_000) {
+            app.graph.mediaCast.state.first { it.renderVersion == 1 && !it.isLoading && it.current?.rotationDeg == 90 }
+        }
+        val rotatedUrl = castTv.loadedUrl!!
+        assertTrue("Obrócone zdjęcie powinno mieć _v1.jpg: $rotatedUrl", rotatedUrl.endsWith("_v1.jpg"))
+        val servedJpeg = java.net.URL(rotatedUrl).openStream().use { it.readBytes() }
+        assertTrue("Serwer HTTP powinien podać niepuste bajty JPEG", servedJpeg.size > 500)
+
+        // Zmiana ustawień pokazu zapisuje się trwale w DataStore i ponownie odświeża obraz na TV.
+        app.graph.mediaCast.updateSettings {
+            it.copy(intervalSec = 12, showClock = true, sleepTimerMin = 30)
+        }
+        withTimeout(10_000) {
+            app.graph.settings.settings.first { it.slideshow.intervalSec == 12 && it.slideshow.showClock && it.slideshow.sleepTimerMin == 30 }
+        }
+        withTimeout(10_000) {
+            app.graph.mediaCast.state.first { it.renderVersion == 2 && !it.isLoading && it.sleepEndsAtMillis != null }
+        }
+        assertTrue(castTv.loadedUrl!!.endsWith("_v2.jpg"))
+
+        app.graph.mediaCast.stop()
+        withTimeout(5_000) { app.graph.mediaCast.state.first { !it.isActive && it.sleepEndsAtMillis == null } }
+        Unit
+    }
 }
 
 /** Strażnik na boxie działa tylko przy zwykłym porcie ADB, więc atrapa TV musi go zająć. */

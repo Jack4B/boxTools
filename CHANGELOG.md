@@ -2,6 +2,15 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), wersje: [SemVer](https://semver.org/lang/pl/).
 
+## [1.6.3]
+
+### Dodano
+- Arkusz **Opcje pokazu** w sekcji „Zdjęcia i filmy na TV” z trwałym zapamiętywaniem ustawień: czas wyświetlania slajdu (`3 / 5 / 8 / 12 / 20 / 30 s`), pętla kolejki, kolejność losowa (bez przeskakiwania bieżącego zdjęcia), odtwarzanie pełnych filmów w trakcie pokazu lub ich pomijanie, jakość na TV (`Full HD 1080p` / `4K UHD`) oraz **wyłącznik czasowy** (`15 / 30 / 60 min`).
+- **4 tryby kadrowania zdjęć pionowych na TV 16:9**: **Rozmyte tło (Ambient Blur)** zamiast czarnych pasów, klasyczne **Czarne pasy**, **Wypełnij ekran** oraz **Dyptyk 2×** (dwa pionowe zdjęcia obok siebie naraz).
+- **Lokalne metadane EXIF i mini-mapa GPS (100% offline)**: odczyt daty, modelu aparatu, parametrów ekspozycji (`mm`, `f/`, czas, `ISO`), wymiarów i współrzędnych GPS przez wbudowane `ExifInterface`, wtapiane w bezpieczne marginesy ekranu TV wraz z wektorową mapą konturową (Polska / Europa / świat, ~150 miejscowości) — zero połączeń z internetem i zero nowych uprawnień.
+- Arkusz **EXIF i mapa** na telefonie z podglądem wektorowej mini-mapy offline, pełnymi danymi zdjęcia i przyciskiem **Otwórz w Mapach** (`geo:`), a także drugi przycisk **Wybierz pliki (z GPS)** (`OpenMultipleDocuments`) zachowujący tagi GPS usuwane przez standardowy selektor zdjęć Androida.
+- **Tryb cyfrowej ramki (zegar i data)** w prawym górnym rogu TV z automatycznym odświeżaniem minuty na statycznym zdjęciu, **ręczny obrót zdjęcia ±90°** z natychmiastowym odświeżeniem na Chromecast, **sortowanie kolejki chronologicznie według daty EXIF**, **wstrzymywanie i wznawianie pokazu** bez resetu kolejki, **gest przesunięcia podglądu w lewo/prawo** oraz wstępne renderowanie kolejnego slajdu w tle (cache LRU).
+
 ## [1.6.2]
 
 ### Dodano

@@ -4,12 +4,43 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
 enum class ThemeMode { SYSTEM, LIGHT, DARK, AMOLED }
+
+/** Sposób dopasowania pionowych zdjęć do panoramicznego ekranu TV 16:9. */
+enum class SlideFitMode { BLUR_BG, FIT, FILL, DIPTYCH }
+
+/** Docelowa rozdzielczość przygotowywanych slajdów wysyłanych na TV. */
+enum class SlideQuality(val width: Int, val height: Int) {
+    HD_1080(1920, 1080),
+    UHD_4K(3840, 2160),
+}
+
+data class SlideshowSettings(
+    val intervalSec: Int = 8,
+    val fitMode: SlideFitMode = SlideFitMode.BLUR_BG,
+    val showExif: Boolean = false,
+    val showMap: Boolean = false,
+    val showClock: Boolean = false,
+    val loop: Boolean = true,
+    val shuffle: Boolean = false,
+    val playVideos: Boolean = true,
+    val quality: SlideQuality = SlideQuality.HD_1080,
+    /** Wyłącznik czasowy w minutach; 0 = wyłączony. */
+    val sleepTimerMin: Int = 0,
+) {
+    val intervalMs: Long get() = intervalSec.coerceIn(2, 120) * 1_000L
+
+    companion object {
+        val INTERVAL_OPTIONS = listOf(3, 5, 8, 12, 20, 30)
+        val SLEEP_TIMER_OPTIONS = listOf(0, 15, 30, 60)
+    }
+}
 
 data class AppSettings(
     val theme: ThemeMode = ThemeMode.SYSTEM,
@@ -35,6 +66,8 @@ data class AppSettings(
     val bluetoothTv: BluetoothTv? = null,
     /** Propozycja pilota przez Wi-Fi została odrzucona albo przyjęta. */
     val wifiOfferSeen: Boolean = false,
+    /** Zapamiętane ustawienia pokazu slajdów i wyświetlania zdjęć na TV. */
+    val slideshow: SlideshowSettings = SlideshowSettings(),
 )
 
 class SettingsStore(private val store: DataStore<Preferences>) {
@@ -56,6 +89,18 @@ class SettingsStore(private val store: DataStore<Preferences>) {
             guarded = p[GUARDED].orEmpty(),
             wifiOfferSeen = p[WIFI_OFFER] ?: false,
             bluetoothTv = p[BLUETOOTH]?.let { BluetoothTv(it.substringBefore('|'), it.substringAfter('|')) },
+            slideshow = SlideshowSettings(
+                intervalSec = (p[SLIDE_INTERVAL] ?: 8).coerceIn(2, 120),
+                fitMode = SlideFitMode.entries.firstOrNull { it.name == p[SLIDE_FIT] } ?: SlideFitMode.BLUR_BG,
+                showExif = p[SLIDE_EXIF] ?: false,
+                showMap = p[SLIDE_MAP] ?: false,
+                showClock = p[SLIDE_CLOCK] ?: false,
+                loop = p[SLIDE_LOOP] ?: true,
+                shuffle = p[SLIDE_SHUFFLE] ?: false,
+                playVideos = p[SLIDE_VIDEOS] ?: true,
+                quality = SlideQuality.entries.firstOrNull { it.name == p[SLIDE_QUALITY] } ?: SlideQuality.HD_1080,
+                sleepTimerMin = (p[SLIDE_SLEEP] ?: 0).coerceIn(0, 240),
+            ),
         )
     }
 
@@ -81,6 +126,18 @@ class SettingsStore(private val store: DataStore<Preferences>) {
         val current = it[NEVER_TOUCH].orEmpty()
         it[NEVER_TOUCH] = if (excluded) current + packageName else current - packageName
     }.let {}
+    suspend fun setSlideshow(value: SlideshowSettings) = store.edit {
+        it[SLIDE_INTERVAL] = value.intervalSec.coerceIn(2, 120)
+        it[SLIDE_FIT] = value.fitMode.name
+        it[SLIDE_EXIF] = value.showExif
+        it[SLIDE_MAP] = value.showMap
+        it[SLIDE_CLOCK] = value.showClock
+        it[SLIDE_LOOP] = value.loop
+        it[SLIDE_SHUFFLE] = value.shuffle
+        it[SLIDE_VIDEOS] = value.playVideos
+        it[SLIDE_QUALITY] = value.quality.name
+        it[SLIDE_SLEEP] = value.sleepTimerMin.coerceIn(0, 240)
+    }.let {}
 
     private companion object {
         val THEME = stringPreferencesKey("theme")
@@ -99,6 +156,16 @@ class SettingsStore(private val store: DataStore<Preferences>) {
         val BLUETOOTH = stringPreferencesKey("bluetooth_tv")
         val GUARDED = stringSetPreferencesKey("guarded")
         val MODULES = stringSetPreferencesKey("device_modules")
+        val SLIDE_INTERVAL = intPreferencesKey("slide_interval_sec")
+        val SLIDE_FIT = stringPreferencesKey("slide_fit_mode")
+        val SLIDE_EXIF = booleanPreferencesKey("slide_show_exif")
+        val SLIDE_MAP = booleanPreferencesKey("slide_show_map")
+        val SLIDE_CLOCK = booleanPreferencesKey("slide_show_clock")
+        val SLIDE_LOOP = booleanPreferencesKey("slide_loop")
+        val SLIDE_SHUFFLE = booleanPreferencesKey("slide_shuffle")
+        val SLIDE_VIDEOS = booleanPreferencesKey("slide_play_videos")
+        val SLIDE_QUALITY = stringPreferencesKey("slide_quality")
+        val SLIDE_SLEEP = intPreferencesKey("slide_sleep_timer_min")
 
         /** Wersja 1.1.0 miała jeden moduł i zapisywała go jako przełącznik. */
         val OLD_MODULE = booleanPreferencesKey("leelbox_module")

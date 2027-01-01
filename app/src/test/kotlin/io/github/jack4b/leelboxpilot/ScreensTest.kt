@@ -2,6 +2,7 @@ package io.github.jack4b.leelboxpilot
 
 import android.os.Looper
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.assertCountEquals
@@ -287,11 +288,26 @@ class ToolScreensTest : ScreenTest() {
     @Test fun kodeki() { start("Narzędzia", "Obraz i kodeki"); waitText("Teraz"); shot("kodeki") }
     @Test fun system() { start("Narzędzia", "System"); waitText("Opcje programisty"); shot("system") }
 
+    private fun sampleExif() = PhotoExif(
+        takenAtEpochMs = 1_752_515_000_000L,
+        takenDisplay = "14.07.2026 · 19:42",
+        camera = "Pixel 9 Pro",
+        focalLength = "24 mm",
+        aperture = "f/1.7",
+        shutter = "1/500 s",
+        iso = "ISO 64",
+        width = 3072,
+        height = 4096,
+        latitude = 54.352,
+        longitude = 18.646,
+        locationLabel = "Gdańsk, Polska",
+    )
+
     private fun sampleMediaState(isPhoto: Boolean = false) = MediaCastState(
         queue = listOf(
             CastMediaItem("v1", android.net.Uri.parse("content://gallery/1"), "Wakacje_2026_4K.mp4", "video/mp4", 48_200_000L, CastMediaKind.VIDEO),
-            CastMediaItem("p1", android.net.Uri.parse("content://gallery/2"), "Góry_zachód.jpg", "image/jpeg", 4_300_000L, CastMediaKind.PHOTO),
-            CastMediaItem("p2", android.net.Uri.parse("content://gallery/3"), "Plaża_wieczór.heic", "image/heic", 3_100_000L, CastMediaKind.PHOTO),
+            CastMediaItem("p1", android.net.Uri.parse("content://gallery/2"), "Góry_zachód.jpg", "image/jpeg", 4_300_000L, CastMediaKind.PHOTO, exif = sampleExif()),
+            CastMediaItem("p2", android.net.Uri.parse("content://gallery/3"), "Plaża_wieczór.heic", "image/heic", 3_100_000L, CastMediaKind.PHOTO, exif = sampleExif().copy(takenAtEpochMs = 1_752_520_000_000L, locationLabel = "Sopot, Polska")),
         ),
         currentIndex = if (isPhoto) 1 else 0,
         transport = CastTransport.CAST,
@@ -301,6 +317,13 @@ class ToolScreensTest : ScreenTest() {
         positionSec = 84.0,
         durationSec = if (isPhoto) null else 252.0,
         slideshow = isPhoto,
+        settings = io.github.jack4b.leelboxpilot.data.SlideshowSettings(
+            intervalSec = 8,
+            fitMode = io.github.jack4b.leelboxpilot.data.SlideFitMode.DIPTYCH,
+            showExif = true,
+            showMap = true,
+        ),
+        diptychPartnerIndex = if (isPhoto) 2 else null,
     )
 
     @Test fun galeriaPusta() {
@@ -325,9 +348,9 @@ class ToolScreensTest : ScreenTest() {
     }
 
     @Test @Config(qualifiers = "pl-w360dp-h640dp-night-320dpi", fontScale = 1.5f) fun galeriaMalyCzcionka() {
-        app.graph.mediaCast.setStateForTest(sampleMediaState(isPhoto = false))
+        app.graph.mediaCast.setStateForTest(sampleMediaState(isPhoto = true))
         start("Narzędzia", "Zdjęcia i filmy na TV")
-        waitText("Wakacje_2026_4K.mp4")
+        waitText("Góry_zachód.jpg")
         shot("galeria-maly-czcionka")
     }
 
@@ -336,5 +359,111 @@ class ToolScreensTest : ScreenTest() {
         start("Pilot")
         waitText("Wakacje_2026_4K.mp4")
         shot("galeria-pasek-pilot")
+    }
+
+    @Test fun galeriaOpcjePokazu() {
+        val sample = io.github.jack4b.leelboxpilot.data.SlideshowSettings(
+            intervalSec = 8,
+            fitMode = io.github.jack4b.leelboxpilot.data.SlideFitMode.BLUR_BG,
+            showExif = true,
+            showMap = true,
+            showClock = true,
+            sleepTimerMin = 30,
+        )
+        compose.setContent {
+            io.github.jack4b.leelboxpilot.design.KanapilotTheme(io.github.jack4b.leelboxpilot.design.PilotTheme.DARK) {
+                androidx.compose.material3.Surface(color = io.github.jack4b.leelboxpilot.design.PilotColors.surface) {
+                    androidx.compose.foundation.layout.Column(
+                        androidx.compose.ui.Modifier
+                            .verticalScroll(androidx.compose.foundation.rememberScrollState())
+                            .padding(16.dp),
+                        androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp),
+                    ) {
+                        io.github.jack4b.leelboxpilot.feature.SlideshowOptionsContent(
+                            settings = sample,
+                            sleepEndsAtMillis = System.currentTimeMillis() + 24 * 60_000L,
+                            onUpdate = {},
+                        )
+                    }
+                }
+            }
+        }
+        waitText("Czas na slajd")
+        shot("galeria-opcje")
+    }
+
+    @Test @Config(qualifiers = "pl-w360dp-h640dp-night-320dpi", fontScale = 1.5f) fun galeriaOpcjeMaly() {
+        val sample = io.github.jack4b.leelboxpilot.data.SlideshowSettings(
+            intervalSec = 12,
+            fitMode = io.github.jack4b.leelboxpilot.data.SlideFitMode.DIPTYCH,
+            showExif = true,
+            showMap = true,
+        )
+        compose.setContent {
+            io.github.jack4b.leelboxpilot.design.KanapilotTheme(io.github.jack4b.leelboxpilot.design.PilotTheme.DARK) {
+                androidx.compose.material3.Surface(color = io.github.jack4b.leelboxpilot.design.PilotColors.surface) {
+                    androidx.compose.foundation.layout.Column(
+                        androidx.compose.ui.Modifier
+                            .verticalScroll(androidx.compose.foundation.rememberScrollState())
+                            .padding(16.dp),
+                        androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp),
+                    ) {
+                        io.github.jack4b.leelboxpilot.feature.SlideshowOptionsContent(
+                            settings = sample,
+                            sleepEndsAtMillis = null,
+                            onUpdate = {},
+                        )
+                    }
+                }
+            }
+        }
+        waitText("Czas na slajd")
+        shot("galeria-opcje-maly")
+    }
+
+    @Test fun galeriaExifMapa() {
+        val item = sampleMediaState(isPhoto = true).current!!
+        compose.setContent {
+            io.github.jack4b.leelboxpilot.design.KanapilotTheme(io.github.jack4b.leelboxpilot.design.PilotTheme.DARK) {
+                androidx.compose.material3.Surface(color = io.github.jack4b.leelboxpilot.design.PilotColors.surface) {
+                    androidx.compose.foundation.layout.Column(
+                        androidx.compose.ui.Modifier
+                            .verticalScroll(androidx.compose.foundation.rememberScrollState())
+                            .padding(16.dp),
+                        androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
+                    ) {
+                        io.github.jack4b.leelboxpilot.feature.PhotoExifContent(
+                            item = item,
+                            onOpenMaps = {},
+                        )
+                    }
+                }
+            }
+        }
+        waitText("Otwórz w Mapach")
+        shot("galeria-exif-mapa")
+    }
+
+    @Test @Config(qualifiers = "pl-w360dp-h640dp-notnight-320dpi", fontScale = 1.5f) fun galeriaExifMapaJasnyMaly() {
+        val item = sampleMediaState(isPhoto = true).current!!
+        compose.setContent {
+            io.github.jack4b.leelboxpilot.design.KanapilotTheme(io.github.jack4b.leelboxpilot.design.PilotTheme.LIGHT) {
+                androidx.compose.material3.Surface(color = io.github.jack4b.leelboxpilot.design.PilotColors.surface) {
+                    androidx.compose.foundation.layout.Column(
+                        androidx.compose.ui.Modifier
+                            .verticalScroll(androidx.compose.foundation.rememberScrollState())
+                            .padding(16.dp),
+                        androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
+                    ) {
+                        io.github.jack4b.leelboxpilot.feature.PhotoExifContent(
+                            item = item,
+                            onOpenMaps = {},
+                        )
+                    }
+                }
+            }
+        }
+        waitText("Otwórz w Mapach")
+        shot("galeria-exif-mapa-maly")
     }
 }

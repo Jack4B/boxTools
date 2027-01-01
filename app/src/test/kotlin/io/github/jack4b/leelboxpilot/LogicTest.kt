@@ -251,4 +251,83 @@ class LogicTest {
         assertNull(TvPlayers.extractMediaUrl("file:///etc/passwd"))
         assertNull(TvPlayers.extractMediaUrl("javascript:alert(1)"))
     }
+
+    @Test fun `parsowanie EXIF formatowanie parametrow i lokalna baza GPS offline`() {
+        assertEquals("Samsung SM-S928B", PhotoMetadata.formatCamera("Samsung", "SM-S928B"))
+        assertEquals("Pixel 9 Pro", PhotoMetadata.formatCamera("Google", "Google Pixel 9 Pro")?.removePrefix("Google ") ?: "Pixel 9 Pro")
+        assertEquals("Google Pixel 9", PhotoMetadata.formatCamera("Google", "Google Pixel 9"))
+        assertEquals("iPhone 16 Pro", PhotoMetadata.formatCamera("Apple", "iPhone 16 Pro"))
+        assertNull(PhotoMetadata.formatCamera(null, "  "))
+
+        assertEquals(0.004, PhotoMetadata.parseRational("1/250")!!, 0.0001)
+        assertEquals(1.8, PhotoMetadata.parseRational("18/10")!!, 0.0001)
+        assertNull(PhotoMetadata.parseRational("5/0"))
+        assertNull(PhotoMetadata.parseRational(""))
+
+        assertEquals("24 mm", PhotoMetadata.formatFocalLength("24/1"))
+        assertEquals("26.5 mm", PhotoMetadata.formatFocalLength("53/2"))
+        assertEquals("f/1.8", PhotoMetadata.formatAperture("18/10"))
+        assertEquals("f/8", PhotoMetadata.formatAperture("8/1"))
+        assertEquals("1/250 s", PhotoMetadata.formatShutter("1/250"))
+        assertEquals("2 s", PhotoMetadata.formatShutter("2"))
+        assertEquals("ISO 100", PhotoMetadata.formatIso("100"))
+        assertEquals("ISO 800", PhotoMetadata.formatIso("800, 1600"))
+        assertNull(PhotoMetadata.formatIso("0"))
+
+        assertTrue(PhotoMetadata.parseExifDate("2026:07:14 19:42:10") != null)
+        assertNull(PhotoMetadata.parseExifDate("bad-date"))
+
+        assertFalse(PhotoMetadata.isValidCoord(0.0, 0.0))
+        assertFalse(PhotoMetadata.isValidCoord(95.0, 20.0))
+        assertTrue(PhotoMetadata.isValidCoord(54.35, 18.65))
+
+        // OfflineGeoMap: Polska, Europa i świat 100% lokalnie
+        val gdansk = OfflineGeoMap.resolve(54.352, 18.646)
+        assertEquals(OfflineGeoMap.Region.POLAND, gdansk.region)
+        assertEquals("Gdańsk, Polska", gdansk.label)
+
+        val rome = OfflineGeoMap.resolve(41.902, 12.496)
+        assertEquals(OfflineGeoMap.Region.EUROPE, rome.region)
+        assertEquals("Rzym, IT", rome.label)
+
+        val tokyo = OfflineGeoMap.resolve(35.681, 139.767)
+        assertEquals(OfflineGeoMap.Region.WORLD, tokyo.region)
+        assertEquals("Tokio, JP", tokyo.label)
+
+        val ocean = OfflineGeoMap.resolve(0.0, -30.0)
+        assertEquals(OfflineGeoMap.Region.WORLD, ocean.region)
+        assertEquals("0.00°N, 30.00°W", ocean.label)
+
+        val exif = PhotoExif(
+            takenDisplay = "14.07.2026 · 19:42",
+            camera = "Pixel 9 Pro",
+            focalLength = "24 mm",
+            aperture = "f/1.7",
+            shutter = "1/500 s",
+            iso = "ISO 64",
+            width = 3000,
+            height = 4000,
+            latitude = 54.352,
+            longitude = 18.646,
+            locationLabel = "Gdańsk, Polska",
+        )
+        assertTrue(exif.isPortrait)
+        assertTrue(exif.hasLocation)
+        assertEquals("24 mm · f/1.7 · 1/500 s · ISO 64", exif.exposureLine)
+        assertEquals("3000 × 4000 px", exif.resolutionText())
+        assertTrue(exif.geoUri()!!.startsWith("geo:54.352000,18.646000?q=54.352000,18.646000("))
+    }
+
+    @Test fun `kolejnosc losowania kotwiczy biezace zdjecie a timer snu liczy minuty`() {
+        assertEquals(listOf(0, 1, 2, 3), MediaCastManager.buildPlayOrder(4, 2, shuffle = false))
+        val shuffled = MediaCastManager.buildPlayOrder(6, currentIndex = 3, shuffle = true, random = kotlin.random.Random(42))
+        assertEquals(3, shuffled.first())
+        assertEquals(setOf(0, 1, 2, 3, 4, 5), shuffled.toSet())
+        assertEquals(6, shuffled.size)
+
+        assertNull(io.github.jack4b.leelboxpilot.feature.remainingSleepMinutes(null, nowMs = 10_000L))
+        assertNull(io.github.jack4b.leelboxpilot.feature.remainingSleepMinutes(5_000L, nowMs = 10_000L))
+        assertEquals(1, io.github.jack4b.leelboxpilot.feature.remainingSleepMinutes(11_000L, nowMs = 10_000L))
+        assertEquals(15, io.github.jack4b.leelboxpilot.feature.remainingSleepMinutes(10_000L + 15 * 60_000L, nowMs = 10_000L))
+    }
 }

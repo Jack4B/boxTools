@@ -6,4 +6,8 @@
     <issue id="TrustAllX509TrustManager">
         <ignore regexp="core/adb" />
     </issue>
+    <!-- minSdk = 31 (Android 12+): systemowe ExifInterface obsługuje strumienie i HEIC/WebP/PNG bez nowej zależności. -->
+    <issue id="ExifInterface">
+        <ignore path="**/PhotoMetadata.kt" />
+    </issue>
 </lint>
