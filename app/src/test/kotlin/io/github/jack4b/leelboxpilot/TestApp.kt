@@ -24,6 +24,7 @@ class FakeLan(override var isPermitted: Boolean = true, override var isAvailable
     var found: List<DiscoveredDevice> = listOf(DiscoveredDevice("Salon", "192.168.1.50", 5555, DiscoveryKind.ADB))
     override fun discover(): Flow<DiscoveredDevice> = flowOf(*found.toTypedArray())
     override fun scan(): Flow<ScanProgress> = flowOf(ScanProgress(254, 254, found))
+    override fun localIpv4(peerHost: String?): String = "127.0.0.1"
 }
 
 object PlainSealer : Sealer {
@@ -35,11 +36,18 @@ object PlainSealer : Sealer {
 class TestApp : PilotApp() {
     val lan = FakeLan()
     private val lazyRemote = lazy { FakeTvRemote() }
+    private val lazyCast = lazy { io.github.jack4b.leelboxpilot.remote.FakeCastTv() }
 
     /** Usługa pilota Wi-Fi pod tym samym adresem co [FakeTv]. */
     val remote by lazyRemote
-    override val graph: AppGraph by lazy { AppGraph(this, PilotDatabase.inMemory(this), PlainSealer, lan, wifiPorts = remote.port to remote.pairingPort) }
+    val castTv by lazyCast
+    override val graph: AppGraph by lazy {
+        AppGraph(this, PilotDatabase.inMemory(this), PlainSealer, lan, wifiPorts = remote.port to remote.pairingPort, castPort = castTv.port)
+    }
     override fun start() = Unit
+    fun closeCast() {
+        if (lazyCast.isInitialized()) lazyCast.value.close()
+    }
 
     fun pairWifi() = runBlocking {
         graph.settings.setWelcomed()

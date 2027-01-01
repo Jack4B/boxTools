@@ -209,6 +209,7 @@ fun FilesScreen(navigator: Navigator, onInstall: () -> Unit) {
         if (selecting) ScreenHeader(plural(R.plurals.selected, state.selected.size), onBack = model::clearSelection, backLabel = t(R.string.cancel)) {
             IconAction(Icons.drawable.ic_select_all, t(R.string.select_all), model::selectAll)
         } else ScreenHeader(t(R.string.tab_files)) {
+            IconAction(Icons.drawable.ic_cast, t(R.string.media_title), { navigator.open(Route.MediaCast) })
             IconAction(Icons.drawable.ic_search, t(R.string.search), { prompt = Prompt.Search }, enabled = link != null)
             IconAction(Icons.drawable.ic_refresh, t(R.string.refresh), { model.refresh() }, enabled = link != null)
             IconAction(Icons.drawable.ic_terminal, t(R.string.terminal), { navigator.open(Route.Terminal(state.path)) }, enabled = link != null)

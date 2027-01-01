@@ -66,6 +66,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import io.github.jack4b.leelboxpilot.R
+import io.github.jack4b.leelboxpilot.adb.shell
 import io.github.jack4b.leelboxpilot.data.WifiState
 import io.github.jack4b.leelboxpilot.design.Mono
 import io.github.jack4b.leelboxpilot.design.PilotColors
@@ -76,6 +77,7 @@ import io.github.jack4b.leelboxpilot.design.rememberTick
 import io.github.jack4b.leelboxpilot.remote.VoiceSession
 import io.github.jack4b.leelboxpilot.remote.WifiRemote
 import io.github.jack4b.leelboxpilot.tools.Keys
+import io.github.jack4b.leelboxpilot.tools.Shell
 import io.github.jack4b.leelboxpilot.ui.LocalGraph
 import io.github.jack4b.leelboxpilot.ui.t
 import kotlinx.coroutines.CancellationException
@@ -86,7 +88,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
@@ -167,9 +168,9 @@ fun rememberSpeechLauncher(onText: (String) -> Unit): () -> Unit {
 
 /**
  * Hybrydowe sterowanie głosowe:
- * 1. Wi-Fi z `FEATURE_VOICE` i zgodą `RECORD_AUDIO`: strumień PCM 8 kHz mono po lokalnym TLS prosto do TV.
+ * 1. Wi-Fi z `FEATURE_VOICE` i zgodą `RECORD_AUDIO`: strumień PCM 16 kHz mono (100 ms) po lokalnym TLS prosto do TV.
  * 2. Fallback (BT, ADB, brak wsparcia na TV, brak odpowiedzi `RemoteVoiceBegin` albo odmowa zgody):
- *    systemowe `RecognizerIntent`, a następnie `Keys.SEARCH` + wpisanie tekstu i zatwierdzenie.
+ *    systemowe `RecognizerIntent`, a następnie ADB `GLOBAL_SEARCH` albo `Keys.SEARCH` + wpisanie tekstu i zatwierdzenie.
  */
 @Composable
 fun rememberVoiceController(): VoiceController {
@@ -181,15 +182,26 @@ fun rememberVoiceController(): VoiceController {
     var job by remember { mutableStateOf<Job?>(null) }
     var currentSession by remember { mutableStateOf<VoiceSession?>(null) }
     var stopSignal by remember { mutableStateOf<AtomicBoolean?>(null) }
+    var cancelSignal by remember { mutableStateOf<AtomicBoolean?>(null) }
 
     val sendSearchText: (String) -> Unit = remember(graph) {
         { text ->
             graph.launch {
-                graph.input.click(Keys.SEARCH)
-                delay(SEARCH_SETTLE_MS)
-                graph.input.newField()
-                graph.input.paste(text)
-                graph.input.click(Keys.ENTER)
+                val link = graph.link.link
+                // Na Android TV klawisz SEARCH otwiera nakładkę głosową bez pola tekstowego,
+                // więc przy połączeniu ADB wysyłamy zapytanie wprost do globalnego wyszukiwania / Asystenta.
+                val handledByAdb = link != null && runCatching {
+                    val out = link.connection.shell("am start -a android.search.action.GLOBAL_SEARCH --es query ${Shell.quote(text)}")
+                    val textOut = "${out.stdout}\n${out.stderr}"
+                    out.isSuccess && !textOut.contains("Error:", ignoreCase = true) && !textOut.contains("unable to resolve", ignoreCase = true)
+                }.getOrDefault(false)
+                if (!handledByAdb) {
+                    graph.input.click(Keys.SEARCH)
+                    delay(SEARCH_SETTLE_MS)
+                    graph.input.newField()
+                    graph.input.paste(text)
+                    graph.input.click(Keys.ENTER)
+                }
             }
         }
     }
@@ -214,6 +226,7 @@ fun rememberVoiceController(): VoiceController {
     fun cancel() {
         if (statusState.value is VoiceStatus.Idle && job == null) return
         val dismissTv = currentSession != null || statusState.value is VoiceStatus.Connecting
+        cancelSignal?.set(true)
         stopSignal = null
         job?.cancel()
         if (dismissTv) graph.input.click(Keys.BACK)
@@ -222,13 +235,16 @@ fun rememberVoiceController(): VoiceController {
     fun startWifiStream(remote: WifiRemote) {
         job?.cancel()
         val finishRequested = AtomicBoolean(false)
+        val cancelRequested = AtomicBoolean(false)
         stopSignal = finishRequested
+        cancelSignal = cancelRequested
         statusState.value = VoiceStatus.Connecting
         var launched: Job? = null
         launched = scope.launch {
             var session: VoiceSession? = null
             try {
-                session = remote.startVoice()
+                val sampleRate = pickVoiceSampleRate()
+                session = remote.startVoice(sampleRate = sampleRate)
                 if (session == null) {
                     if (job == launched) statusState.value = VoiceStatus.Idle
                     graph.message(R.string.voice_fallback_note)
@@ -252,10 +268,11 @@ fun rememberVoiceController(): VoiceController {
             } finally {
                 val closing = session
                 if (currentSession === closing) currentSession = null
-                if (closing != null) withContext(NonCancellable) { closing.finish() }
+                if (closing != null) withContext(NonCancellable) { closing.finish(flushTail = !cancelRequested.get()) }
                 if (job == launched) {
                     statusState.value = VoiceStatus.Idle
                     stopSignal = null
+                    cancelSignal = null
                     job = null
                 }
             }
@@ -275,6 +292,7 @@ fun rememberVoiceController(): VoiceController {
 
     DisposableEffect(Unit) {
         onDispose {
+            cancelSignal?.set(true)
             job?.cancel()
             currentSession?.close()
             currentSession = null
@@ -301,21 +319,25 @@ fun rememberVoiceController(): VoiceController {
     }
 }
 
+private fun pickVoiceSampleRate(): Int {
+    val preferred = AudioRecord.getMinBufferSize(WifiRemote.VOICE_SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
+    return if (preferred > 0) WifiRemote.VOICE_SAMPLE_RATE else WifiRemote.VOICE_FALLBACK_SAMPLE_RATE
+}
+
 @SuppressLint("MissingPermission")
 private suspend fun streamMicrophone(
     session: VoiceSession,
     finishRequested: AtomicBoolean,
     onProgress: (level: Float, seconds: Int) -> Unit,
 ) = withContext(Dispatchers.IO) {
-    val rate = WifiRemote.VOICE_SAMPLE_RATE
+    val rate = session.sampleRate
     val minBuffer = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
     if (minBuffer <= 0) throw IllegalStateException("AudioRecord unavailable")
-    val bufferSize = maxOf(minBuffer * 2, WifiRemote.VOICE_MIN_CHUNK)
+    // 100 ms próbek daje niskie opóźnienie rozpoznawania na TV i płynny podgląd głośności w arkuszu.
+    val frameSize = session.chunkSize
+    val bufferSize = maxOf(minBuffer * 2, frameSize * 4)
     val recorder = createRecorder(rate, bufferSize) ?: throw IllegalStateException("AudioRecord init failed")
-    // 100 ms próbek daje szybki podgląd poziomu głośności i natychmiastowe zatrzymanie,
-    // a do TV wysyłamy pełne paczki 8 KiB bez sztucznego dopełniania zerami w środku zdania.
-    val frame = ByteArray(1_600)
-    val packet = ByteArrayOutputStream(WifiRemote.VOICE_MIN_CHUNK)
+    val frame = ByteArray(frameSize)
     val startedAt = System.nanoTime()
     try {
         recorder.startRecording()
@@ -330,16 +352,7 @@ private suspend fun streamMicrophone(
             val level = computeAudioLevel(frame, read)
             val seconds = (elapsedMs / 1000L).toInt()
             withContext(Dispatchers.Main.immediate) { onProgress(level, seconds) }
-            packet.write(frame, 0, read)
-            if (packet.size() >= WifiRemote.VOICE_MIN_CHUNK) {
-                session.send(packet.toByteArray())
-                packet.reset()
-            }
-        }
-        // Przy „Gotowe” lub limicie czasu dosyłamy ogon raz; przy anulowaniu (CancellationException) pomijamy go.
-        if (isActive && !session.isEnded && packet.size() > 0) {
-            session.send(packet.toByteArray())
-            packet.reset()
+            if (!session.send(if (read == frame.size) frame.copyOf() else frame.copyOf(read))) break
         }
     } finally {
         try {

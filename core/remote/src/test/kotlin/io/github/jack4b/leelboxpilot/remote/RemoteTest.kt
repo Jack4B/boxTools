@@ -125,14 +125,15 @@ class RemoteTest {
         assertEquals(listOf("017f8100", "0149ff00"), HidRemote.mouse(200, -128, 0, true).map(::hex))
     }
 
-    @Test fun `podzial probek PCM`() {
-        assertTrue(splitVoiceChunks(ByteArray(0)).isEmpty())
-        val small = splitVoiceChunks(ByteArray(100) { 7 })
-        assertEquals(listOf(WifiRemote.VOICE_MIN_CHUNK), small.map { it.size })
-        assertEquals(7.toByte(), small[0][99])
-        assertEquals(0.toByte(), small[0][100])
-        val large = splitVoiceChunks(ByteArray(45_000) { (it % 127).toByte() })
-        assertEquals(listOf(WifiRemote.VOICE_MAX_CHUNK, WifiRemote.VOICE_MAX_CHUNK, WifiRemote.VOICE_MIN_CHUNK), large.map { it.size })
+    @Test fun `rozmiar paczki 100 ms i surowy format pola 31`() {
+        assertEquals(1_600, voiceChunkSize(8_000))
+        assertEquals(3_200, voiceChunkSize(16_000))
+        assertEquals(9_600, voiceChunkSize(48_000))
+        val pcm = ByteArray(1_600) { if (it % 2 == 0) 1 else 2 }
+        // Tag pola 31 (wire type 2) to 0xfa 0x01, długość 1600 to 0xc0 0x0c, dalej bezpośrednio surowe próbki PCM.
+        val encoded = proto { bytes(31, pcm) }
+        assertEquals("fa01c00c", encoded.copyOf(4).joinToString("") { "%02x".format(it) })
+        assertTrue(pcm.contentEquals(encoded.copyOfRange(4, encoded.size)))
     }
 
     @Test fun `strumien glosowy po wifi`() = runBlocking {
@@ -141,17 +142,20 @@ class RemoteTest {
                 assertTrue(r.supportsVoice)
                 val session = r.startVoice(timeoutMs = 2_000)
                 assertNotNull(session)
-                val samples = ByteArray(25_000) { (it and 0x7f).toByte() }
-                session!!.send(samples)
+                assertEquals(16_000, session!!.sampleRate)
+                assertEquals(3_200, session.chunkSize)
+                // 7001 bajtów: dwie pełne paczki po 3200 B + 600 B ogona przy finish() (nieparzysty bajt odrzucony).
+                val samples = ByteArray(7_001) { (it and 0x7f).toByte() }
+                assertTrue(session.send(samples))
                 session.finish()
                 until { tv.events.any { it.startsWith("voice_end ") } }
                 assertEquals(
-                    listOf("key 84 3", "voice_begin 1", "voice_payload 1 20480", "voice_payload 1 8192", "voice_end 1"),
+                    listOf("key 84 3", "voice_begin 1 16000/16/2", "voice_payload 3200", "voice_payload 3200", "voice_payload 600", "voice_end 1"),
                     tv.events.filterNot { it.startsWith("pair ") },
                 )
                 val received = tv.voiceBytes.toByteArray()
-                assertEquals(20_480 + 8_192, received.size)
-                assertTrue(samples.contentEquals(received.copyOf(samples.size)))
+                assertEquals(7_000, received.size)
+                assertTrue(samples.copyOf(7_000).contentEquals(received))
             }
         }
     }
@@ -173,7 +177,7 @@ class RemoteTest {
         }
     }
 
-    @Test fun `tv moze zakonczyc sesje glosowa`() = runBlocking {
+    @Test fun `tv moze zakonczyc sesje glosowa przez pole 31`() = runBlocking {
         FakeTvRemote().use { tv ->
             WifiRemote.connect(HOST, key, tv.pairPhone(), port = tv.port).use { r ->
                 val first = r.startVoice(timeoutMs = 2_000)!!
@@ -181,13 +185,16 @@ class RemoteTest {
                 assertNull("druga sesja podczas pierwszej", r.startVoice(timeoutMs = 100))
                 tv.endVoiceFromTv(first.sessionId)
                 until { first.isEnded }
+                assertTrue("po zakończeniu przez TV nie wysyła już próbek", !first.send(ByteArray(3_200)))
                 first.finish()
                 delay(50)
                 assertTrue("nie odsyła voice_end po zakończeniu przez TV", tv.events.none { it == "voice_end 1" })
-                val second = r.startVoice(timeoutMs = 2_000)
+                val second = r.startVoice(sampleRate = WifiRemote.VOICE_FALLBACK_SAMPLE_RATE, timeoutMs = 2_000)
                 assertNotNull("kolejna sesja po zakończeniu przez TV", second)
-                second!!.finish()
+                assertEquals(8_000, second!!.sampleRate)
+                second.finish()
                 until { "voice_end 2" in tv.events }
+                assertTrue("voice_begin 2 8000/16/2" in tv.events)
             }
         }
     }

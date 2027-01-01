@@ -86,6 +86,7 @@ sealed interface Route : NavKey {
     @Serializable data object Codecs : Route
     @Serializable data object System : Route
     @Serializable data object Security : Route
+    @Serializable data object MediaCast : Route
 }
 
 enum class Tab(val route: Route, val label: Int, val icon: Int, val selectedIcon: Int) {
@@ -154,6 +155,13 @@ fun PilotUi(incoming: Flow<Incoming>, startTab: Tab = Tab.DASHBOARD) {
                         installing = true
                     }
                 }
+                is Incoming.Media -> {
+                    if (content.rejected > 0) graph.message(R.string.share_rejected, content.rejected)
+                    if (content.uris.isNotEmpty()) {
+                        graph.mediaCast.castUris(content.uris, replace = true)
+                        navigator.open(Route.MediaCast)
+                    }
+                }
             }
         }
     }
@@ -184,6 +192,7 @@ fun PilotUi(incoming: Flow<Incoming>, startTab: Tab = Tab.DASHBOARD) {
         entry<Route.Codecs> { CodecsScreen(navigator::back) }
         entry<Route.System> { SystemScreen(navigator::back) }
         entry<Route.Security> { SecurityScreen(navigator) }
+        entry<Route.MediaCast> { MediaCastScreen(navigator) }
     }
     val entries = stacks.mapValues { (_, stack) ->
         rememberDecoratedNavEntries(stack, listOf(rememberSaveableStateHolderNavEntryDecorator(), rememberViewModelStoreNavEntryDecorator()), provider)
@@ -220,6 +229,11 @@ fun PilotUi(incoming: Flow<Incoming>, startTab: Tab = Tab.DASHBOARD) {
                         predictivePopTransitionSpec = { backward() },
                     )
                 }
+                MediaCastBar(
+                    visible = stacks.getValue(tab).lastOrNull() != Route.MediaCast,
+                    onOpen = { navigator.open(Route.MediaCast) },
+                    modifier = Modifier.widthIn(max = 720.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+                )
                 MacroRecordingBar(Modifier.widthIn(max = 720.dp).padding(horizontal = 16.dp, vertical = 8.dp))
                 RecordingBar(Modifier.widthIn(max = 720.dp).padding(horizontal = 16.dp, vertical = 8.dp))
                 OperationsBar(Modifier.widthIn(max = 720.dp))

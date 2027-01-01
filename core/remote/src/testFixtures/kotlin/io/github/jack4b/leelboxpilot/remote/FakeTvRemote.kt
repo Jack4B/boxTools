@@ -44,7 +44,7 @@ class FakeTvRemote(private val key: AdbKey = AdbKey.generate()) : Closeable {
     fun trust(phone: RSAPublicKey) = trusted.add(phone)
     fun forgetPhones() = trusted.clear()
     fun dropClient() = client?.close()
-    fun endVoiceFromTv(sessionId: Int) { client?.send { message(32) { int(1, sessionId) } } }
+    fun endVoiceFromTv(sessionId: Int) { client?.send { bytes(31, proto { int(1, sessionId) }) } }
 
     private fun server(accepts: (RSAPublicKey) -> Boolean, handle: (SSLSocket) -> Unit): ServerSocket {
         val anyone = object : X509TrustManager {
@@ -137,11 +137,11 @@ class FakeTvRemote(private val key: AdbKey = AdbKey.generate()) : Closeable {
             }
             m.message(21)?.let { events += "text ${it.message(3)!!.message(2)!!.string(3)} ${it.int(1)}/${it.int(2)}" }
             m.message(21)?.let { e -> val added = e.message(3)!!.message(2)!!.string(3); change(0) { it + added } }
-            m.message(30)?.let { v -> events += "voice_begin ${v.int(1)}" }
-            m.message(31)?.let { v ->
-                val samples = v.bytes(2) ?: ByteArray(0)
+            m.message(30)?.let { v -> events += "voice_begin ${v.int(1)} ${v.int(10)}/${v.int(11)}/${v.int(12)}" }
+            // Pole 31 od klienta to surowe próbki PCM (bez zagnieżdżonej wiadomości).
+            m.bytes(31)?.let { samples ->
                 synchronized(voiceBytes) { voiceBytes.write(samples) }
-                events += "voice_payload ${v.int(1)} ${samples.size}"
+                events += "voice_payload ${samples.size}"
             }
             m.message(32)?.let { v -> events += "voice_end ${v.int(1)}" }
         }

@@ -35,6 +35,9 @@ class PhoneFiles(private val context: Context) {
         return if (!Installer.isPackage(name) && resolver.getType(uri) == APK_TYPE) "$name.apk" else name
     }
 
+    /** Opis zdjęcia albo filmu z galerii telefonu; null, gdy adres jest nieobsługiwany lub pochodzi z naszej aplikacji. */
+    fun describeMedia(uri: Uri): CastMediaItem? = MediaCastManager.describeMedia(resolver, uri)
+
     fun open(uri: Uri): InputStream = resolver.openInputStream(uri) ?: throw IOException("Nie można otworzyć pliku")
     fun write(uri: Uri): OutputStream = resolver.openOutputStream(uri, "wt") ?: throw IOException("Nie można zapisać pliku")
 

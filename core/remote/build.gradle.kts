@@ -19,6 +19,7 @@ java {
 
 dependencies {
     api(project(":core:tools"))
+    implementation(libs.serialization.json)
     testFixturesApi(testFixtures(project(":core:tools")))
     testImplementation(libs.junit)
 }

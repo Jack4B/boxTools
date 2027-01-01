@@ -48,7 +48,7 @@ abstract class ScreenTest {
     protected val tv = newTv()
     protected open fun newTv() = FakeTv()
 
-    @After fun close() { tv.close(); app.remote.close() }
+    @After fun close() { app.graph.mediaCast.stop(); app.closeCast(); tv.close(); app.remote.close() }
 
     protected fun start(tab: String? = null, tool: String? = null) {
         app.connect(tv)
@@ -229,4 +229,55 @@ class ToolScreensTest : ScreenTest() {
     @Test fun siec() { start("Narzędzia", "Sieć"); waitText("wystarczy"); shot("siec") }
     @Test fun kodeki() { start("Narzędzia", "Obraz i kodeki"); waitText("Teraz"); shot("kodeki") }
     @Test fun system() { start("Narzędzia", "System"); waitText("Opcje programisty"); shot("system") }
+
+    private fun sampleMediaState(isPhoto: Boolean = false) = MediaCastState(
+        queue = listOf(
+            CastMediaItem("v1", android.net.Uri.parse("content://gallery/1"), "Wakacje_2026_4K.mp4", "video/mp4", 48_200_000L, CastMediaKind.VIDEO),
+            CastMediaItem("p1", android.net.Uri.parse("content://gallery/2"), "Góry_zachód.jpg", "image/jpeg", 4_300_000L, CastMediaKind.PHOTO),
+            CastMediaItem("p2", android.net.Uri.parse("content://gallery/3"), "Plaża_wieczór.heic", "image/heic", 3_100_000L, CastMediaKind.PHOTO),
+        ),
+        currentIndex = if (isPhoto) 1 else 0,
+        transport = CastTransport.CAST,
+        targetName = "Salon TV",
+        isLoading = false,
+        playerState = io.github.jack4b.leelboxpilot.remote.CastPlayerState.PLAYING,
+        positionSec = 84.0,
+        durationSec = if (isPhoto) null else 252.0,
+        slideshow = isPhoto,
+    )
+
+    @Test fun galeriaPusta() {
+        start("Narzędzia", "Zdjęcia i filmy na TV")
+        waitText("Wybierz z galerii")
+        shot("galeria-pusta")
+    }
+
+    @Test fun galeriaFilmCiemny() {
+        app.graph.mediaCast.setStateForTest(sampleMediaState(isPhoto = false))
+        start("Narzędzia", "Zdjęcia i filmy na TV")
+        waitText("Wakacje_2026_4K.mp4")
+        shot("galeria-film-ciemny")
+    }
+
+    @Test @Config(qualifiers = "pl-w411dp-h891dp-notnight-420dpi") fun galeriaZdjecieJasny() {
+        runBlocking { app.graph.settings.setTheme(io.github.jack4b.leelboxpilot.data.ThemeMode.LIGHT) }
+        app.graph.mediaCast.setStateForTest(sampleMediaState(isPhoto = true))
+        start("Narzędzia", "Zdjęcia i filmy na TV")
+        waitText("Góry_zachód.jpg")
+        shot("galeria-zdjecie-jasny")
+    }
+
+    @Test @Config(qualifiers = "pl-w360dp-h640dp-night-320dpi", fontScale = 1.5f) fun galeriaMalyCzcionka() {
+        app.graph.mediaCast.setStateForTest(sampleMediaState(isPhoto = false))
+        start("Narzędzia", "Zdjęcia i filmy na TV")
+        waitText("Wakacje_2026_4K.mp4")
+        shot("galeria-maly-czcionka")
+    }
+
+    @Test fun galeriaPasekPilot() {
+        app.graph.mediaCast.setStateForTest(sampleMediaState(isPhoto = false))
+        start("Pilot")
+        waitText("Wakacje_2026_4K.mp4")
+        shot("galeria-pasek-pilot")
+    }
 }

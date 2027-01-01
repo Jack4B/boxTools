@@ -8,6 +8,7 @@ Kanapilot nie zbiera i nie wysyła żadnych danych. Nie ma konta, reklam, statys
 - **Aktualizacje** to jedyny wyjątek i są domyślnie wyłączone. Po włączeniu aplikacja raz dziennie pyta GitHub o najnowsze wydanie i je pobiera. „Sprawdź teraz” robi to samo jednorazowo. GitHub widzi wtedy adres IP, jak przy każdej stronie, ale nie dostaje modelu telefonu ani identyfikatora. Certyfikaty innych serwerów aplikacja odrzuca.
 - **Shizuku** jest domyślnie wyłączone. Służy do instalacji aktualizacji, poleceń wpisanych w terminalu telefonu i wyłączenia oszczędzania baterii.
 - **Pilot Wi-Fi i Bluetooth** łączy się tylko z TV, które wybierzesz. Aplikacja nie wyszukuje urządzeń Bluetooth i nie ma na to uprawnienia. Zapamiętuje adres, nazwę i skrót klucza sparowanego TV.
+- **Zdjęcia i filmy z galerii na TV**: aplikacja korzysta z systemowego wyboru zdjęć/filmów lub menu „Udostępnij”, więc nie prosi o dostęp do całej pamięci telefonu. Wybrane pliki są udostępniane wyłącznie na czas odtwarzania przez tymczasowy lokalny serwer HTTP z losowym tokenem sesji (tylko dla urządzeń w sieci LAN; ruch spoza sieci lokalnej jest odrzucany) i zamykany natychmiast po zakończeniu.
 - **Klucz do TV** (ADB i Wi-Fi) powstaje na telefonie, jest zaszyfrowany kluczem z Android Keystore i nie trafia do kopii zapasowych.
 - **Strażnik na boxie** jest opcjonalny. Łączy się wyłącznie z samym TV (127.0.0.1), a jego klucz ADB zostaje na TV i znika razem z aplikacją.
 - **Na telefonie** zostają: adresy i nazwy przystawek, ustawienia, historia instalacji, migawki, makra i historia terminala. Nagrywanie makra zapisuje klawisze i otwierane aplikacje, ale nigdy wpisywany tekst. Usuwa je odinstalowanie aplikacji albo wyczyszczenie jej danych.
@@ -25,7 +26,7 @@ Kanapilot nie zbiera i nie wysyła żadnych danych. Nie ma konta, reklam, statys
 | Instalowanie aplikacji, aktualizacja bez pytania, start po restarcie | aktualizacja tej aplikacji, gdy ją włączysz |
 | Shizuku | funkcje Shizuku, gdy je włączysz i zatwierdzisz |
 | Urządzenia w pobliżu (Bluetooth) | pilot Bluetooth, gdy go wybierzesz |
-| Mikrofon | sterowanie głosowe po Wi-Fi: dźwięk leci po TLS wyłącznie do sparowanego TV i nigdzie się nie zapisuje. Bez tej zgody lub po BT/ADB używane jest systemowe dyktowanie telefonu |
+| Mikrofon | sterowanie głosowe po Wi-Fi: dźwięk (PCM 16 kHz mono) leci po TLS wyłącznie do sparowanego TV i nigdzie się nie zapisuje. Bez tej zgody lub po BT/ADB używane jest systemowe dyktowanie telefonu |
 | Wibracje | reakcja klawiszy pilota |
 
 Każda kompilacja sprawdza tę listę (`./gradlew :app:checkPrivacy`). Nowe uprawnienie, dostępny z zewnątrz komponent albo biblioteka spoza listy przerywa budowanie.
@@ -38,7 +39,8 @@ Kanapilot collects and sends no data. There is no account, advertising, analytic
 - **Updates** are the only exception and are off by default. Once on, the app asks GitHub for the latest release once a day and downloads it. "Check now" does the same once. GitHub then sees your IP address, as with any website, but gets no phone model or identifier. The app rejects certificates of other servers.
 - **Shizuku** is off by default. It installs updates, runs commands you type in the phone terminal and turns off battery saving.
 - **The Wi-Fi and Bluetooth remote** connects only to the TV you choose. The app does not scan for Bluetooth devices and has no permission to. It remembers the address, name and key hash of the paired TV.
-- **Voice control** asks for the microphone only when you tap the mic button over Wi-Fi. Audio (8 kHz mono PCM) goes straight to the paired TV over local TLS and is never saved. Without the permission, or over Bluetooth/ADB, the app opens the phone's system speech recognizer and sends only the recognized text.
+- **Voice control** asks for the microphone only when you tap the mic button over Wi-Fi. Audio (16 kHz mono PCM) goes straight to the paired TV over local TLS and is never saved. Without the permission, or over Bluetooth/ADB, the app opens the phone's system speech recognizer and sends only the recognized text.
+- **Gallery photos & videos on TV**: the app uses Android's built-in Photo Picker or the system Share sheet, requiring no broad storage or media permissions. Selected files are served only while playing via a temporary local LAN-only HTTP server with a random per-session token (non-LAN peers are rejected) that closes immediately when playback stops.
 - **The TV key** (ADB and Wi-Fi) is created on the phone, encrypted with a key from Android Keystore and excluded from backups.
 - **The guard on the box** is optional. It connects only to the TV itself (127.0.0.1). Its ADB key stays on the TV and is removed with the app.
 - **Kept on the phone**: box addresses and names, settings, install history, snapshots, macros and terminal history. Recording a macro saves the keys and the apps you open, but never typed text. Uninstalling the app or clearing its data removes them.

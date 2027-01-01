@@ -61,6 +61,9 @@ interface LanAccess {
     fun newSocket(): Socket
     fun discover(): Flow<DiscoveredDevice>
     fun scan(): Flow<ScanProgress>
+
+    /** Lokalny adres IPv4 telefonu w sieci LAN (z preferencją podsieci [peerHost]). */
+    fun localIpv4(peerHost: String? = null): String? = null
 }
 
 /**

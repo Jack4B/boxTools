@@ -19,6 +19,7 @@ import java.util.UUID
 /** Treść, z którą otwarto aplikację. Pochodzi z zewnątrz, więc każde pole jest sprawdzane. */
 sealed interface Incoming {
     data class Packages(val sources: List<PackageSource.Document>, val rejected: Int) : Incoming
+    data class Media(val uris: List<Uri>, val rejected: Int) : Incoming
     data class Text(val value: String) : Incoming
     data object Remote : Incoming
     data class Macro(val id: Long) : Incoming
@@ -28,6 +29,7 @@ sealed interface Incoming {
         const val ACTION_MACRO = "io.github.jack4b.leelboxpilot.MACRO"
         const val EXTRA_MACRO = "macro"
         const val EXTRA_TOKEN = "token"
+        const val EXTRA_MIME = "mime"
 
         /** Zna go tylko ten proces, więc obca aplikacja nie uruchomi makra przez główne okno. */
         private val token = UUID.randomUUID().toString()
@@ -45,13 +47,26 @@ sealed interface Incoming {
             Intent.ACTION_SEND, Intent.ACTION_SEND_MULTIPLE -> {
                 val uris = uris(intent)
                 val text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
+                val mime = (intent.getStringExtra(EXTRA_MIME) ?: intent.type).orEmpty()
                 when {
-                    uris.isNotEmpty() -> packages(uris, files)
+                    uris.isNotEmpty() -> classifyUris(uris, mime, files)
                     !text.isNullOrEmpty() -> Text(text.take(MAX_TEXT))
                     else -> null
                 }
             }
             else -> null
+        }
+
+        private suspend fun classifyUris(uris: List<Uri>, mime: String, files: PhoneFiles): Incoming {
+            val isMediaHint = mime.startsWith("image/", ignoreCase = true) || mime.startsWith("video/", ignoreCase = true)
+            if (isMediaHint) {
+                val accepted = uris.take(MAX_FILES).filter { files.describeMedia(it) != null }
+                return Media(accepted, uris.size - accepted.size)
+            }
+            val pkgs = packages(uris, files)
+            if (pkgs.sources.isNotEmpty()) return pkgs
+            val media = uris.take(MAX_FILES).filter { files.describeMedia(it) != null }
+            return if (media.isNotEmpty()) Media(media, uris.size - media.size) else pkgs
         }
 
         private suspend fun packages(uris: List<Uri>, files: PhoneFiles): Packages {
@@ -100,6 +115,7 @@ class ShareActivity : Activity() {
             else -> emptyList()
         }
         val forward = Intent(this, MainActivity::class.java).setAction(intent.action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        intent.type?.let { forward.putExtra(Incoming.EXTRA_MIME, it) }
         if (streams.isEmpty()) {
             forward.putExtra(Intent.EXTRA_TEXT, intent.getCharSequenceExtra(Intent.EXTRA_TEXT))
         } else {

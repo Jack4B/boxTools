@@ -43,21 +43,30 @@ class LinkService : Service() {
         )
         ServiceCompat.startForeground(this, ID, notification(graph.link.state.value, null), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
         scope.launch {
-            val waiting = combine(graph.link.state, graph.wifi.state, graph.remote) { adb, wifi, remote ->
-                remote != null || adb is LinkState.Connected || adb is LinkState.Connecting || (adb as? LinkState.Disconnected)?.retryInMs != null ||
+            val waiting = combine(graph.link.state, graph.wifi.state, graph.remote, graph.mediaCast.state) { adb, wifi, remote, cast ->
+                cast.isActive || remote != null || adb is LinkState.Connected || adb is LinkState.Connecting || (adb as? LinkState.Disconnected)?.retryInMs != null ||
                     wifi is WifiState.Connecting || (wifi as? WifiState.Failed)?.let { it.error != LinkError.NOT_PAIRED } == true
             }.distinctUntilChanged()
-            combine(graph.link.state, graph.operations.active.map { it.firstOrNull() }, graph.settings.settings.map { it.keepInBackground }, waiting, graph.remote) { state, operation, keep, wait, _ -> Triple(state, operation, keep && wait) }
-                .collectLatest { (state, operation, keep) ->
-                    getSystemService(NotificationManager::class.java).notify(ID, notification(state, operation))
-                    if (!keep) stopSelf()
-                    // Powiadomienie najwyżej raz na pół sekundy, resztę postępu pomijamy.
-                    if (operation != null) delay(500)
-                }
+            combine(
+                graph.link.state,
+                graph.operations.active.map { it.firstOrNull() },
+                graph.settings.settings.map { it.keepInBackground },
+                waiting,
+                graph.mediaCast.state,
+            ) { state, operation, keep, wait, cast ->
+                Triple(state, operation, (keep && wait) || cast.isActive)
+            }.collectLatest { (state, operation, keep) ->
+                getSystemService(NotificationManager::class.java).notify(ID, notification(state, operation))
+                if (!keep) stopSelf()
+                // Powiadomienie najwyżej raz na pół sekundy, resztę postępu pomijamy.
+                if (operation != null) delay(500)
+            }
         }
         scope.launch {
             // TV bywa wyłączone na noc. Po kwadransie bez połączenia nie ma sensu trzymać usługi.
-            combine(graph.link.state, graph.remote) { state, remote -> state is LinkState.Connected || remote != null }.distinctUntilChanged().collectLatest { connected ->
+            combine(graph.link.state, graph.remote, graph.mediaCast.state) { state, remote, cast ->
+                state is LinkState.Connected || remote != null || cast.isActive
+            }.distinctUntilChanged().collectLatest { connected ->
                 if (!connected) {
                     delay(15 * 60_000L)
                     graph.disconnect()
@@ -78,9 +87,11 @@ class LinkService : Service() {
     }
 
     private fun notification(state: LinkState, operation: Operation?): Notification {
+        val cast = graph.mediaCast.state.value
         val name = state.profile?.name.orEmpty().ifEmpty { (graph.wifi.state.value as? WifiState.Connected)?.tv?.name ?: getString(R.string.app_name) }
         val text = when {
             operation != null -> operation.title
+            cast.isActive && cast.current != null -> getString(R.string.media_notification, cast.current!!.name)
             state is LinkState.Connected || graph.remote.value != null -> getString(R.string.state_connected)
             else -> getString(R.string.state_reconnecting)
         }

@@ -78,6 +78,7 @@ class AppGraph(
     val lan: LanAccess = Lan(app),
     /** Port pilota i port parowania; inne tylko w testach. */
     wifiPorts: Pair<Int, Int> = WifiRemote.PORT to WifiPairing.PORT,
+    castPort: Int = io.github.jack4b.leelboxpilot.remote.CastClient.PORT,
     val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
 ) {
     private val context: Context get() = app
@@ -132,6 +133,7 @@ class AppGraph(
     }
 
     suspend fun disconnect() {
+        mediaCast.stop()
         wifi.stop()
         bluetooth.disconnect()
         link.disconnect()
@@ -153,6 +155,7 @@ class AppGraph(
     val snapshots = Snapshots(this)
     val macros = MacroCenter(this)
     val capture = Capture(this)
+    val mediaCast = MediaCastManager(this, castPort)
     val elevated by lazy { Elevated(app) }
     val updates = Updates(this)
 

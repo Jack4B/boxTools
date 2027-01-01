@@ -174,4 +174,34 @@ class LogicTest {
         assertEquals("0:03", io.github.jack4b.leelboxpilot.feature.formatVoiceTimer(3))
         assertEquals("1:05", io.github.jack4b.leelboxpilot.feature.formatVoiceTimer(65))
     }
+
+    @Test fun `rozpoznawanie typu mediow i format czasu filmu`() {
+        assertEquals(CastMediaKind.PHOTO to "image/jpeg", MediaCastManager.inferMediaKind("image/jpeg", "IMG_001.jpg"))
+        assertEquals(CastMediaKind.PHOTO to "image/heic", MediaCastManager.inferMediaKind("image/heic", "IMG_002.heic"))
+        assertEquals(CastMediaKind.VIDEO to "video/mp4", MediaCastManager.inferMediaKind("video/mp4; codecs=avc1", "clip.mp4"))
+        assertEquals(CastMediaKind.VIDEO to "video/mp4", MediaCastManager.inferMediaKind(null, "wakacje.mp4"))
+        assertEquals(CastMediaKind.PHOTO to "image/heic", MediaCastManager.inferMediaKind(null, "zdjecie.HEIC"))
+        assertNull(MediaCastManager.inferMediaKind("application/vnd.android.package-archive", "app.apk"))
+        assertNull(MediaCastManager.inferMediaKind("text/plain", "notatki.txt"))
+
+        assertTrue(MediaCastManager.isAmStartOk(true, "Starting: Intent { act=android.intent.action.VIEW }"))
+        assertFalse(MediaCastManager.isAmStartOk(true, "Error: Activity not started, unable to resolve Intent"))
+        assertFalse(MediaCastManager.isAmStartOk(false, ""))
+
+        assertEquals("0:00", io.github.jack4b.leelboxpilot.feature.formatMediaTime(-5.0))
+        assertEquals("1:05", io.github.jack4b.leelboxpilot.feature.formatMediaTime(65.0))
+        assertEquals("1:02:03", io.github.jack4b.leelboxpilot.feature.formatMediaTime(3723.0))
+
+        val now = 10_000_000_000L
+        val playing = MediaCastState(
+            playerState = io.github.jack4b.leelboxpilot.remote.CastPlayerState.PLAYING,
+            positionSec = 10.0,
+            durationSec = 15.0,
+            updatedAtNanos = now,
+        )
+        assertEquals(12.5, playing.estimatedPositionSec(now + 2_500_000_000L), 0.01)
+        assertEquals(15.0, playing.estimatedPositionSec(now + 20_000_000_000L), 0.01)
+        val paused = playing.copy(playerState = io.github.jack4b.leelboxpilot.remote.CastPlayerState.PAUSED)
+        assertEquals(10.0, paused.estimatedPositionSec(now + 5_000_000_000L), 0.01)
+    }
 }

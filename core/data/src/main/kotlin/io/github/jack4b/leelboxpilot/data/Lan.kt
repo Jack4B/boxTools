@@ -153,6 +153,35 @@ class Lan(private val context: Context) : LanAccess {
         }
     }.conflate().flowOn(Dispatchers.IO)
 
+    override fun localIpv4(peerHost: String?): String? {
+        val peer = peerHost?.trim()?.takeIf { it.isNotEmpty() }?.let { runCatching { LanGuard.resolve(it) }.getOrNull() }
+        val candidates = network()?.let(connectivity::getLinkProperties)?.linkAddresses.orEmpty()
+            .filter { it.address is Inet4Address && !it.address.isLoopbackAddress && LanGuard.isLocal(it.address) }
+        if (peer is Inet4Address) {
+            candidates.firstOrNull { sameSubnet(it.address.address, peer.address, it.prefixLength) }?.let {
+                return it.address.hostAddress
+            }
+            // Gdy aktywna sieć ma inny interfejs (np. punkt dostępu / Ethernet), tabela routingu jądra wskaże właściwy IP.
+            runCatching {
+                java.net.DatagramSocket().use { probe ->
+                    probe.connect(peer, 8009)
+                    val local = probe.localAddress
+                    if (local is Inet4Address && !local.isLoopbackAddress && LanGuard.isLocal(local)) {
+                        return local.hostAddress
+                    }
+                }
+            }.let {}
+        }
+        return candidates.firstOrNull()?.address?.hostAddress
+    }
+
+    private fun sameSubnet(a: ByteArray, b: ByteArray, prefixLength: Int): Boolean {
+        if (a.size != 4 || b.size != 4 || prefixLength !in 0..32) return false
+        val mask = if (prefixLength == 0) 0 else -1 shl (32 - prefixLength)
+        fun toInt(x: ByteArray) = ((x[0].toInt() and 0xff) shl 24) or ((x[1].toInt() and 0xff) shl 16) or ((x[2].toInt() and 0xff) shl 8) or (x[3].toInt() and 0xff)
+        return (toInt(a) and mask) == (toInt(b) and mask)
+    }
+
     private suspend fun isOpen(address: InetAddress): Boolean = runInterruptible(Dispatchers.IO) {
         try {
             newSocket().use { it.connect(InetSocketAddress(address, AdbConnection.DEFAULT_PORT), SCAN_TIMEOUT_MS) }

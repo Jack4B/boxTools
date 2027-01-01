@@ -335,6 +335,79 @@ class FlowTest : ScreenTest() {
         val dictated = generateSequence { shadowOf(app).nextStartedActivity }.firstOrNull { it.action == android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH }
         assertEquals(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH, dictated?.action)
     }
+
+    @Test fun `udostepnienie zdjec i filmow sprawdza zrodlo i odrzuca prywatne pliki`() = runBlocking {
+        val sample = java.io.File(tmp.root, "film.mp4").apply { writeBytes(ByteArray(32) { 1 }) }
+        val mediaProvider = object : ContentProvider() {
+            override fun onCreate() = true
+            override fun query(uri: Uri, projection: Array<out String>?, selection: String?, args: Array<out String>?, order: String?): Cursor =
+                MatrixCursor(projection!!).apply { addRow(arrayOf<Any>(uri.lastPathSegment ?: "media", sample.length())) }
+            override fun getType(uri: Uri) = when {
+                uri.lastPathSegment.orEmpty().endsWith(".jpg") -> "image/jpeg"
+                uri.lastPathSegment.orEmpty().endsWith(".mp4") -> "video/mp4"
+                else -> "application/octet-stream"
+            }
+            override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor = ParcelFileDescriptor.open(sample, ParcelFileDescriptor.MODE_READ_ONLY)
+            override fun insert(uri: Uri, values: ContentValues?) = null
+            override fun delete(uri: Uri, selection: String?, args: Array<out String>?) = 0
+            override fun update(uri: Uri, values: ContentValues?, selection: String?, args: Array<out String>?) = 0
+        }
+        ShadowContentResolver.registerProviderInternal("com.example.gallery", mediaProvider)
+
+        val photoUri = Uri.parse("content://com.example.gallery/media/wakacje.jpg")
+        val videoUri = Uri.parse("content://com.example.gallery/media/film.mp4")
+        val forbiddenUri = Uri.parse("file:///data/data/io.github.jack4b.leelboxpilot/x.jpg")
+        val ownUri = Uri.parse("content://io.github.jack4b.leelboxpilot.files/x.jpg")
+
+        val single = Incoming.parse(
+            Intent(Intent.ACTION_SEND).setType("image/jpeg").putExtra(Intent.EXTRA_STREAM, photoUri),
+            app.graph.files,
+        ) as Incoming.Media
+        assertEquals(listOf(photoUri), single.uris)
+        assertEquals(0, single.rejected)
+
+        val mixed = Incoming.parse(
+            Intent(Intent.ACTION_SEND_MULTIPLE).setType("video/*")
+                .putParcelableArrayListExtra(Intent.EXTRA_STREAM, arrayListOf(videoUri, forbiddenUri, ownUri)),
+            app.graph.files,
+        ) as Incoming.Media
+        assertEquals(listOf(videoUri), mixed.uris)
+        assertEquals(2, mixed.rejected)
+    }
+
+    @Test fun `odtwarzanie filmu z galerii na TV przez lokalny serwer i Google Cast`() = runBlocking {
+        val payload = ByteArray(128) { (it * 3).toByte() }
+        val clip = java.io.File(tmp.root, "urodziny.mp4").apply { writeBytes(payload) }
+        val provider = object : ContentProvider() {
+            override fun onCreate() = true
+            override fun query(uri: Uri, projection: Array<out String>?, selection: String?, args: Array<out String>?, order: String?): Cursor =
+                MatrixCursor(projection!!).apply { addRow(arrayOf<Any>("urodziny.mp4", clip.length())) }
+            override fun getType(uri: Uri) = "video/mp4"
+            override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor = ParcelFileDescriptor.open(clip, ParcelFileDescriptor.MODE_READ_ONLY)
+            override fun insert(uri: Uri, values: ContentValues?) = null
+            override fun delete(uri: Uri, selection: String?, args: Array<out String>?) = 0
+            override fun update(uri: Uri, values: ContentValues?, selection: String?, args: Array<out String>?) = 0
+        }
+        provider.attachInfo(app, android.content.pm.ProviderInfo().apply { authority = "com.example.media" })
+        ShadowContentResolver.registerProviderInternal("com.example.media", provider)
+        app.connect(tv)
+        val castTv = app.castTv
+
+        app.graph.mediaCast.castUris(listOf(Uri.parse("content://com.example.media/urodziny.mp4")), replace = true)
+        withTimeout(10_000) {
+            app.graph.mediaCast.state.first { it.transport == CastTransport.CAST && !it.isLoading }
+        }
+        val url = castTv.loadedUrl!!
+        assertTrue(url.startsWith("http://127.0.0.1:"))
+        assertEquals("video/mp4", castTv.loadedType)
+        // TV pobiera dokładnie te same bajty z lokalnego serwera HTTP telefonu.
+        val served = java.net.URL(url).openStream().use { it.readBytes() }
+        assertTrue(payload.contentEquals(served))
+
+        app.graph.mediaCast.stop()
+        withTimeout(5_000) { app.graph.mediaCast.state.first { !it.isActive } }
+        Unit
+    }
 }
 
 /** Strażnik na boxie działa tylko przy zwykłym porcie ADB, więc atrapa TV musi go zająć. */

@@ -36,7 +36,11 @@ open class PilotApp : Application() {
         graph.scope.launch { graph.settings.settings.map { it.updates }.distinctUntilChanged().collect { Updates.schedule(this@PilotApp, it) } }
         graph.files.cleanCache()
         graph.scope.launch {
-            combine(graph.remote, graph.settings.settings.map { it.keepInBackground }) { remote, keep -> keep && remote != null }
+            combine(
+                graph.remote,
+                graph.settings.settings.map { it.keepInBackground },
+                graph.mediaCast.state.map { it.isActive },
+            ) { remote, keep, casting -> (keep && remote != null) || casting }
                 .distinctUntilChanged().collect { if (it) LinkService.start(this@PilotApp) }
         }
         graph.scope.launch {

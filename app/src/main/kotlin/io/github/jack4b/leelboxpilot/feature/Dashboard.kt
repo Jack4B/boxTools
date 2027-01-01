@@ -204,6 +204,7 @@ fun DashboardScreen(navigator: Navigator, onInstall: () -> Unit) {
             item("actions") {
                 val pinned = macros.filter { it.onDashboard }.take(6)
                 val actions = buildList {
+                    add(Quick(Icons.drawable.ic_cast, t(R.string.media_short), enabled = true) { navigator.open(Route.MediaCast) })
                     add(Quick(Icons.drawable.ic_photo_camera, t(R.string.screenshot)) { graph.capture.screenshot() })
                     add(Quick(Icons.drawable.ic_videocam, t(R.string.record)) { graph.capture.record() })
                     add(Quick(Icons.drawable.ic_cleaning_services, t(R.string.clear_cache)) { model.clearCache() })
@@ -345,19 +346,20 @@ private fun StatTile(label: String, value: String?, loading: Boolean, modifier: 
         meter()
     }
 
-class Quick(val icon: Int, val label: String, val onClick: () -> Unit)
+class Quick(val icon: Int, val label: String, val enabled: Boolean? = null, val onClick: () -> Unit)
 
 @Composable
 fun QuickGrid(actions: List<Quick>, enabled: Boolean, columns: Int = 3) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
     actions.chunked(columns).forEach { row ->
         Row(Modifier.height(IntrinsicSize.Min), Arrangement.spacedBy(8.dp)) {
             row.forEach { action ->
+                val active = action.enabled ?: enabled
                 Surface(
-                    action.onClick, Modifier.weight(1f).fillMaxHeight().heightIn(min = 84.dp), enabled, MaterialTheme.shapes.large,
-                    MaterialTheme.colorScheme.surfaceContainer, MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.4f),
+                    action.onClick, Modifier.weight(1f).fillMaxHeight().heightIn(min = 84.dp), active, MaterialTheme.shapes.large,
+                    MaterialTheme.colorScheme.surfaceContainer, MaterialTheme.colorScheme.onSurface.copy(alpha = if (active) 1f else 0.4f),
                 ) {
                     Column(Modifier.padding(horizontal = 8.dp, vertical = 14.dp), Arrangement.spacedBy(6.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
-                        PilotIcon(action.icon, null, tint = MaterialTheme.colorScheme.primary.copy(alpha = if (enabled) 1f else 0.4f))
+                        PilotIcon(action.icon, null, tint = MaterialTheme.colorScheme.primary.copy(alpha = if (active) 1f else 0.4f))
                         Text(action.label, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                 }

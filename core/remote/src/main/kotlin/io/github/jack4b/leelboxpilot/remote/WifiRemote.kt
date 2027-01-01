@@ -167,71 +167,100 @@ data class TvField(val counter: Int, val value: String, val label: String)
 
 /**
  * Aktywna sesja głosowa w protokole Android TV Remote v2.
- * Przyjmuje próbki PCM 16-bit LE, 8 kHz, mono i dzieli je na paczki zgodne z usługą TV.
+ * Buforuje próbki PCM 16-bit LE mono i wysyła je jako surowe bajty w polu 31 (`remote_voice_payload`),
+ * w równych paczkach po 100 ms bez dopełniania zerami.
  */
-class VoiceSession internal constructor(val sessionId: Int, private val remote: WifiRemote) : Closeable {
+class VoiceSession internal constructor(
+    val sessionId: Int,
+    val sampleRate: Int,
+    val chunkSize: Int,
+    private val remote: WifiRemote,
+) : Closeable {
     private val ended = AtomicBoolean(false)
+    private val bufferLock = Any()
+    private val pending = java.io.ByteArrayOutputStream(chunkSize)
 
     val isEnded: Boolean get() = ended.get()
 
     internal fun markEndedByTv() {
         ended.set(true)
+        synchronized(bufferLock) { pending.reset() }
     }
 
-    suspend fun send(samples: ByteArray) {
-        if (ended.get() || samples.isEmpty()) return
-        for (chunk in splitVoiceChunks(samples)) {
-            if (ended.get()) return
-            remote.sendVoiceChunk(sessionId, chunk)
+    suspend fun send(samples: ByteArray): Boolean {
+        if (ended.get()) return false
+        if (samples.isEmpty()) return true
+        val ready = synchronized(bufferLock) {
+            if (ended.get()) return false
+            pending.write(samples)
+            drainChunks(flushAll = false)
         }
+        for (chunk in ready) {
+            if (ended.get()) return false
+            remote.sendVoicePayload(chunk)
+        }
+        return !ended.get()
     }
 
-    suspend fun finish() {
-        if (ended.compareAndSet(false, true)) {
-            remote.clearActiveVoice(this)
-            runInterruptible(Dispatchers.IO) {
-                try {
-                    remote.endVoice(sessionId)
-                } catch (_: IOException) {
-                }
+    suspend fun finish(flushTail: Boolean = true) {
+        if (!ended.compareAndSet(false, true)) return
+        val tail = synchronized(bufferLock) {
+            if (flushTail) drainChunks(flushAll = true) else {
+                pending.reset()
+                emptyList()
+            }
+        }
+        remote.clearActiveVoice(this)
+        runInterruptible(Dispatchers.IO) {
+            try {
+                for (chunk in tail) remote.sendVoicePayloadBlocking(chunk)
+                remote.endVoice(sessionId)
+            } catch (_: IOException) {
             }
         }
     }
 
     override fun close() {
-        if (ended.compareAndSet(false, true)) {
-            remote.clearActiveVoice(this)
-            thread(name = "wifi-voice-end", isDaemon = true) {
-                try {
-                    remote.endVoice(sessionId)
-                } catch (_: IOException) {
-                }
+        if (!ended.compareAndSet(false, true)) return
+        synchronized(bufferLock) { pending.reset() }
+        remote.clearActiveVoice(this)
+        thread(name = "wifi-voice-end", isDaemon = true) {
+            try {
+                remote.endVoice(sessionId)
+            } catch (_: IOException) {
             }
         }
     }
+
+    private fun drainChunks(flushAll: Boolean): List<ByteArray> {
+        val total = pending.size()
+        if (total == 0) return emptyList()
+        if (!flushAll && total < chunkSize) return emptyList()
+        val data = pending.toByteArray()
+        pending.reset()
+        val out = ArrayList<ByteArray>((data.size + chunkSize - 1) / chunkSize)
+        var offset = 0
+        while (data.size - offset >= chunkSize) {
+            out += data.copyOfRange(offset, offset + chunkSize)
+            offset += chunkSize
+        }
+        val remaining = data.size - offset
+        if (remaining > 0) {
+            if (flushAll) {
+                // Tylko pełne 16-bitowe próbki; nieparzysty ostatni bajt zostałby i tak odrzucony przez TV.
+                val even = remaining and 1.inv()
+                if (even > 0) out += data.copyOfRange(offset, offset + even)
+            } else {
+                pending.write(data, offset, remaining)
+            }
+        }
+        return out
+    }
 }
 
-/**
- * Dzieli bufor PCM na paczki do [maxSize] bajtów; krótsze paczki uzupełnia zerami do [minSize],
- * bo część boxów odrzuca mniejsze bloki.
- */
-internal fun splitVoiceChunks(
-    samples: ByteArray,
-    maxSize: Int = WifiRemote.VOICE_MAX_CHUNK,
-    minSize: Int = WifiRemote.VOICE_MIN_CHUNK,
-): List<ByteArray> {
-    if (samples.isEmpty()) return emptyList()
-    val chunks = ArrayList<ByteArray>((samples.size + maxSize - 1) / maxSize)
-    var offset = 0
-    while (offset < samples.size) {
-        val len = minOf(maxSize, samples.size - offset)
-        val out = ByteArray(maxOf(len, minSize))
-        samples.copyInto(out, 0, offset, offset + len)
-        chunks += out
-        offset += len
-    }
-    return chunks
-}
+/** Oblicza rozmiar paczki 100 ms w bajtach dla PCM 16-bit mono (zawsze parzysty, <= VOICE_MAX_CHUNK). */
+internal fun voiceChunkSize(sampleRate: Int): Int =
+    ((sampleRate * 2 * WifiRemote.VOICE_CHUNK_MS) / 1_000).coerceIn(2, WifiRemote.VOICE_MAX_CHUNK) and 1.inv()
 
 /**
  * Pilot przez Wi-Fi: ten sam sposób, z którego korzysta aplikacja Google TV. Nie potrzebuje ADB ani opcji programisty,
@@ -283,11 +312,22 @@ class WifiRemote private constructor(private val socket: Socket, private val inp
         }
         m.message(IME_SHOW)?.message(2)?.let { _field.value = field(it) }
         m.message(VOICE_BEGIN)?.let { v -> pendingVoice.getAndSet(null)?.complete(v.int(1)) }
-        m.message(VOICE_END)?.let { v ->
-            val current = activeVoice.get()
-            if (current != null && (v.int(1) == current.sessionId || v.int(1) == 0)) {
-                if (activeVoice.compareAndSet(current, null)) current.markEndedByTv()
-            }
+        // TV kończy sesję głosową (np. po wykryciu końca wypowiedzi), wysyłając RemoteVoiceEnd w polu 31.
+        m.bytes(VOICE_PAYLOAD)?.let { raw ->
+            val sessionId = runCatching { ProtoMessage.parse(raw).int(1) }.getOrNull()
+            if (sessionId != null) endActiveVoice(sessionId)
+        }
+        m.message(VOICE_END)?.let { v -> endActiveVoice(v.int(1)) }
+        m.message(ERROR)?.let { err ->
+            val rejected = err.message(2)?.message(VOICE_BEGIN)?.int(1)
+            if (rejected != null) endActiveVoice(rejected)
+        }
+    }
+
+    private fun endActiveVoice(sessionId: Int) {
+        val current = activeVoice.get()
+        if (current != null && (sessionId == current.sessionId || sessionId == 0)) {
+            if (activeVoice.compareAndSet(current, null)) current.markEndedByTv()
         }
     }
 
@@ -352,20 +392,32 @@ class WifiRemote private constructor(private val socket: Socket, private val inp
     }
 
     /**
-     * Rozpoczyna sesję głosową: wysyła KEYCODE_SEARCH i czeka na odpowiedź TV z identyfikatorem sesji.
+     * Rozpoczyna sesję głosową: wysyła KEYCODE_SEARCH i czeka na odpowiedź TV z identyfikatorem sesji,
+     * po czym odsyła RemoteVoiceBegin z konfiguracją audio (PCM 16-bit LE mono, domyślnie 16 kHz).
      * Zwraca `null`, jeśli TV nie obsługuje głosu lub nie odpowie w czasie [timeoutMs].
      */
-    suspend fun startVoice(timeoutMs: Long = VOICE_START_TIMEOUT_MS): VoiceSession? {
+    suspend fun startVoice(
+        sampleRate: Int = VOICE_SAMPLE_RATE,
+        timeoutMs: Long = VOICE_START_TIMEOUT_MS,
+    ): VoiceSession? {
+        require(sampleRate in VOICE_SAMPLE_RATES) { "Nieobsługiwana częstotliwość próbkowania: $sampleRate Hz" }
         if (!supportsVoice || activeVoice.get() != null) return null
         val waiting = CompletableDeferred<Int>()
         if (!pendingVoice.compareAndSet(null, waiting)) return null
         return try {
             key(Keys.SEARCH, KeyDirection.CLICK)
             val sessionId = withTimeoutOrNull(timeoutMs) { waiting.await() } ?: return null
-            val session = VoiceSession(sessionId, this)
+            val session = VoiceSession(sessionId, sampleRate, voiceChunkSize(sampleRate), this)
             activeVoice.set(session)
             runInterruptible(Dispatchers.IO) {
-                send { message(VOICE_BEGIN) { int(1, sessionId) } }
+                send {
+                    message(VOICE_BEGIN) {
+                        int(1, sessionId)
+                        int(10, sampleRate)
+                        int(11, VOICE_CHANNEL_MONO)
+                        int(12, VOICE_ENCODING_PCM_16BIT)
+                    }
+                }
             }
             session
         } catch (e: Throwable) {
@@ -380,8 +432,13 @@ class WifiRemote private constructor(private val socket: Socket, private val inp
         activeVoice.compareAndSet(session, null)
     }
 
-    internal suspend fun sendVoiceChunk(sessionId: Int, chunk: ByteArray) = runInterruptible(Dispatchers.IO) {
-        send { message(VOICE_PAYLOAD) { int(1, sessionId); bytes(2, chunk) } }
+    internal suspend fun sendVoicePayload(chunk: ByteArray) = runInterruptible(Dispatchers.IO) {
+        sendVoicePayloadBlocking(chunk)
+    }
+
+    /** Pole 31 od klienta to surowe bajty PCM (bez zagnieżdżonej wiadomości z session_id). */
+    internal fun sendVoicePayloadBlocking(chunk: ByteArray) {
+        send { bytes(VOICE_PAYLOAD, chunk) }
     }
 
     internal fun endVoice(sessionId: Int) {
@@ -401,10 +458,14 @@ class WifiRemote private constructor(private val socket: Socket, private val inp
 
     companion object {
         const val PORT = 6466
-        const val VOICE_SAMPLE_RATE = 8_000
-        const val VOICE_MIN_CHUNK = 8 * 1024
+        const val VOICE_SAMPLE_RATE = 16_000
+        const val VOICE_FALLBACK_SAMPLE_RATE = 8_000
+        val VOICE_SAMPLE_RATES = setOf(8_000, 12_000, 16_000, 24_000, 48_000)
+        const val VOICE_CHUNK_MS = 100
         const val VOICE_MAX_CHUNK = 20 * 1024
-        private const val VOICE_START_TIMEOUT_MS = 2_000L
+        private const val VOICE_CHANNEL_MONO = 16
+        private const val VOICE_ENCODING_PCM_16BIT = 2
+        private const val VOICE_START_TIMEOUT_MS = 4_000L
 
         /** Klawisze, które usługa Google TV naprawdę wciska. Pozostałe pomija bez słowa. */
         val KEYS: Set<Int> = setOf(
@@ -426,6 +487,7 @@ class WifiRemote private constructor(private val socket: Socket, private val inp
         private const val FEATURES = 1 or 2 or 4 or FEATURE_VOICE or 32 or 64
         private const val CONFIGURE = 1
         private const val SET_ACTIVE = 2
+        private const val ERROR = 3
         private const val PING = 8
         private const val PONG = 9
         private const val KEY = 10

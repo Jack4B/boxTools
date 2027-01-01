@@ -14,6 +14,7 @@ import io.github.jack4b.leelboxpilot.design.R as Icons
 private class Tool(val title: Int, val text: Int, val icon: Int, val route: Route)
 
 private val TOOLS = listOf(
+    Tool(R.string.tool_media, R.string.tool_media_text, Icons.drawable.ic_cast, Route.MediaCast),
     Tool(R.string.tool_debloat, R.string.tool_debloat_text, Icons.drawable.ic_cleaning_services, Route.Debloat),
     Tool(R.string.tool_security, R.string.tool_security_text, Icons.drawable.ic_shield, Route.Security),
     Tool(R.string.tool_qa, R.string.tool_qa_text, Icons.drawable.ic_bug_report, Route.Qa()),

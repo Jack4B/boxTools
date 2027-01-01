@@ -2,6 +2,18 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), wersje: [SemVer](https://semver.org/lang/pl/).
 
+## [1.6.1]
+
+### Dodano
+- Odtwarzanie zdjęć i filmów z galerii telefonu na TV (Pulpit → Galeria na TV, Narzędzia → Zdjęcia i filmy na TV, ikona Cast w Plikach oraz systemowe „Udostępnij → Odtwórz na TV” prosto z galerii).
+- Wbudowany klient Google Cast v2 (port 8009, Default Media Receiver) działający na TV bez ADB i bez dodatkowych aplikacji, z automatycznym przejściem na odtwarzacz TV przez ADB lub pełnoekranowy podgląd HTML5 na boxach bez Cast.
+- Lokalny serwer HTTP wyłącznie w sieci domowej z losowym tokenem sesji, obsługą przewijania filmów (`206 Partial Content`), automatycznym prostowaniem zdjęć EXIF i konwersją HEIC do JPEG (maks. 4K), pokazem slajdów, kolejką i paskiem sterowania nad dolną nawigacją — bez nowych uprawnień do pamięci telefonu.
+
+### Naprawiono
+- Sterowanie głosowe po Wi-Fi (Android TV Remote v2): poprawiono format pola 31 (`remote_voice_payload`), które na prawdziwych boxach przenosi surowe bajty PCM zamiast zagnieżdżonej wiadomości z identyfikatorem sesji (poprzednio 5-bajtowy nagłówek przesuwał każdą próbkę 16-bitową o 1 bajt, przez co okno na boxie się otwierało, ale TV nie rozumiało mowy).
+- Dodano konfigurację audio w `RemoteVoiceBegin` (16 kHz, mono, PCM 16-bit w paczkach 100 ms bez dopełniania zerami), obsługę kończenia sesji przez TV w polu 31 oraz wydłużono czas na otwarcie Asystenta na wolniejszych boxach.
+- W trybie awaryjnym z dyktowaniem telefonu i połączeniem ADB zapytanie trafia teraz bezpośrednio do globalnego wyszukiwania / Asystenta (`GLOBAL_SEARCH`), zamiast próbować wpisywać tekst w nakładkę głosową bez pola tekstowego.
+
 ## [1.6.0]
 
 ### Dodano

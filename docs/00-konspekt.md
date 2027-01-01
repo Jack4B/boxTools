@@ -76,7 +76,8 @@ Klucz prywatny ADB leży poza bazą, zaszyfrowany ([ADR-004](adr/ADR-004-klucze-
 | Odcisk klucza | dla każdej przystawki | numer seryjny i model | ADB nie uwierzytelnia przystawki wobec telefonu w żadnym trybie: na porcie 5555 nie ma szyfrowania, a przy TLS `adbd` losuje certyfikat przy każdym starcie. Porównanie numeru i modelu wykrywa pomyłkę, ale nie atak. |
 | Stały adres IP | wykrywanie na pierwszym planie | adres na pierwszym planie | Przystawka właściciela ma stały adres, więc aplikacja łączy się z nim sama po starcie. mDNS i skan są uzupełnieniem. |
 | Opcje programisty | brak | włączane przez ADB | Okrojone menu Leelbox L1 ich nie pokazuje. Działa to dopiero po połączeniu; zamkniętego portu 5555 aplikacja nie otworzy. |
-| Mikrofon | opcjonalny | hybryda (`RECORD_AUDIO` po kliknięciu) | Po Wi-Fi strumieniuje PCM 16-bit 8 kHz mono prosto do TV po TLS (`FEATURE_VOICE`). Bez zgody albo po BT/ADB korzysta z systemowego `RecognizerIntent` i wpisuje tekst. |
+| Mikrofon | opcjonalny | hybryda (`RECORD_AUDIO` po kliknięciu) | Po Wi-Fi strumieniuje surowe PCM 16-bit 16 kHz mono (100 ms) w polu 31 prosto do TV po TLS (`FEATURE_VOICE`). Bez zgody albo po BT/ADB korzysta z systemowego `RecognizerIntent` i wysyła zapytanie przez ADB `GLOBAL_SEARCH` lub pole tekstowe. |
+| Galeria na TV | brak | lokalny serwer HTTP + Google Cast v2 / ADB | Wybrane przez Photo Picker lub „Udostępnij” zdjęcia (z konwersją HEIC/EXIF) i filmy (z HTTP 206 Range) trafiają prosto na TV w sieci LAN bez uprawnień do pamięci i bez chmury. |
 | Kopia `.zip` z TV | pakowanie na TV | pakowanie na telefonie | Android 12 nie ma polecenia `zip`. |
 
 ## 6. Stack
