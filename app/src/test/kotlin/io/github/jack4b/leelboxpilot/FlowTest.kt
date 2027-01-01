@@ -408,6 +408,47 @@ class FlowTest : ScreenTest() {
         withTimeout(5_000) { app.graph.mediaCast.state.first { !it.isActive } }
         Unit
     }
+
+    @Test fun `udostepniony link YouTube i Spotify otwiera sie na TV po WiFi bez ADB`() = runBlocking {
+        val yt = Incoming.parse(
+            Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_TEXT, "Film https://youtu.be/dQw4w9WgXcQ"),
+            app.graph.files,
+        ) as Incoming.Link
+        assertEquals("https://youtu.be/dQw4w9WgXcQ", yt.url)
+        assertEquals("YouTube", yt.service)
+
+        val plain = Incoming.parse(
+            Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_TEXT, "zwykły tekst do wpisania"),
+            app.graph.files,
+        ) as Incoming.Text
+        assertEquals("zwykły tekst do wpisania", plain.value)
+
+        app.pairWifi()
+        withTimeout(5_000) { app.graph.wifi.state.first { it is io.github.jack4b.leelboxpilot.data.WifiState.Connected } }
+        assertTrue(app.graph.openOnTv("https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT"))
+        withTimeout(5_000) {
+            while ("app_link https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT" !in app.remote.events) kotlinx.coroutines.delay(10)
+        }
+    }
+
+    @Test fun `prosba o mikrofon z TiviMate otwiera arkusz a anulowanie nie przerywa fizycznego pilota`() {
+        app.pairWifi()
+        start("Pilot")
+        waitText("Touchpad")
+        app.remote.setActiveApp("ar.tvplayer.tv", fieldValue = "")
+        waitText("TiviMate")
+        waitText("EPG")
+        waitText("Pole tekstowe na TV")
+
+        // TV (TiviMate) wysyła niezamówione RemoteVoiceBegin; bez zgody RECORD_AUDIO pojawia się arkusz zgody.
+        app.remote.requestVoiceFromTv(77, "ar.tvplayer.tv")
+        waitText("TiviMate prosi o mikrofon")
+        click("Anuluj")
+        compose.waitUntil(5_000) {
+            (app.graph.wifi.state.value as? io.github.jack4b.leelboxpilot.data.WifiState.Connected)?.remote?.voiceRequest?.value == null
+        }
+        assertTrue("odrzucenie prośby nie wysyła voice_end do TV", app.remote.events.none { it == "voice_end 77" })
+    }
 }
 
 /** Strażnik na boxie działa tylko przy zwykłym porcie ADB, więc atrapa TV musi go zająć. */

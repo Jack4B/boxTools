@@ -1081,4 +1081,22 @@
     <string name="media_bar_paused">Wstrzymano · %1$s</string>
     <string name="media_bar_slideshow">Pokaz slajdów · %1$s</string>
     <string name="media_notification">Na TV: %1$s</string>
+    <string name="key_captions">Napisy</string>
+    <string name="key_audio_track">Ścieżka audio</string>
+    <string name="key_last_channel">Ostatni kanał</string>
+    <string name="key_channel_up_short">CH+</string>
+    <string name="key_channel_down_short">CH−</string>
+    <string name="key_guide_short">EPG</string>
+    <string name="voice_tv_requested_app">%1$s prosi o mikrofon</string>
+    <string name="voice_tv_requested">TV prosi o mikrofon</string>
+    <string name="voice_tv_requested_text">Włącz mikrofon telefonu, aby mówić bezpośrednio do aplikacji na TV — tak jak przez fizyczny pilot.</string>
+    <string name="voice_allow_mic">Włącz mikrofon</string>
+    <string name="voice_wifi_badge_app">%1$s · Wi-Fi → TV (PCM 16\u00A0kHz)</string>
+    <string name="player_kind_live">TV na żywo</string>
+    <string name="player_kind_music">Muzyka</string>
+    <string name="player_kind_video">Odtwarzacz</string>
+    <string name="tv_field_open">Pole tekstowe na TV</string>
+    <string name="tv_field_open_hint">Stuknij, aby pisać lub dyktować prosto do pola</string>
+    <string name="link_opened_on_tv">Otwarto na TV: %1$s</string>
+    <string name="link_fallback_keyboard">Brak połączenia do otwarcia linku — wklejono do klawiatury.</string>
 </resources>

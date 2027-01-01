@@ -20,6 +20,7 @@ import java.util.UUID
 sealed interface Incoming {
     data class Packages(val sources: List<PackageSource.Document>, val rejected: Int) : Incoming
     data class Media(val uris: List<Uri>, val rejected: Int) : Incoming
+    data class Link(val url: String, val service: String?, val fallbackText: String) : Incoming
     data class Text(val value: String) : Incoming
     data object Remote : Incoming
     data class Macro(val id: Long) : Incoming
@@ -50,7 +51,11 @@ sealed interface Incoming {
                 val mime = (intent.getStringExtra(EXTRA_MIME) ?: intent.type).orEmpty()
                 when {
                     uris.isNotEmpty() -> classifyUris(uris, mime, files)
-                    !text.isNullOrEmpty() -> Text(text.take(MAX_TEXT))
+                    !text.isNullOrEmpty() -> {
+                        val trimmed = text.take(MAX_TEXT)
+                        val link = io.github.jack4b.leelboxpilot.TvPlayers.extractMediaUrl(trimmed)
+                        if (link != null) Link(link.url, link.serviceName, trimmed) else Text(trimmed)
+                    }
                     else -> null
                 }
             }

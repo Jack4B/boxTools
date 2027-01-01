@@ -14,7 +14,7 @@ Uniwersalny pilot do TV boxów z Androidem TV i Google TV. Aplikacja na telefon 
 
 ### Co potrafi
 
-- **Pilot** przez Wi-Fi, Bluetooth albo ADB: duży D-pad z przytrzymaniem, sterowanie głosowe (strumień audio po Wi-Fi lub dyktowanie systemowe), touchpad, pisanie na żywo, wklejanie, własne skróty, podgląd ekranu, zrzuty i nagrania do 3 minut. Przytrzymany przycisk zasilania otwiera menu z restartem i wyłączeniem.
+- **Pilot** przez Wi-Fi, Bluetooth albo ADB: duży D-pad z przytrzymaniem, sterowanie głosowe (strumień audio po Wi-Fi reagujący także na „Szukaj” w TiviMate, YouTube i Spotify oraz dyktowanie systemowe), kontekstowe klawisze aktywnego odtwarzacza (`CH−/CH+/EPG`, napisy, ścieżka audio, utwory), powiadomienie o otwartym polu tekstowym, otwieranie udostępnionych linków YouTube/Spotify na TV bez ADB, touchpad, pisanie na żywo, wklejanie, własne skróty, podgląd ekranu, zrzuty i nagrania do 3 minut. Przytrzymany przycisk zasilania otwiera menu z restartem i wyłączeniem.
 - **Zdjęcia i filmy z galerii na TV**: wyświetlanie zdjęć (w tym HEIC z automatycznym obrotem EXIF i pokazem slajdów) oraz odtwarzanie filmów z przewijaniem prosto z galerii telefonu lub przez „Udostępnij” — przez wbudowany Google Cast na TV albo odtwarzacz TV przez ADB, wyłącznie w sieci domowej i bez uprawnień do pamięci.
 - **Instalacja**: APK, XAPK, APKS i APKM z telefonu, z TV albo przez „Udostępnij”. **ABI Guard** sprawdza paczkę przed wysłaniem i blokuje tę, która nie zadziała, np. tylko 64-bitową.
 - **Aplikacje i pliki**: wyłączanie, uprawnienia, zapis APK, kopiowanie plików w obie strony, edytor tekstu.
@@ -147,7 +147,7 @@ The app is in Polish and English. [Screenshots](#kanapilot) show the Polish vers
 
 ### Features
 
-- **Remote** over Wi-Fi, Bluetooth or ADB: large D-pad with real long press, voice control (native Wi-Fi audio streaming with system speech fallback), touchpad, live typing, paste, custom shortcuts, screen preview, screenshots and recordings of up to 3 minutes. Hold the power button for a menu with restart and shut down.
+- **Remote** over Wi-Fi, Bluetooth or ADB: large D-pad with real long press, voice control (native Wi-Fi audio streaming that also responds automatically to in-app search in TiviMate, YouTube, and Spotify, plus system speech fallback), context-aware player keys (`CH−/CH+/EPG`, subtitles, audio track, tracks), open text-field prompt, direct YouTube/Spotify link sharing to TV without ADB, touchpad, live typing, paste, custom shortcuts, screen preview, screenshots and recordings of up to 3 minutes. Hold the power button for a menu with restart and shut down.
 - **Photos & videos on TV**: cast photos (including HEIC with automatic EXIF rotation and slideshow) and stream videos with seeking directly from the phone gallery or via Share — over built-in Google Cast or a TV media player via ADB, strictly on the local network and with zero storage permissions.
 - **Install**: APK, XAPK, APKS and APKM from the phone, from the TV or through Share. **ABI Guard** checks a package before sending it and blocks one that cannot run, such as a 64-bit-only build.
 - **Apps and files**: disable, permissions, save APK, two-way file copy, text editor.

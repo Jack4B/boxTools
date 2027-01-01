@@ -43,15 +43,21 @@ fun shortcutCommand(shortcut: RemoteShortcut): String = when (shortcut.type) {
 }
 
 suspend fun AppGraph.runShortcut(shortcut: RemoteShortcut) {
-    if (shortcut.type == ShortcutType.KEY) input.click(shortcut.value.toInt())
-    else run(shortcutCommand(shortcut)).trim().takeIf { shortcut.type == ShortcutType.SHELL && it.isNotEmpty() }?.let { message(R.string.shortcut_output, it.take(200)) }
+    when {
+        shortcut.type == ShortcutType.KEY -> input.click(shortcut.value.toInt())
+        shortcut.type == ShortcutType.INTENT && ':' in shortcut.value -> {
+            if (!openOnTv(shortcut.value)) run(shortcutCommand(shortcut))
+        }
+        else -> run(shortcutCommand(shortcut)).trim().takeIf { shortcut.type == ShortcutType.SHELL && it.isNotEmpty() }?.let { message(R.string.shortcut_output, it.take(200)) }
+    }
 }
 
 val KEY_CHOICES: List<Pair<Int, Int>> = listOf(
     Keys.HDMI_1 to R.string.key_hdmi_1, Keys.HDMI_2 to R.string.key_hdmi_2, Keys.HDMI_3 to R.string.key_hdmi_3, Keys.HDMI_4 to R.string.key_hdmi_4,
     Keys.INPUT_SOURCE to R.string.key_input, Keys.SETTINGS to R.string.key_settings, Keys.APP_SWITCH to R.string.key_apps, Keys.SEARCH to R.string.key_search,
     Keys.SLEEP to R.string.key_sleep, Keys.WAKEUP to R.string.key_wake, Keys.CHANNEL_UP to R.string.key_channel_up, Keys.CHANNEL_DOWN to R.string.key_channel_down,
-    Keys.GUIDE to R.string.key_guide, Keys.INFO to R.string.key_info, Keys.PLAY_PAUSE to R.string.key_play, Keys.MUTE to R.string.key_mute,
+    Keys.LAST_CHANNEL to R.string.key_last_channel, Keys.GUIDE to R.string.key_guide, Keys.CAPTIONS to R.string.key_captions, Keys.AUDIO_TRACK to R.string.key_audio_track,
+    Keys.INFO to R.string.key_info, Keys.PLAY_PAUSE to R.string.key_play, Keys.MUTE to R.string.key_mute,
 )
 
 /** Klawisze pilota, które mają własne przyciski, a w makrze są osobnym krokiem. */

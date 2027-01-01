@@ -53,15 +53,24 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Surface
+import androidx.compose.ui.text.style.TextOverflow
 import io.github.jack4b.leelboxpilot.RemoteSource
+import io.github.jack4b.leelboxpilot.TvPlayerInfo
+import io.github.jack4b.leelboxpilot.TvPlayerKind
+import io.github.jack4b.leelboxpilot.TvPlayers
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.jack4b.leelboxpilot.R
 import io.github.jack4b.leelboxpilot.data.InputDriver
 import io.github.jack4b.leelboxpilot.data.RemoteInput
 import io.github.jack4b.leelboxpilot.data.RemoteShortcut
+import io.github.jack4b.leelboxpilot.data.ShortcutType
+import io.github.jack4b.leelboxpilot.data.WifiState
 import io.github.jack4b.leelboxpilot.design.*
+import io.github.jack4b.leelboxpilot.remote.TvField
 import io.github.jack4b.leelboxpilot.tools.Keys
 import io.github.jack4b.leelboxpilot.ui.*
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.sign
@@ -80,9 +89,29 @@ fun RemoteScreen(navigator: Navigator, typed: String?, onTypedConsumed: () -> Un
     val enabled = remote != null
     val settings by graph.appSettings.collectAsStateWithLifecycle()
     val input = graph.input
-    val voice = rememberVoiceController()
+    val sharedVoice = LocalVoiceController.current
+    val voice = sharedVoice ?: rememberVoiceController()
     var choosing by rememberSaveable { mutableStateOf(false) }
     var pairing by rememberSaveable { mutableStateOf(false) }
+
+    val wifiState by graph.wifi.state.collectAsStateWithLifecycle()
+    val wifiRemote = (wifiState as? WifiState.Connected)?.remote
+    val emptyApp = remember { MutableStateFlow("") }
+    val emptyField = remember { MutableStateFlow<TvField?>(null) }
+    val activePackage by remember(wifiRemote) { wifiRemote?.app ?: emptyApp }.collectAsStateWithLifecycle()
+    val activeField by remember(wifiRemote) { wifiRemote?.field ?: emptyField }.collectAsStateWithLifecycle()
+    val labels by graph.labels.names.collectAsStateWithLifecycle()
+    val activePlayer = remember(activePackage) { TvPlayers.recognize(activePackage) }
+    val activeAppLabel = remember(activePackage, activePlayer, labels) {
+        activePlayer?.name ?: labels[activePackage]?.takeIf(String::isNotBlank)
+    }
+    val dictateToField = rememberSpeechLauncher { spoken ->
+        graph.launch {
+            graph.input.newField()
+            graph.input.paste(spoken)
+            graph.input.click(Keys.ENTER)
+        }
+    }
 
     // Pilot leży na stole, a palec wraca do niego co chwilę: ekran nie powinien gasnąć od razu.
     val view = LocalView.current
@@ -99,7 +128,8 @@ fun RemoteScreen(navigator: Navigator, typed: String?, onTypedConsumed: () -> Un
         }
         BoxWithConstraints(Modifier.weight(1f)) {
         // Klawisze rosną do wysokości ekranu, więc najważniejsze widać od razu, bez przewijania i w zasięgu kciuka.
-        val room = maxHeight - SEGMENTS_HEIGHT - 28.dp
+        val fieldBarVisible = enabled && mode != RemoteMode.KEYBOARD && activeField != null
+        val room = maxHeight - SEGMENTS_HEIGHT - 28.dp - (if (fieldBarVisible) 76.dp else 0.dp)
         val wide = maxWidth > 600.dp && room < 420.dp
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 16.dp), Arrangement.spacedBy(12.dp)) {
             if (!enabled) RemoteOffline { choosing = true }
@@ -110,9 +140,28 @@ fun RemoteScreen(navigator: Navigator, typed: String?, onTypedConsumed: () -> Un
                 })
             }
             Segments(RemoteMode.entries.map { it to t(it.label) }, mode, { mode = it })
+            if (fieldBarVisible) {
+                TvFieldBar(
+                    appLabel = activeAppLabel,
+                    fieldLabel = activeField?.label.orEmpty(),
+                    onOpenKeyboard = { mode = RemoteMode.KEYBOARD },
+                    onDictate = dictateToField,
+                )
+            }
             if (preview && link != null) ScreenPreview(link)
             when (mode) {
-                RemoteMode.DPAD -> DpadPanel(input, enabled, link != null, room, wide, voice.start, voice.isActive)
+                RemoteMode.DPAD -> DpadPanel(
+                    input = input,
+                    enabled = enabled,
+                    adb = link != null,
+                    wifiLinks = wifiRemote?.supportsAppLinks == true,
+                    activePlayer = activePlayer,
+                    driver = remote?.driver,
+                    room = room,
+                    wide = wide,
+                    onVoice = voice.start,
+                    listening = voice.isActive,
+                )
                 RemoteMode.TOUCHPAD -> TouchpadPanel(input, enabled, room, voice.start, voice.isActive)
                 RemoteMode.KEYBOARD -> KeyboardPanel(typed, onTypedConsumed, enabled)
             }
@@ -121,7 +170,39 @@ fun RemoteScreen(navigator: Navigator, typed: String?, onTypedConsumed: () -> Un
     }
     if (choosing) RemoteSourceSheet({ choosing = false }, { choosing = false; navigator.open(Route.Connect) })
     if (pairing) WifiPairSheet { pairing = false }
-    VoiceSheet(voice)
+    if (sharedVoice == null) VoiceSheet(voice)
+}
+
+/** Pasek informujący, że na TV otwarto pole tekstowe (np. wyszukiwarkę w TiviMate, YouTube lub Spotify). */
+@Composable
+private fun TvFieldBar(
+    appLabel: String?,
+    fieldLabel: String,
+    onOpenKeyboard: () -> Unit,
+    onDictate: () -> Unit,
+) {
+    val title = appLabel?.let { "${t(R.string.tv_field_open)} · $it" } ?: t(R.string.tv_field_open)
+    val subtitle = fieldLabel.ifBlank { t(R.string.tv_field_open_hint) }
+    Surface(
+        onClick = onOpenKeyboard,
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        color = PilotColors.secondaryContainer,
+        contentColor = PilotColors.onSecondaryContainer,
+    ) {
+        Row(
+            Modifier.padding(start = 16.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+            Arrangement.spacedBy(12.dp),
+            Alignment.CenterVertically,
+        ) {
+            PilotIcon(Icons.drawable.ic_keyboard, null, Modifier.size(22.dp), PilotColors.onSecondaryContainer)
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = PilotColors.onSecondaryContainer.copy(alpha = 0.8f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            IconAction(Icons.drawable.ic_mic, t(R.string.voice_dictate), onDictate, tint = PilotColors.primary)
+        }
+    }
 }
 
 private val SEGMENTS_HEIGHT = 60.dp
@@ -138,11 +219,23 @@ fun NavigationKeys(input: RemoteInput, enabled: Boolean, onVoice: (() -> Unit)? 
 }
 
 @Composable
-private fun HoldKey(input: RemoteInput, icon: Int, label: Int, code: Int, enabled: Boolean, modifier: Modifier = Modifier, round: Boolean = false, prominent: Boolean = false) = RemoteKey(
+private fun HoldKey(
+    input: RemoteInput,
+    icon: Int,
+    label: Int,
+    code: Int,
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+    round: Boolean = false,
+    prominent: Boolean = false,
+    text: String? = null,
+) = RemoteKey(
     icon, t(label), { input.press(code) }, { input.release(code) }, modifier.height(if (round) NAVIGATION_HEIGHT else 68.dp), enabled,
     container = if (prominent) PilotColors.primaryContainer else if (round) PilotColors.surfaceContainerHigh else PilotColors.surfaceContainer,
     content = if (prominent) PilotColors.onPrimaryContainer else PilotColors.onSurface,
-    idleCorner = if (round) 38.dp else 24.dp, pressedCorner = if (round) 18.dp else 34.dp, iconSize = if (round) 36.dp else 32.dp,
+    text = text,
+    idleCorner = if (round) 38.dp else 24.dp, pressedCorner = if (round) 18.dp else 34.dp,
+    iconSize = if (round) 36.dp else if (text != null) 24.dp else 32.dp,
 )
 
 /** Dwa klawisze w jednym wysokim: góra dodaje, dół odejmuje. Łatwo trafić bez patrzenia. */
@@ -175,8 +268,68 @@ private fun MediaKeys(input: RemoteInput, enabled: Boolean) {
     }
 }
 
+/** Kontekstowe klawisze dopasowane do aktualnie uruchomionego odtwarzacza na TV (TiviMate, Spotify, YouTube itd.). */
 @Composable
-private fun DpadPanel(input: RemoteInput, enabled: Boolean, adb: Boolean, room: Dp, wide: Boolean, onVoice: () -> Unit, listening: Boolean) {
+private fun PlayerControlsBar(
+    player: TvPlayerInfo,
+    input: RemoteInput,
+    driver: InputDriver?,
+    enabled: Boolean,
+) {
+    val (kindIcon, kindLabel) = when (player.kind) {
+        TvPlayerKind.LIVE_TV -> Icons.drawable.ic_live_tv to R.string.player_kind_live
+        TvPlayerKind.MUSIC -> Icons.drawable.ic_music_note to R.string.player_kind_music
+        TvPlayerKind.VIDEO -> Icons.drawable.ic_movie to R.string.player_kind_video
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+            Arrangement.spacedBy(8.dp),
+            Alignment.CenterVertically,
+        ) {
+            PilotIcon(kindIcon, null, Modifier.size(18.dp), PilotColors.primary)
+            Text(player.name, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Tag(t(kindLabel))
+        }
+        when (player.kind) {
+            TvPlayerKind.LIVE_TV -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                HoldKey(input, Icons.drawable.ic_keyboard_arrow_down, R.string.key_channel_down, Keys.CHANNEL_DOWN, enabled && driver?.supports(Keys.CHANNEL_DOWN) == true, Modifier.weight(1f), text = t(R.string.key_channel_down_short))
+                HoldKey(input, Icons.drawable.ic_live_tv, R.string.key_guide, Keys.GUIDE, enabled && driver?.supports(Keys.GUIDE) == true, Modifier.weight(1f), text = t(R.string.key_guide_short))
+                HoldKey(input, Icons.drawable.ic_keyboard_arrow_up, R.string.key_channel_up, Keys.CHANNEL_UP, enabled && driver?.supports(Keys.CHANNEL_UP) == true, Modifier.weight(1f), text = t(R.string.key_channel_up_short))
+            }
+            TvPlayerKind.MUSIC -> KeyRow(
+                input, driver,
+                Triple(Icons.drawable.ic_skip_previous, R.string.key_previous, Keys.PREVIOUS),
+                Triple(Icons.drawable.ic_stop, R.string.key_stop, Keys.STOP),
+                Triple(Icons.drawable.ic_skip_next, R.string.key_next, Keys.NEXT),
+            )
+            TvPlayerKind.VIDEO -> {
+                val middle = if (driver?.supports(Keys.CAPTIONS) == true) Triple(Icons.drawable.ic_subtitles, R.string.key_captions, Keys.CAPTIONS)
+                else Triple(Icons.drawable.ic_stop, R.string.key_stop, Keys.STOP)
+                KeyRow(
+                    input, driver,
+                    Triple(Icons.drawable.ic_skip_previous, R.string.key_previous, Keys.PREVIOUS),
+                    middle,
+                    Triple(Icons.drawable.ic_skip_next, R.string.key_next, Keys.NEXT),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DpadPanel(
+    input: RemoteInput,
+    enabled: Boolean,
+    adb: Boolean,
+    wifiLinks: Boolean,
+    activePlayer: TvPlayerInfo?,
+    driver: InputDriver?,
+    room: Dp,
+    wide: Boolean,
+    onVoice: () -> Unit,
+    listening: Boolean,
+) {
     val size = (room - NAVIGATION_HEIGHT - ROCKER_HEIGHT - 36.dp).coerceIn(270.dp, 420.dp)
     if (wide) {
         // Telefon poziomo: D-pad pod jednym kciukiem, reszta pod drugim.
@@ -192,14 +345,21 @@ private fun DpadPanel(input: RemoteInput, enabled: Boolean, adb: Boolean, room: 
         NavigationKeys(input, enabled, onVoice, listening)
         MediaKeys(input, enabled)
     }
-    ShortcutGrid(adb)
+    if (enabled && activePlayer != null) {
+        PlayerControlsBar(activePlayer, input, driver, enabled)
+    }
+    ShortcutGrid(enabled, adb, wifiLinks)
     var more by rememberSaveable { mutableStateOf(false) }
     PillButton(t(if (more) R.string.fewer_keys else R.string.more_keys), { more = !more }, Modifier.fillMaxWidth())
     if (more) {
-        val driver = rememberRemote()?.driver
         KeyRow(input, driver, Triple(Icons.drawable.ic_skip_previous, R.string.key_previous, Keys.PREVIOUS), Triple(Icons.drawable.ic_stop, R.string.key_stop, Keys.STOP), Triple(Icons.drawable.ic_skip_next, R.string.key_next, Keys.NEXT))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            HoldKey(input, Icons.drawable.ic_keyboard_arrow_down, R.string.key_channel_down, Keys.CHANNEL_DOWN, driver?.supports(Keys.CHANNEL_DOWN) == true, Modifier.weight(1f), text = t(R.string.key_channel_down_short))
+            HoldKey(input, Icons.drawable.ic_live_tv, R.string.key_guide, Keys.GUIDE, driver?.supports(Keys.GUIDE) == true, Modifier.weight(1f), text = t(R.string.key_guide_short))
+            HoldKey(input, Icons.drawable.ic_keyboard_arrow_up, R.string.key_channel_up, Keys.CHANNEL_UP, driver?.supports(Keys.CHANNEL_UP) == true, Modifier.weight(1f), text = t(R.string.key_channel_up_short))
+        }
+        KeyRow(input, driver, Triple(Icons.drawable.ic_subtitles, R.string.key_captions, Keys.CAPTIONS), Triple(Icons.drawable.ic_language, R.string.key_audio_track, Keys.AUDIO_TRACK), Triple(Icons.drawable.ic_info, R.string.key_info, Keys.INFO))
         KeyRow(input, driver, Triple(Icons.drawable.ic_settings, R.string.key_settings, Keys.SETTINGS), Triple(Icons.drawable.ic_input, R.string.key_input, Keys.INPUT_SOURCE), Triple(Icons.drawable.ic_apps, R.string.key_apps, Keys.APP_SWITCH))
-        KeyRow(input, driver, Triple(Icons.drawable.ic_live_tv, R.string.key_guide, Keys.GUIDE), Triple(Icons.drawable.ic_search, R.string.key_search, Keys.SEARCH), Triple(Icons.drawable.ic_info, R.string.key_info, Keys.INFO))
     }
 }
 
@@ -375,17 +535,29 @@ private suspend fun PointerInputScope.touchpad(input: RemoteInput, mouse: Boolea
     }
 }
 
-/** Skróty z klawiszem działają każdą drogą, pozostałe potrzebują ADB. */
+/** Skróty z klawiszem działają każdą drogą, linki też po Wi-Fi (APP_LINK), a aplikacje i shell wymagają ADB. */
 @Composable
-private fun ShortcutGrid(enabled: Boolean) {
+private fun ShortcutGrid(remoteEnabled: Boolean, adb: Boolean, wifiLinks: Boolean) {
     val graph = LocalGraph.current
     val shortcuts by remember { graph.database.tools().shortcuts() }.collectAsStateWithLifecycle(emptyList())
     var editing by remember { mutableStateOf<RemoteShortcut?>(null) }
     var arranging by remember { mutableStateOf(false) }
     val actions = shortcuts.map { s ->
-        Quick(if (arranging) Icons.drawable.ic_edit else s.type.icon, s.label) { if (arranging) { editing = s; arranging = false } else graph.launch { graph.runShortcut(s) } }
-    } + Quick(Icons.drawable.ic_add, t(R.string.add_shortcut)) { editing = RemoteShortcut(label = "", type = io.github.jack4b.leelboxpilot.data.ShortcutType.APP, value = "") } +
-        (if (shortcuts.isEmpty()) emptyList() else listOf(Quick(if (arranging) Icons.drawable.ic_check else Icons.drawable.ic_edit, t(if (arranging) R.string.done else R.string.edit_shortcuts)) { arranging = !arranging }))
-    QuickGrid(actions, enabled)
+        val active = when {
+            arranging -> true
+            s.type == ShortcutType.KEY -> remoteEnabled
+            s.type == ShortcutType.INTENT && ':' in s.value -> adb || wifiLinks
+            else -> adb
+        }
+        Quick(if (arranging) Icons.drawable.ic_edit else s.type.icon, s.label, enabled = active) {
+            if (arranging) {
+                editing = s
+                arranging = false
+            } else graph.launch { graph.runShortcut(s) }
+        }
+    } + Quick(Icons.drawable.ic_add, t(R.string.add_shortcut), enabled = remoteEnabled) {
+        editing = RemoteShortcut(label = "", type = if (adb) ShortcutType.APP else ShortcutType.INTENT, value = "")
+    } + (if (shortcuts.isEmpty()) emptyList() else listOf(Quick(if (arranging) Icons.drawable.ic_check else Icons.drawable.ic_edit, t(if (arranging) R.string.done else R.string.edit_shortcuts), enabled = true) { arranging = !arranging }))
+    QuickGrid(actions, adb)
     editing?.let { ShortcutSheet(it) { editing = null } }
 }

@@ -137,6 +137,7 @@ fun PilotUi(incoming: Flow<Incoming>, startTab: Tab = Tab.DASHBOARD) {
     var tab by rememberSaveable { mutableStateOf(startTab) }
     val navigator = remember(stacks) { Navigator(stacks, { tab }) { tab = it } }
     val snackbar = remember { SnackbarHostState() }
+    val voice = rememberVoiceController()
     var typed by rememberSaveable { mutableStateOf<String?>(null) }
     var installing by rememberSaveable { mutableStateOf(false) }
     var macroRequest by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -147,6 +148,17 @@ fun PilotUi(incoming: Flow<Incoming>, startTab: Tab = Tab.DASHBOARD) {
             when (content) {
                 Incoming.Remote -> navigator.select(Tab.REMOTE)
                 is Incoming.Text -> { typed = content.value; if (tab != Tab.REMOTE) navigator.select(Tab.REMOTE) }
+                is Incoming.Link -> {
+                    val opened = graph.openOnTv(content.url)
+                    if (opened) {
+                        graph.message(R.string.link_opened_on_tv, content.service ?: content.url)
+                        if (tab != Tab.REMOTE) navigator.select(Tab.REMOTE)
+                    } else {
+                        typed = content.fallbackText
+                        if (tab != Tab.REMOTE) navigator.select(Tab.REMOTE)
+                        graph.message(R.string.link_fallback_keyboard)
+                    }
+                }
                 is Incoming.Macro -> macroRequest = content.id
                 is Incoming.Packages -> {
                     if (content.rejected > 0) graph.message(R.string.share_rejected, content.rejected)
@@ -199,6 +211,7 @@ fun PilotUi(incoming: Flow<Incoming>, startTab: Tab = Tab.DASHBOARD) {
     }
 
     val keyboardOpen = WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0
+    androidx.compose.runtime.CompositionLocalProvider(LocalVoiceController provides voice) {
     NavigationSuiteScaffold(
         navigationSuiteItems = {
             Tab.entries.forEach { item ->
@@ -244,6 +257,8 @@ fun PilotUi(incoming: Flow<Incoming>, startTab: Tab = Tab.DASHBOARD) {
     if (installing) InstallSheet(onDismiss = { installing = false; graph.installer.clear() }, onLogcat = { installing = false; navigator.openOn(Tab.TOOLS, Route.Qa(it)) })
     CaptureSheet()
     MacroSheets(macroRequest) { macroRequest = null }
+    VoiceSheet(voice)
+    }
 }
 
 private fun forward() = ContentTransform(slideInHorizontally { it / 6 } + fadeIn(), slideOutHorizontally { -it / 10 } + fadeOut())

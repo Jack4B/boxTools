@@ -254,6 +254,25 @@ class AppGraph(
         link.autoConnect()
         return withTimeoutOrNull(timeoutMs) { link.state.filterIsInstance<LinkState.Connected>().first() } != null
     }
+
+    /**
+     * Otwiera link (np. YouTube, Spotify, Twitch) bezpośrednio na TV: najpierw po Wi-Fi (`RemoteAppLinkLaunchRequest`,
+     * bez potrzeby ADB), a jeśli pilot Wi-Fi jest niedostępny — przez ADB `ACTION_VIEW`.
+     */
+    suspend fun openOnTv(url: String): Boolean {
+        val trimmed = url.trim()
+        if (trimmed.isEmpty() || trimmed.any { it.isISOControl() }) return false
+        val wifiRemote = (wifi.state.value as? WifiState.Connected)?.remote
+        if (wifiRemote != null && wifiRemote.supportsAppLinks) {
+            if (runCatching { wifiRemote.openLink(trimmed) }.isSuccess) return true
+        }
+        val adbLink = link.link ?: return false
+        val out = runCatching {
+            adbLink.connection.shell("am start -a android.intent.action.VIEW -d ${io.github.jack4b.leelboxpilot.tools.Shell.quote(trimmed)}")
+        }.getOrNull() ?: return false
+        val combined = "${out.stdout}\n${out.stderr}"
+        return out.isSuccess && !combined.contains("Error:", ignoreCase = true)
+    }
 }
 
 val Context.graph: AppGraph get() = (applicationContext as PilotApp).graph

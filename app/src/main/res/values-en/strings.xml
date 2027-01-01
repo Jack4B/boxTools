@@ -1054,4 +1054,22 @@
     <string name="media_bar_paused">Paused · %1$s</string>
     <string name="media_bar_slideshow">Slideshow · %1$s</string>
     <string name="media_notification">On TV: %1$s</string>
+    <string name="key_captions">Subtitles</string>
+    <string name="key_audio_track">Audio track</string>
+    <string name="key_last_channel">Last channel</string>
+    <string name="key_channel_up_short">CH+</string>
+    <string name="key_channel_down_short">CH−</string>
+    <string name="key_guide_short">EPG</string>
+    <string name="voice_tv_requested_app">%1$s requested the microphone</string>
+    <string name="voice_tv_requested">TV requested the microphone</string>
+    <string name="voice_tv_requested_text">Allow phone microphone access to speak directly into the TV app — just like a physical voice remote.</string>
+    <string name="voice_allow_mic">Allow microphone</string>
+    <string name="voice_wifi_badge_app">%1$s · Wi-Fi → TV (PCM 16\u00A0kHz)</string>
+    <string name="player_kind_live">Live TV</string>
+    <string name="player_kind_music">Music</string>
+    <string name="player_kind_video">Player</string>
+    <string name="tv_field_open">Text field open on TV</string>
+    <string name="tv_field_open_hint">Tap to type or dictate straight into the field</string>
+    <string name="link_opened_on_tv">Opened on TV: %1$s</string>
+    <string name="link_fallback_keyboard">Could not open link on TV — pasted into keyboard instead.</string>
 </resources>

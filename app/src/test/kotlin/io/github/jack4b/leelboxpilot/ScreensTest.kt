@@ -15,6 +15,8 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.performTextReplacement
 import io.github.jack4b.leelboxpilot.tools.Keys
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
@@ -181,7 +183,7 @@ class ScreensTest : ScreenTest() {
                 androidx.compose.material3.Surface(color = io.github.jack4b.leelboxpilot.design.PilotColors.surface) {
                     androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.padding(16.dp)) {
                         io.github.jack4b.leelboxpilot.feature.VoiceSheetContent(
-                            io.github.jack4b.leelboxpilot.feature.VoiceStatus.Connecting,
+                            io.github.jack4b.leelboxpilot.feature.VoiceStatus.Connecting(),
                             onDone = {},
                             onCancel = {},
                         )
@@ -191,6 +193,61 @@ class ScreensTest : ScreenTest() {
         }
         waitText("Łączę mikrofon")
         shot("glos-laczenie")
+    }
+    @Test fun glosTivimate() {
+        compose.setContent {
+            io.github.jack4b.leelboxpilot.design.KanapilotTheme(io.github.jack4b.leelboxpilot.design.PilotTheme.DARK) {
+                androidx.compose.material3.Surface(color = io.github.jack4b.leelboxpilot.design.PilotColors.surface) {
+                    androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.padding(16.dp)) {
+                        io.github.jack4b.leelboxpilot.feature.VoiceSheetContent(
+                            io.github.jack4b.leelboxpilot.feature.VoiceStatus.Listening(level = 0.74f, seconds = 4, appName = "TiviMate", fromTv = true),
+                            onDone = {},
+                            onCancel = {},
+                        )
+                    }
+                }
+            }
+        }
+        waitText("TiviMate")
+        shot("glos-tivimate")
+    }
+    @Test @Config(qualifiers = "pl-w360dp-h640dp-night-320dpi", fontScale = 1.5f) fun glosTivimateProsba() {
+        compose.setContent {
+            io.github.jack4b.leelboxpilot.design.KanapilotTheme(io.github.jack4b.leelboxpilot.design.PilotTheme.DARK) {
+                androidx.compose.material3.Surface(color = io.github.jack4b.leelboxpilot.design.PilotColors.surface) {
+                    androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.padding(16.dp)) {
+                        io.github.jack4b.leelboxpilot.feature.VoiceSheetContent(
+                            io.github.jack4b.leelboxpilot.feature.VoiceStatus.Requested(appName = "TiviMate"),
+                            onDone = {},
+                            onCancel = {},
+                            onAllowMic = {},
+                        )
+                    }
+                }
+            }
+        }
+        waitText("TiviMate prosi o mikrofon")
+        shot("glos-tivimate-prosba")
+    }
+    @Test fun pilotTivimate() {
+        app.pairWifi()
+        start("Pilot")
+        waitText("Touchpad")
+        app.remote.setActiveApp("ar.tvplayer.tv", fieldValue = "")
+        waitText("TiviMate")
+        waitText("EPG")
+        compose.onNodeWithText("EPG", substring = true).performScrollTo()
+        shot("pilot-tivimate")
+    }
+    @Test fun pilotSpotify() {
+        app.pairWifi()
+        start("Pilot")
+        waitText("Touchpad")
+        app.remote.setActiveApp("com.spotify.tv.android")
+        waitText("Spotify")
+        waitText("Muzyka")
+        compose.onNode(hasContentDescription("Następny")).performScrollTo()
+        shot("pilot-spotify")
     }
     @Test fun aplikacje() { start("Aplikacje"); waitText("com.example"); shot("aplikacje") }
     @Test fun pliki() {

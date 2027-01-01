@@ -92,12 +92,15 @@ object Keys {
     const val CHANNEL_UP = 166
     const val CHANNEL_DOWN = 167
     const val GUIDE = 172
+    const val CAPTIONS = 175
     const val SETTINGS = 176
     const val INPUT_SOURCE = 178
     const val APP_SWITCH = 187
     const val ASSIST = 219
+    const val AUDIO_TRACK = 222
     const val SLEEP = 223
     const val WAKEUP = 224
+    const val LAST_CHANNEL = 229
     const val SEARCH = 84
     const val HDMI_1 = 243
     const val HDMI_2 = 244

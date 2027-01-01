@@ -165,6 +165,9 @@ data class TvVolume(val level: Int, val max: Int, val muted: Boolean)
 /** Pole tekstowe zaznaczone na TV. Liczniki trzeba odesłać z tekstem, inaczej TV uzna go za spóźniony. */
 data class TvField(val counter: Int, val value: String, val label: String)
 
+/** Prośba o mikrofon wysłana przez samą aplikację na TV (np. Szukaj w TiviMate, YouTube lub Spotify). */
+data class VoiceRequest(val sessionId: Int, val packages: List<String> = emptyList())
+
 /**
  * Aktywna sesja głosowa w protokole Android TV Remote v2.
  * Buforuje próbki PCM 16-bit LE mono i wysyła je jako surowe bajty w polu 31 (`remote_voice_payload`),
@@ -175,6 +178,8 @@ class VoiceSession internal constructor(
     val sampleRate: Int,
     val chunkSize: Int,
     private val remote: WifiRemote,
+    val packages: List<String> = emptyList(),
+    val initiatedByTv: Boolean = false,
 ) : Closeable {
     private val ended = AtomicBoolean(false)
     private val bufferLock = Any()
@@ -270,12 +275,13 @@ class WifiRemote private constructor(private val socket: Socket, private val inp
     private val writeLock = ReentrantLock()
     private val closeSignal = CompletableDeferred<Throwable?>()
     private val started = CompletableDeferred<Unit>()
-    private val pendingVoice = AtomicReference<CompletableDeferred<Int>?>(null)
+    private val pendingVoice = AtomicReference<CompletableDeferred<VoiceRequest>?>(null)
     private val activeVoice = AtomicReference<VoiceSession?>(null)
     private val _isOn = MutableStateFlow(true)
     private val _volume = MutableStateFlow<TvVolume?>(null)
     private val _app = MutableStateFlow("")
     private val _field = MutableStateFlow<TvField?>(null)
+    private val _voiceRequest = MutableStateFlow<VoiceRequest?>(null)
     @Volatile private var imeCounter = 0
     @Volatile private var echoes = true
     @Volatile private var lastKey = Long.MIN_VALUE / 2
@@ -287,7 +293,9 @@ class WifiRemote private constructor(private val socket: Socket, private val inp
     val volume: StateFlow<TvVolume?> = _volume.asStateFlow()
     val app: StateFlow<String> = _app.asStateFlow()
     val field: StateFlow<TvField?> = _field.asStateFlow()
+    val voiceRequest: StateFlow<VoiceRequest?> = _voiceRequest.asStateFlow()
     val supportsVoice: Boolean get() = (negotiatedFeatures and FEATURE_VOICE) != 0
+    val supportsAppLinks: Boolean get() = (negotiatedFeatures and FEATURE_APP_LINK) != 0
 
     private fun readLoop() {
         try {
@@ -311,7 +319,16 @@ class WifiRemote private constructor(private val socket: Socket, private val inp
             _field.value = s.message(2)?.let(::field)
         }
         m.message(IME_SHOW)?.message(2)?.let { _field.value = field(it) }
-        m.message(VOICE_BEGIN)?.let { v -> pendingVoice.getAndSet(null)?.complete(v.int(1)) }
+        m.message(VOICE_BEGIN)?.let { v ->
+            val request = VoiceRequest(v.int(1), v.strings(2).filter(String::isNotBlank))
+            val waiting = pendingVoice.getAndSet(null)
+            if (waiting != null) {
+                waiting.complete(request)
+            } else if (request.sessionId > 0 && activeVoice.get() == null) {
+                // Aplikacja na TV (np. TiviMate, YouTube, Spotify) sama poprosiła o mikrofon.
+                _voiceRequest.value = request
+            }
+        }
         // TV kończy sesję głosową (np. po wykryciu końca wypowiedzi), wysyłając RemoteVoiceEnd w polu 31.
         m.bytes(VOICE_PAYLOAD)?.let { raw ->
             val sessionId = runCatching { ProtoMessage.parse(raw).int(1) }.getOrNull()
@@ -325,6 +342,10 @@ class WifiRemote private constructor(private val socket: Socket, private val inp
     }
 
     private fun endActiveVoice(sessionId: Int) {
+        val pending = _voiceRequest.value
+        if (pending != null && (sessionId == pending.sessionId || sessionId == 0)) {
+            _voiceRequest.compareAndSet(pending, null)
+        }
         val current = activeVoice.get()
         if (current != null && (sessionId == current.sessionId || sessionId == 0)) {
             if (activeVoice.compareAndSet(current, null)) current.markEndedByTv()
@@ -392,8 +413,16 @@ class WifiRemote private constructor(private val socket: Socket, private val inp
     }
 
     /**
-     * Rozpoczyna sesję głosową: wysyła KEYCODE_SEARCH i czeka na odpowiedź TV z identyfikatorem sesji,
-     * po czym odsyła RemoteVoiceBegin z konfiguracją audio (PCM 16-bit LE mono, domyślnie 16 kHz).
+     * Otwiera na TV link aplikacji (np. YouTube, Spotify, Netflix) przez `RemoteAppLinkLaunchRequest` (pole 90),
+     * bez konieczności łączenia ADB.
+     */
+    suspend fun openLink(url: String) = runInterruptible(Dispatchers.IO) {
+        send { message(APP_LINK) { string(1, url) } }
+    }
+
+    /**
+     * Rozpoczyna sesję głosową: jeśli aplikacja na TV (np. TiviMate, YouTube, Spotify) już poprosiła o mikrofon,
+     * natychmiast przyjmuje tę sesję; w przeciwnym razie wysyła `KEYCODE_SEARCH` i czeka na `RemoteVoiceBegin`.
      * Zwraca `null`, jeśli TV nie obsługuje głosu lub nie odpowie w czasie [timeoutMs].
      */
     suspend fun startVoice(
@@ -402,17 +431,55 @@ class WifiRemote private constructor(private val socket: Socket, private val inp
     ): VoiceSession? {
         require(sampleRate in VOICE_SAMPLE_RATES) { "Nieobsługiwana częstotliwość próbkowania: $sampleRate Hz" }
         if (!supportsVoice || activeVoice.get() != null) return null
-        val waiting = CompletableDeferred<Int>()
+        _voiceRequest.value?.let { pending ->
+            acceptVoice(pending, sampleRate)?.let { return it }
+        }
+        val waiting = CompletableDeferred<VoiceRequest>()
         if (!pendingVoice.compareAndSet(null, waiting)) return null
         return try {
             key(Keys.SEARCH, KeyDirection.CLICK)
-            val sessionId = withTimeoutOrNull(timeoutMs) { waiting.await() } ?: return null
-            val session = VoiceSession(sessionId, sampleRate, voiceChunkSize(sampleRate), this)
-            activeVoice.set(session)
+            val request = withTimeoutOrNull(timeoutMs) { waiting.await() } ?: return null
+            openVoiceSession(request, sampleRate, initiatedByTv = false)
+        } finally {
+            pendingVoice.compareAndSet(waiting, null)
+        }
+    }
+
+    /**
+     * Przyjmuje prośbę o mikrofon wysłaną samoczynnie przez aplikację na TV (np. Szukaj w TiviMate, YouTube, Spotify).
+     * Zwraca `null`, jeśli prośba wygasła albo trwa już inna sesja głosowa.
+     */
+    suspend fun acceptVoice(
+        request: VoiceRequest,
+        sampleRate: Int = VOICE_SAMPLE_RATE,
+    ): VoiceSession? {
+        require(sampleRate in VOICE_SAMPLE_RATES) { "Nieobsługiwana częstotliwość próbkowania: $sampleRate Hz" }
+        if (!supportsVoice || request.sessionId <= 0 || activeVoice.get() != null) return null
+        if (!_voiceRequest.compareAndSet(request, null)) return null
+        return openVoiceSession(request, sampleRate, initiatedByTv = true)
+    }
+
+    /**
+     * Ukrywa nieprzyjętą prośbę o mikrofon lokalnie na telefonie, NIE zamykając sesji na TV
+     * (dzięki czemu fizyczny pilot z mikrofonem może nadal bez przeszkód nagrywać).
+     */
+    fun dismissVoiceRequest(sessionId: Int) {
+        val pending = _voiceRequest.value ?: return
+        if (pending.sessionId == sessionId) _voiceRequest.compareAndSet(pending, null)
+    }
+
+    private suspend fun openVoiceSession(
+        request: VoiceRequest,
+        sampleRate: Int,
+        initiatedByTv: Boolean,
+    ): VoiceSession? {
+        val session = VoiceSession(request.sessionId, sampleRate, voiceChunkSize(sampleRate), this, request.packages, initiatedByTv)
+        if (!activeVoice.compareAndSet(null, session)) return null
+        return try {
             runInterruptible(Dispatchers.IO) {
                 send {
                     message(VOICE_BEGIN) {
-                        int(1, sessionId)
+                        int(1, request.sessionId)
                         int(10, sampleRate)
                         int(11, VOICE_CHANNEL_MONO)
                         int(12, VOICE_ENCODING_PCM_16BIT)
@@ -421,10 +488,8 @@ class WifiRemote private constructor(private val socket: Socket, private val inp
             }
             session
         } catch (e: Throwable) {
-            activeVoice.getAndSet(null)?.markEndedByTv()
+            if (activeVoice.compareAndSet(session, null)) session.markEndedByTv()
             throw e
-        } finally {
-            pendingVoice.compareAndSet(waiting, null)
         }
     }
 
@@ -450,6 +515,7 @@ class WifiRemote private constructor(private val socket: Socket, private val inp
         val closed = cause ?: RemoteClosedException("Połączenie zamknięte")
         started.completeExceptionally(closed)
         pendingVoice.getAndSet(null)?.completeExceptionally(closed)
+        _voiceRequest.value = null
         activeVoice.getAndSet(null)?.markEndedByTv()
         runCatching { socket.close() }
     }
@@ -482,9 +548,10 @@ class WifiRemote private constructor(private val socket: Socket, private val inp
         private const val SETTLE_MS = 200L
         private const val ECHO_MS = 2_000L
 
-        // Odpowiedzi na pytania, klawisze, tekst, głos, zasilanie i głośność.
+        // Odpowiedzi na pytania, klawisze, tekst, głos, zasilanie, głośność i linki do aplikacji.
         private const val FEATURE_VOICE = 8
-        private const val FEATURES = 1 or 2 or 4 or FEATURE_VOICE or 32 or 64
+        private const val FEATURE_APP_LINK = 512
+        private const val FEATURES = 1 or 2 or 4 or FEATURE_VOICE or 32 or 64 or FEATURE_APP_LINK
         private const val CONFIGURE = 1
         private const val SET_ACTIVE = 2
         private const val ERROR = 3
@@ -499,6 +566,7 @@ class WifiRemote private constructor(private val socket: Socket, private val inp
         private const val VOICE_END = 32
         private const val START = 40
         private const val VOLUME = 50
+        private const val APP_LINK = 90
 
         /**
          * @param pin wynik [WifiPairing.finish] dla tego TV

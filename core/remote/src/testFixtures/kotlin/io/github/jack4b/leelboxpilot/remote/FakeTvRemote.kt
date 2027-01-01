@@ -45,6 +45,17 @@ class FakeTvRemote(private val key: AdbKey = AdbKey.generate()) : Closeable {
     fun forgetPhones() = trusted.clear()
     fun dropClient() = client?.close()
     fun endVoiceFromTv(sessionId: Int) { client?.send { bytes(31, proto { int(1, sessionId) }) } }
+    fun requestVoiceFromTv(sessionId: Int, vararg packages: String) {
+        client?.send { message(30) { int(1, sessionId); packages.forEach { string(2, it) } } }
+    }
+    fun setActiveApp(packageName: String, fieldValue: String? = null) {
+        client?.send {
+            message(20) {
+                message(1) { int(1, 5); string(12, packageName) }
+                if (fieldValue != null) message(2) { int(1, 10); string(2, fieldValue); string(6, "Szukaj") }
+            }
+        }
+    }
 
     private fun server(accepts: (RSAPublicKey) -> Boolean, handle: (SSLSocket) -> Unit): ServerSocket {
         val anyone = object : X509TrustManager {
@@ -144,6 +155,7 @@ class FakeTvRemote(private val key: AdbKey = AdbKey.generate()) : Closeable {
                 events += "voice_payload ${samples.size}"
             }
             m.message(32)?.let { v -> events += "voice_end ${v.int(1)}" }
+            m.message(90)?.let { l -> events += "app_link ${l.string(1)}" }
         }
     }
 

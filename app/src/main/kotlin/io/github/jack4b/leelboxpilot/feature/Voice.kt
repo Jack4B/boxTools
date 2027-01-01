@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -95,13 +96,27 @@ import kotlin.math.min
 import kotlin.math.sqrt
 import io.github.jack4b.leelboxpilot.design.R as Icons
 
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.jack4b.leelboxpilot.TvPlayers
+import io.github.jack4b.leelboxpilot.remote.VoiceRequest
+import kotlinx.coroutines.flow.MutableStateFlow
+
 private const val MAX_VOICE_MS = 15_000L
 private const val SEARCH_SETTLE_MS = 700L
 
 sealed interface VoiceStatus {
     data object Idle : VoiceStatus
-    data object Connecting : VoiceStatus
-    data class Listening(val level: Float = 0f, val seconds: Int = 0) : VoiceStatus
+    /** Aplikacja na TV (np. TiviMate, YouTube, Spotify) poprosiła o mikrofon, a telefon nie ma jeszcze zgody RECORD_AUDIO. */
+    data class Requested(val appName: String? = null) : VoiceStatus
+    data class Connecting(val appName: String? = null) : VoiceStatus
+    data class Listening(
+        val level: Float = 0f,
+        val seconds: Int = 0,
+        val appName: String? = null,
+        val fromTv: Boolean = false,
+    ) : VoiceStatus
 }
 
 class VoiceController(
@@ -110,10 +125,14 @@ class VoiceController(
     val start: () -> Unit,
     val finish: () -> Unit,
     val cancel: () -> Unit,
+    val acceptPermission: () -> Unit = {},
 ) {
     val status: VoiceStatus get() = statusState.value
     val isActive: Boolean get() = activeState.value
 }
+
+/** Wspólny kontroler głosu udostępniany na poziomie całej aplikacji (obsługuje też prośby z TiviMate / YouTube / Spotify). */
+val LocalVoiceController = staticCompositionLocalOf<VoiceController?> { null }
 
 /**
  * Znormalizowany poziom głośności (0..1) z próbek PCM 16-bit LE.
@@ -168,25 +187,50 @@ fun rememberSpeechLauncher(onText: (String) -> Unit): () -> Unit {
 
 /**
  * Hybrydowe sterowanie głosowe:
- * 1. Wi-Fi z `FEATURE_VOICE` i zgodą `RECORD_AUDIO`: strumień PCM 16 kHz mono (100 ms) po lokalnym TLS prosto do TV.
- * 2. Fallback (BT, ADB, brak wsparcia na TV, brak odpowiedzi `RemoteVoiceBegin` albo odmowa zgody):
- *    systemowe `RecognizerIntent`, a następnie ADB `GLOBAL_SEARCH` albo `Keys.SEARCH` + wpisanie tekstu i zatwierdzenie.
+ * 1. Automatyczne przyjmowanie próśb o mikrofon z aplikacji na TV (TiviMate, YouTube, SmartTube, Spotify itd.)
+ *    gdy aplikacja jest na pierwszym planie — działa jak fizyczny pilot z mikrofonem.
+ * 2. Ręczne wywołanie z pilota po Wi-Fi (PCM 16 kHz mono w paczkach 100 ms po lokalnym TLS).
+ * 3. Fallback (BT, ADB, brak wsparcia na TV, odmowa zgody): systemowe `RecognizerIntent`, które przy otwartym polu
+ *    tekstowym na TV wpisuje tekst wprost do niego, a poza tym wywołuje `GLOBAL_SEARCH` albo `Keys.SEARCH` + wpisanie.
  */
 @Composable
 fun rememberVoiceController(): VoiceController {
     val graph = LocalGraph.current
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
     val statusState = remember { mutableStateOf<VoiceStatus>(VoiceStatus.Idle) }
     val activeState = remember { derivedStateOf { statusState.value !is VoiceStatus.Idle } }
     var job by remember { mutableStateOf<Job?>(null) }
     var currentSession by remember { mutableStateOf<VoiceSession?>(null) }
+    var pendingTvRequest by remember { mutableStateOf<VoiceRequest?>(null) }
+    var pendingTvAppName by remember { mutableStateOf<String?>(null) }
     var stopSignal by remember { mutableStateOf<AtomicBoolean?>(null) }
     var cancelSignal by remember { mutableStateOf<AtomicBoolean?>(null) }
+
+    var resumed by remember(lifecycleOwner) {
+        mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
+    }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { resumed = true }
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { resumed = false }
+
+    val wifiState by graph.wifi.state.collectAsStateWithLifecycle()
+    val wifiRemote = (wifiState as? WifiState.Connected)?.remote
+    val emptyRequest = remember { MutableStateFlow<VoiceRequest?>(null) }
+    val tvRequest by remember(wifiRemote) { wifiRemote?.voiceRequest ?: emptyRequest }.collectAsStateWithLifecycle()
+    val labels by graph.labels.names.collectAsStateWithLifecycle()
 
     val sendSearchText: (String) -> Unit = remember(graph) {
         { text ->
             graph.launch {
+                val activeField = (graph.wifi.state.value as? WifiState.Connected)?.remote?.field?.value
+                // Jeśli w TiviMate, YouTube lub Spotify jest już otwarte pole tekstowe, wpisujemy wprost do niego.
+                if (activeField != null) {
+                    graph.input.newField()
+                    graph.input.paste(text)
+                    graph.input.click(Keys.ENTER)
+                    return@launch
+                }
                 val link = graph.link.link
                 // Na Android TV klawisz SEARCH otwiera nakładkę głosową bez pola tekstowego,
                 // więc przy połączeniu ADB wysyłamy zapytanie wprost do globalnego wyszukiwania / Asystenta.
@@ -222,45 +266,70 @@ fun rememberVoiceController(): VoiceController {
         }
     }
 
-    /** Przerywa nagrywanie bez dosyłania ogona i zamyka nakładkę głosową na TV klawiszem Wstecz. */
+    /**
+     * Przerywa nagrywanie bez dosyłania ogona.
+     * - Dla nieprzyjętej prośby z TV: ukrywa tylko lokalnie, nie psując fizycznego pilota.
+     * - Dla sesji rozpoczętej przez aplikację na TV (np. TiviMate): kończy strumień bez wysyłania Wstecz.
+     * - Dla sesji otwartej przyciskiem z telefonu: zamyka też nakładkę na TV klawiszem Wstecz.
+     */
     fun cancel() {
+        val pending = pendingTvRequest
+        if (statusState.value is VoiceStatus.Requested && pending != null) {
+            pendingTvRequest = null
+            pendingTvAppName = null
+            activeWifiVoice()?.dismissVoiceRequest(pending.sessionId)
+            statusState.value = VoiceStatus.Idle
+            return
+        }
         if (statusState.value is VoiceStatus.Idle && job == null) return
-        val dismissTv = currentSession != null || statusState.value is VoiceStatus.Connecting
+        val fromTv = currentSession?.initiatedByTv == true || (statusState.value as? VoiceStatus.Listening)?.fromTv == true
+        val dismissTvWithBack = !fromTv && (currentSession != null || statusState.value is VoiceStatus.Connecting)
         cancelSignal?.set(true)
         stopSignal = null
         job?.cancel()
-        if (dismissTv) graph.input.click(Keys.BACK)
+        if (dismissTvWithBack) graph.input.click(Keys.BACK)
     }
 
-    fun startWifiStream(remote: WifiRemote) {
+    fun startWifiStream(remote: WifiRemote, incoming: VoiceRequest? = null, requestedApp: String? = null) {
         job?.cancel()
+        pendingTvRequest = null
+        pendingTvAppName = null
         val finishRequested = AtomicBoolean(false)
         val cancelRequested = AtomicBoolean(false)
         stopSignal = finishRequested
         cancelSignal = cancelRequested
-        statusState.value = VoiceStatus.Connecting
+        statusState.value = VoiceStatus.Connecting(requestedApp)
         var launched: Job? = null
         launched = scope.launch {
             var session: VoiceSession? = null
             try {
                 val sampleRate = pickVoiceSampleRate()
-                session = remote.startVoice(sampleRate = sampleRate)
+                session = if (incoming != null) {
+                    remote.acceptVoice(incoming, sampleRate = sampleRate)
+                } else {
+                    remote.startVoice(sampleRate = sampleRate)
+                }
                 if (session == null) {
                     if (job == launched) statusState.value = VoiceStatus.Idle
-                    graph.message(R.string.voice_fallback_note)
-                    launchSystemSpeech()
+                    if (incoming == null) {
+                        graph.message(R.string.voice_fallback_note)
+                        launchSystemSpeech()
+                    }
                     return@launch
                 }
                 currentSession = session
+                val appName = requestedApp ?: TvPlayers.voiceSourceName(session.packages, remote.app.value, labels)
                 streamMicrophone(session, finishRequested) { level, seconds ->
-                    if (job == launched) statusState.value = VoiceStatus.Listening(level, seconds)
+                    if (job == launched) statusState.value = VoiceStatus.Listening(level, seconds, appName, session.initiatedByTv)
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: SecurityException) {
                 if (job == launched) statusState.value = VoiceStatus.Idle
-                graph.message(R.string.voice_fallback_note)
-                launchSystemSpeech()
+                if (incoming == null) {
+                    graph.message(R.string.voice_fallback_note)
+                    launchSystemSpeech()
+                }
             } catch (e: IOException) {
                 graph.report(e)
             } catch (_: IllegalStateException) {
@@ -282,12 +351,53 @@ fun rememberVoiceController(): VoiceController {
 
     val requestMic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         val remote = activeWifiVoice()
-        if (granted && remote != null) startWifiStream(remote) else launchSystemSpeech()
+        val pending = pendingTvRequest
+        val appName = pendingTvAppName
+        pendingTvRequest = null
+        pendingTvAppName = null
+        when {
+            pending != null && granted && remote != null -> {
+                if (remote.voiceRequest.value?.sessionId == pending.sessionId) {
+                    startWifiStream(remote, pending, appName)
+                } else {
+                    statusState.value = VoiceStatus.Idle
+                }
+            }
+            pending != null -> {
+                remote?.dismissVoiceRequest(pending.sessionId)
+                statusState.value = VoiceStatus.Idle
+            }
+            granted && remote != null -> startWifiStream(remote)
+            else -> launchSystemSpeech()
+        }
+    }
+
+    // Automatyczna reakcja na prośbę o mikrofon wysłaną przez TiviMate, YouTube, Spotify lub inną aplikację na TV.
+    androidx.compose.runtime.LaunchedEffect(wifiRemote, tvRequest, resumed) {
+        val request = tvRequest
+        if (wifiRemote == null || request == null) {
+            if (statusState.value is VoiceStatus.Requested) {
+                pendingTvRequest = null
+                pendingTvAppName = null
+                statusState.value = VoiceStatus.Idle
+            }
+            return@LaunchedEffect
+        }
+        if (!resumed || !wifiRemote.supportsVoice) return@LaunchedEffect
+        if (statusState.value !is VoiceStatus.Idle && statusState.value !is VoiceStatus.Requested) return@LaunchedEffect
+        val appName = TvPlayers.voiceSourceName(request.packages, wifiRemote.app.value, labels)
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            startWifiStream(wifiRemote, request, appName)
+        } else {
+            pendingTvRequest = request
+            pendingTvAppName = appName
+            statusState.value = VoiceStatus.Requested(appName)
+        }
     }
 
     // Po zablokowaniu ekranu lub przejściu do innej aplikacji mikrofon musi natychmiast przestać nagrywać.
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
-        if (statusState.value !is VoiceStatus.Idle) cancel()
+        if (statusState.value is VoiceStatus.Connecting || statusState.value is VoiceStatus.Listening) cancel()
     }
 
     DisposableEffect(Unit) {
@@ -301,21 +411,31 @@ fun rememberVoiceController(): VoiceController {
 
     val start: () -> Unit = {
         val remote = activeWifiVoice()
+        val currentStatus = statusState.value
         when {
-            statusState.value !is VoiceStatus.Idle -> finish()
+            currentStatus is VoiceStatus.Requested -> requestMic.launch(Manifest.permission.RECORD_AUDIO)
+            currentStatus !is VoiceStatus.Idle -> finish()
             remote == null -> launchSystemSpeech()
-            ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED ->
-                startWifiStream(remote)
+            ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED -> {
+                val waiting = remote.voiceRequest.value
+                val appName = waiting?.let { TvPlayers.voiceSourceName(it.packages, remote.app.value, labels) }
+                startWifiStream(remote, waiting, appName)
+            }
             else -> requestMic.launch(Manifest.permission.RECORD_AUDIO)
         }
+    }
+
+    val acceptPermission: () -> Unit = {
+        requestMic.launch(Manifest.permission.RECORD_AUDIO)
     }
 
     val latestStart by rememberUpdatedState(start)
     val latestFinish by rememberUpdatedState(::finish)
     val latestCancel by rememberUpdatedState(::cancel)
+    val latestAccept by rememberUpdatedState(acceptPermission)
 
     return remember(statusState, activeState) {
-        VoiceController(statusState, activeState, { latestStart() }, { latestFinish() }, { latestCancel() })
+        VoiceController(statusState, activeState, { latestStart() }, { latestFinish() }, { latestCancel() }, { latestAccept() })
     }
 }
 
@@ -423,13 +543,69 @@ fun VoiceSheet(voice: VoiceController) {
     val status = voice.status
     if (status is VoiceStatus.Idle) return
     PilotSheet(onDismiss = voice.cancel, title = t(R.string.key_voice)) {
-        VoiceSheetContent(status, voice.finish, voice.cancel)
+        VoiceSheetContent(status, voice.finish, voice.cancel, voice.acceptPermission)
     }
 }
 
 @Composable
-fun VoiceSheetContent(status: VoiceStatus, onDone: () -> Unit, onCancel: () -> Unit) {
+fun VoiceSheetContent(
+    status: VoiceStatus,
+    onDone: () -> Unit,
+    onCancel: () -> Unit,
+    onAllowMic: () -> Unit = {},
+) {
+    if (status is VoiceStatus.Requested) {
+        Column(
+            Modifier.fillMaxWidth().padding(bottom = 8.dp),
+            Arrangement.spacedBy(16.dp),
+            Alignment.CenterHorizontally,
+        ) {
+            Row(
+                Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
+                Arrangement.spacedBy(12.dp),
+                Alignment.CenterVertically,
+            ) {
+                Box(
+                    Modifier.size(44.dp).clip(CircleShape).background(PilotColors.primaryContainer),
+                    Alignment.Center,
+                ) {
+                    PilotIcon(Icons.drawable.ic_mic, null, Modifier.size(24.dp), PilotColors.onPrimaryContainer)
+                }
+                Text(
+                    status.appName?.let { t(R.string.voice_tv_requested_app, it) } ?: t(R.string.voice_tv_requested),
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Text(
+                t(R.string.voice_tv_requested_text),
+                style = MaterialTheme.typography.bodyMedium,
+                color = PilotColors.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+            Text(
+                t(R.string.voice_privacy_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = PilotColors.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+            Row(
+                Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min),
+                Arrangement.spacedBy(8.dp),
+            ) {
+                PillButton(t(R.string.cancel), onCancel, Modifier.weight(1f).fillMaxHeight())
+                PillButton(t(R.string.voice_allow_mic), onAllowMic, Modifier.weight(1.3f).fillMaxHeight(), Icons.drawable.ic_mic, primary = true)
+            }
+        }
+        return
+    }
     val listening = status as? VoiceStatus.Listening
+    val appName = when (status) {
+        is VoiceStatus.Listening -> status.appName
+        is VoiceStatus.Connecting -> status.appName
+        else -> null
+    }
     val level by animateFloatAsState(listening?.level ?: 0.08f, label = "poziom")
     val factors = remember { listOf(0.35f, 0.65f, 0.9f, 1f, 0.85f, 0.6f, 0.35f) }
     Column(
@@ -485,7 +661,7 @@ fun VoiceSheetContent(status: VoiceStatus, onDone: () -> Unit, onCancel: () -> U
         }
         Column(verticalArrangement = Arrangement.spacedBy(4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
-                t(R.string.voice_wifi_badge),
+                appName?.let { t(R.string.voice_wifi_badge_app, it) } ?: t(R.string.voice_wifi_badge),
                 style = Mono,
                 color = PilotColors.primary,
                 textAlign = TextAlign.Center,
@@ -497,9 +673,12 @@ fun VoiceSheetContent(status: VoiceStatus, onDone: () -> Unit, onCancel: () -> U
                 textAlign = TextAlign.Center,
             )
         }
-        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-            PillButton(t(R.string.cancel), onCancel, Modifier.weight(1f))
-            PillButton(t(R.string.voice_stop), onDone, Modifier.weight(1.2f), Icons.drawable.ic_check, enabled = listening != null, primary = true)
+        Row(
+            Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min),
+            Arrangement.spacedBy(8.dp),
+        ) {
+            PillButton(t(R.string.cancel), onCancel, Modifier.weight(1f).fillMaxHeight())
+            PillButton(t(R.string.voice_stop), onDone, Modifier.weight(1.2f).fillMaxHeight(), Icons.drawable.ic_check, enabled = listening != null, primary = true)
         }
     }
 }

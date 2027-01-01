@@ -26,7 +26,7 @@ Kanapilot nie zbiera i nie wysyła żadnych danych. Nie ma konta, reklam, statys
 | Instalowanie aplikacji, aktualizacja bez pytania, start po restarcie | aktualizacja tej aplikacji, gdy ją włączysz |
 | Shizuku | funkcje Shizuku, gdy je włączysz i zatwierdzisz |
 | Urządzenia w pobliżu (Bluetooth) | pilot Bluetooth, gdy go wybierzesz |
-| Mikrofon | sterowanie głosowe po Wi-Fi: dźwięk (PCM 16 kHz mono) leci po TLS wyłącznie do sparowanego TV i nigdzie się nie zapisuje. Bez tej zgody lub po BT/ADB używane jest systemowe dyktowanie telefonu |
+| Mikrofon | sterowanie głosowe po Wi-Fi (także gdy aplikacja na TV, np. TiviMate lub YouTube, poprosi o mikrofon, gdy Kanapilot jest otwarty na ekranie): dźwięk (PCM 16 kHz mono) leci po TLS wyłącznie do sparowanego TV, nigdy nie nagrywa w tle i nigdzie się nie zapisuje. Bez tej zgody lub po BT/ADB używane jest systemowe dyktowanie telefonu |
 | Wibracje | reakcja klawiszy pilota |
 
 Każda kompilacja sprawdza tę listę (`./gradlew :app:checkPrivacy`). Nowe uprawnienie, dostępny z zewnątrz komponent albo biblioteka spoza listy przerywa budowanie.
@@ -39,7 +39,7 @@ Kanapilot collects and sends no data. There is no account, advertising, analytic
 - **Updates** are the only exception and are off by default. Once on, the app asks GitHub for the latest release once a day and downloads it. "Check now" does the same once. GitHub then sees your IP address, as with any website, but gets no phone model or identifier. The app rejects certificates of other servers.
 - **Shizuku** is off by default. It installs updates, runs commands you type in the phone terminal and turns off battery saving.
 - **The Wi-Fi and Bluetooth remote** connects only to the TV you choose. The app does not scan for Bluetooth devices and has no permission to. It remembers the address, name and key hash of the paired TV.
-- **Voice control** asks for the microphone only when you tap the mic button over Wi-Fi. Audio (16 kHz mono PCM) goes straight to the paired TV over local TLS and is never saved. Without the permission, or over Bluetooth/ADB, the app opens the phone's system speech recognizer and sends only the recognized text.
+- **Voice control** asks for the microphone only when you tap the mic button over Wi-Fi or when a TV app (such as TiviMate, YouTube, or Spotify) requests voice input while Kanapilot is open in the foreground. Audio (16 kHz mono PCM) goes straight to the paired TV over local TLS, never records in the background, and is never saved. Without the permission, or over Bluetooth/ADB, the app opens the phone's system speech recognizer and sends only the recognized text.
 - **Gallery photos & videos on TV**: the app uses Android's built-in Photo Picker or the system Share sheet, requiring no broad storage or media permissions. Selected files are served only while playing via a temporary local LAN-only HTTP server with a random per-session token (non-LAN peers are rejected) that closes immediately when playback stops.
 - **The TV key** (ADB and Wi-Fi) is created on the phone, encrypted with a key from Android Keystore and excluded from backups.
 - **The guard on the box** is optional. It connects only to the TV itself (127.0.0.1). Its ADB key stays on the TV and is removed with the app.

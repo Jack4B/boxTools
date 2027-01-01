@@ -198,4 +198,71 @@ class RemoteTest {
             }
         }
     }
+
+    @Test fun `aplikacja na tv sama prosi o mikrofon np tivimate youtube spotify`() = runBlocking {
+        val repeated = ProtoMessage.parse(proto { string(2, "ar.tvplayer.tv"); string(2, "com.google.android.katniss") })
+        assertEquals(listOf("ar.tvplayer.tv", "com.google.android.katniss"), repeated.strings(2))
+
+        FakeTvRemote().use { tv ->
+            WifiRemote.connect(HOST, key, tv.pairPhone(), port = tv.port).use { r ->
+                tv.requestVoiceFromTv(42, "ar.tvplayer.tv")
+                val req = withTimeout(5_000) { r.voiceRequest.first { it != null } }!!
+                assertEquals(42, req.sessionId)
+                assertEquals(listOf("ar.tvplayer.tv"), req.packages)
+
+                val session = r.acceptVoice(req)!!
+                assertNull("przyjęcie czyści oczekującą prośbę", r.voiceRequest.value)
+                assertTrue(session.initiatedByTv)
+                assertEquals(listOf("ar.tvplayer.tv"), session.packages)
+                assertTrue(session.send(ByteArray(3_200) { 7 }))
+                session.finish()
+                until { "voice_end 42" in tv.events }
+                // Bez wysyłania KEYCODE_SEARCH — sesję rozpoczęło samo TV.
+                assertEquals(
+                    listOf("voice_begin 42 16000/16/2", "voice_payload 3200", "voice_end 42"),
+                    tv.events.filterNot { it.startsWith("pair ") },
+                )
+            }
+        }
+    }
+
+    @Test fun `odrzucenie i wygasniecie prosby o mikrofon oraz ponowne uzycie w startVoice`() = runBlocking {
+        FakeTvRemote().use { tv ->
+            WifiRemote.connect(HOST, key, tv.pairPhone(), port = tv.port).use { r ->
+                // 1. TV przerywa prośbę zanim telefon ją przyjmie.
+                tv.requestVoiceFromTv(50, "com.google.android.youtube.tv")
+                withTimeout(5_000) { r.voiceRequest.first { it?.sessionId == 50 } }
+                tv.endVoiceFromTv(50)
+                withTimeout(5_000) { r.voiceRequest.first { it == null } }
+
+                // 2. Lokalna odmowa nie zamyka sesji na TV (fizyczny pilot działa dalej).
+                tv.requestVoiceFromTv(51, "com.spotify.tv.android")
+                withTimeout(5_000) { r.voiceRequest.first { it?.sessionId == 51 } }
+                r.dismissVoiceRequest(51)
+                assertNull(r.voiceRequest.value)
+                delay(50)
+                assertTrue(tv.events.none { it == "voice_end 51" })
+
+                // 3. Kliknięcie mikrofonu w aplikacji przy już oczekującej prośbie TV przejmuje ją bez ponownego KEYCODE_SEARCH.
+                tv.requestVoiceFromTv(52, "ar.tvplayer.tv")
+                withTimeout(5_000) { r.voiceRequest.first { it?.sessionId == 52 } }
+                val reused = r.startVoice(timeoutMs = 1_000)!!
+                assertEquals(52, reused.sessionId)
+                assertTrue(reused.initiatedByTv)
+                reused.finish()
+                until { "voice_end 52" in tv.events }
+                assertTrue(tv.events.none { it.startsWith("key 84 ") })
+            }
+        }
+    }
+
+    @Test fun `otwieranie linku w aplikacji na tv przez wifi bez adb`() = runBlocking {
+        FakeTvRemote().use { tv ->
+            WifiRemote.connect(HOST, key, tv.pairPhone(), port = tv.port).use { r ->
+                assertTrue(r.supportsAppLinks)
+                r.openLink("https://youtu.be/dQw4w9WgXcQ")
+                until { "app_link https://youtu.be/dQw4w9WgXcQ" in tv.events }
+            }
+        }
+    }
 }

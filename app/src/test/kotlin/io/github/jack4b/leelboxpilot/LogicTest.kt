@@ -204,4 +204,51 @@ class LogicTest {
         val paused = playing.copy(playerState = io.github.jack4b.leelboxpilot.remote.CastPlayerState.PAUSED)
         assertEquals(10.0, paused.estimatedPositionSec(now + 5_000_000_000L), 0.01)
     }
+
+    @Test fun `rozpoznawanie playerow TV zrodla glosu i udostepnianych linkow`() {
+        assertEquals(TvPlayerInfo("TiviMate", TvPlayerKind.LIVE_TV), TvPlayers.recognize("ar.tvplayer.tv"))
+        assertEquals(TvPlayerInfo("Televizo", TvPlayerKind.LIVE_TV), TvPlayers.recognize("com.televizo.tv"))
+        assertEquals(TvPlayerInfo("Spotify", TvPlayerKind.MUSIC), TvPlayers.recognize("com.spotify.tv.android"))
+        assertEquals(TvPlayerInfo("YouTube", TvPlayerKind.VIDEO), TvPlayers.recognize("com.google.android.youtube.tv"))
+        assertEquals(TvPlayerInfo("SmartTube", TvPlayerKind.VIDEO), TvPlayers.recognize("com.teamsmart.videomanager.tv"))
+        assertEquals(TvPlayerInfo("Kodi", TvPlayerKind.VIDEO), TvPlayers.recognize("org.xbmc.kodi"))
+        assertNull(TvPlayers.recognize("com.example.unknown"))
+
+        // Gdy TiviMate wywołuje systemowy rozpoznawacz (katniss), bierzemy nazwę aktywnego playera.
+        assertEquals(
+            "TiviMate",
+            TvPlayers.voiceSourceName(listOf("com.google.android.katniss"), activeApp = "ar.tvplayer.tv"),
+        )
+        assertEquals(
+            "Spotify",
+            TvPlayers.voiceSourceName(listOf("com.spotify.tv.android"), activeApp = "com.google.android.tvlauncher"),
+        )
+        assertEquals(
+            "Mój Player",
+            TvPlayers.voiceSourceName(listOf("com.google.android.katniss"), activeApp = "com.custom.player", labels = mapOf("com.custom.player" to "Mój Player")),
+        )
+
+        // Wyciąganie bezpiecznych linków z Android Share (YouTube, Spotify, Twitch, bezpośredni strumień).
+        assertEquals(
+            MediaLink("https://youtu.be/dQw4w9WgXcQ", "YouTube"),
+            TvPlayers.extractMediaUrl("Super utwór https://youtu.be/dQw4w9WgXcQ!"),
+        )
+        assertEquals(
+            MediaLink("https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT", "Spotify"),
+            TvPlayers.extractMediaUrl("Posłuchaj tego: https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT."),
+        )
+        assertEquals(
+            MediaLink("https://music.youtube.com/watch?v=abc123", "YouTube Music"),
+            TvPlayers.extractMediaUrl("https://music.youtube.com/watch?v=abc123"),
+        )
+        assertEquals(
+            MediaLink("https://cdn.example.com/live/stream.m3u8", null),
+            TvPlayers.extractMediaUrl("https://cdn.example.com/live/stream.m3u8"),
+        )
+        // Zwykły tekst, przypadkowe strony i niebezpieczne schematy nie są uruchamiane jako linki.
+        assertNull(TvPlayers.extractMediaUrl("Haslo123!"))
+        assertNull(TvPlayers.extractMediaUrl("https://example.com/artykul"))
+        assertNull(TvPlayers.extractMediaUrl("file:///etc/passwd"))
+        assertNull(TvPlayers.extractMediaUrl("javascript:alert(1)"))
+    }
 }

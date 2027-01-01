@@ -2,6 +2,19 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), wersje: [SemVer](https://semver.org/lang/pl/).
 
+## [1.6.2]
+
+### Dodano
+- Automatyczna obsługa wyszukiwania głosowego wywoływanego z aplikacji na TV (**TiviMate**, **YouTube**, **SmartTube**, **Spotify**, **Netflix**, **Plex**, **Kodi** i innych): gdy na ekranie TV klikniesz „Szukaj” lub mikrofon, a Kanapilot jest otwarty na telefonie, mikrofon włącza się od razu jak w fizycznym pilocie (z nazwą aplikacji w arkuszu; bez nagrywania w tle i bez przerywania fizycznego pilota przy anulowaniu).
+- Kontekstowe sterowanie aktywnym odtwarzaczem na ekranie Pilota: dla aplikacji TV na żywo / IPTV (TiviMate, Televizo, OTT Navigator, Sparkle TV, CANAL+, Polsat Box Go, Pilot WP) pojawia się pasek `CH−` / `EPG` / `CH+`, dla muzyki (Spotify, YouTube Music, TIDAL, Deezer) `Poprzedni` / `Stop` / `Następny`, a dla odtwarzaczy wideo (YouTube, SmartTube, Netflix, Plex, Kodi, VLC, Stremio, Disney+, Max) sterowanie odcinkami i napisami.
+- Pasek „Pole tekstowe na TV” w trybie D-pada i touchpada, gdy aplikacja na TV otwiera wyszukiwarkę lub logowanie — jednym stuknięciem przełącza na klawiaturę albo dyktuje głosowo prosto w to pole.
+- Bezpośrednie otwieranie udostępnionych linków (**YouTube**, **Spotify**, **Twitch**, **Netflix**, **Plex**, strumienie `.m3u8`/`.mp4` itd.) na TV przez systemowe „Udostępnij → Kanapilot” oraz skróty linków w pilocie — działa także po samym Wi-Fi (`RemoteAppLinkLaunchRequest`), bez ADB.
+- Nowe klawisze w sekcji „Więcej klawiszy”, skrótach i makrach: zmiana kanału (`CH−`/`CH+`), napisy (`CAPTIONS`), ścieżka audio (`AUDIO_TRACK`) oraz ostatni kanał (`LAST_CHANNEL`).
+
+### Zmieniono
+- W trybie dyktowania głosowego telefonu, jeśli na TV jest już aktywne pole tekstowe (np. wyszukiwarka TiviMate lub Spotify), tekst trafia bezpośrednio do tego pola zamiast opuszczać aplikację na rzecz globalnego wyszukiwania.
+- Skróty klawiszowe i skróty linków w pilocie działają teraz także bez aktywnego połączenia ADB.
+
 ## [1.6.1]
 
 ### Dodano

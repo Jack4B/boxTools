@@ -27,18 +27,22 @@ class ProtoWriter {
 fun proto(body: ProtoWriter.() -> Unit): ByteArray = ProtoWriter().apply(body).toByteArray()
 
 /** Odczytana wiadomość. Nieznane pola zostają pominięte, więc nowsza usługa na TV nie przeszkadza. */
-class ProtoMessage private constructor(private val numbers: Map<Int, Long>, private val blobs: Map<Int, ByteArray>) {
+class ProtoMessage private constructor(
+    private val numbers: Map<Int, Long>,
+    private val blobs: Map<Int, List<ByteArray>>,
+) {
     operator fun contains(field: Int) = field in numbers || field in blobs
     fun int(field: Int): Int = numbers[field]?.toInt() ?: 0
-    fun bytes(field: Int): ByteArray? = blobs[field]
-    fun string(field: Int): String = blobs[field]?.decodeToString().orEmpty()
-    fun message(field: Int): ProtoMessage? = blobs[field]?.let(::parse)
+    fun bytes(field: Int): ByteArray? = blobs[field]?.lastOrNull()
+    fun string(field: Int): String = bytes(field)?.decodeToString().orEmpty()
+    fun strings(field: Int): List<String> = blobs[field]?.map(ByteArray::decodeToString).orEmpty()
+    fun message(field: Int): ProtoMessage? = bytes(field)?.let(::parse)
 
     companion object {
         /** @throws RemoteProtocolException gdy dane są uszkodzone */
         fun parse(data: ByteArray): ProtoMessage {
             val numbers = HashMap<Int, Long>()
-            val blobs = HashMap<Int, ByteArray>()
+            val blobs = HashMap<Int, MutableList<ByteArray>>()
             val input = data.inputStream()
             try {
                 while (input.available() > 0) {
@@ -47,7 +51,10 @@ class ProtoMessage private constructor(private val numbers: Map<Int, Long>, priv
                     when ((tag and 7).toInt()) {
                         0 -> numbers[field] = input.varint()
                         1 -> input.exactly(8)
-                        2 -> blobs[field] = input.varint().let { if (it in 0..data.size) input.exactly(it.toInt()) else throw EOFException() }
+                        2 -> {
+                            val bytes = input.varint().let { if (it in 0..data.size) input.exactly(it.toInt()) else throw EOFException() }
+                            blobs.getOrPut(field) { ArrayList(1) }.add(bytes)
+                        }
                         5 -> input.exactly(4)
                         else -> throw RemoteProtocolException("Nieznany typ pola")
                     }
