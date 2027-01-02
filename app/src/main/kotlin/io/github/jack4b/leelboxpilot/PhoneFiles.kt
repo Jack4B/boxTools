@@ -36,7 +36,22 @@ class PhoneFiles(private val context: Context) {
     }
 
     /** Opis zdjęcia albo filmu z galerii telefonu; null, gdy adres jest nieobsługiwany lub pochodzi z naszej aplikacji. */
-    fun describeMedia(uri: Uri): CastMediaItem? = MediaCastManager.describeMedia(resolver, uri)
+    suspend fun describeMedia(uri: Uri): CastMediaItem? = runInterruptible(Dispatchers.IO) { MediaCastManager.describeMedia(resolver, uri) }
+
+    /**
+     * Prawo do pliku z „Udostępnij” i z okna wyboru znika razem z oknem aplikacji, a pokaz zdjęć trwa dalej w tle.
+     * Nadanie go samemu sobie działa do [release] albo ponownego uruchomienia telefonu.
+     */
+    fun hold(uri: Uri) = try {
+        context.grantUriPermission(context.packageName, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    } catch (_: RuntimeException) {
+        // Dostawca plików na to nie pozwala. Zostaje prawo okna aplikacji.
+    }
+
+    fun release(uri: Uri) = try {
+        context.revokeUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    } catch (_: RuntimeException) {
+    }
 
     fun open(uri: Uri): InputStream = resolver.openInputStream(uri) ?: throw IOException("Nie można otworzyć pliku")
     fun write(uri: Uri): OutputStream = resolver.openOutputStream(uri, "wt") ?: throw IOException("Nie można zapisać pliku")

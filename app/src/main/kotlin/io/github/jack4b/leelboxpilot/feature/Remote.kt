@@ -64,6 +64,7 @@ import io.github.jack4b.leelboxpilot.R
 import io.github.jack4b.leelboxpilot.data.InputDriver
 import io.github.jack4b.leelboxpilot.data.RemoteInput
 import io.github.jack4b.leelboxpilot.data.RemoteShortcut
+import io.github.jack4b.leelboxpilot.data.LayoutSettings
 import io.github.jack4b.leelboxpilot.data.ShortcutType
 import io.github.jack4b.leelboxpilot.data.WifiState
 import io.github.jack4b.leelboxpilot.design.*
@@ -78,16 +79,20 @@ import io.github.jack4b.leelboxpilot.design.R as Icons
 
 enum class RemoteMode(val label: Int) { DPAD(R.string.mode_dpad), TOUCHPAD(R.string.mode_touchpad), KEYBOARD(R.string.mode_keyboard) }
 
+/** Tryb, od którego zaczyna pilot. */
+val LayoutSettings.startMode: RemoteMode get() = RemoteMode.entries.firstOrNull { it.name == remoteMode } ?: RemoteMode.DPAD
+
 @Composable
 fun RemoteScreen(navigator: Navigator, typed: String?, onTypedConsumed: () -> Unit) {
     val graph = LocalGraph.current
     val link = rememberLink()
-    var mode by rememberSaveable { mutableStateOf(RemoteMode.DPAD) }
+    val settings by graph.appSettings.collectAsStateWithLifecycle()
+    val layout = settings?.layout ?: LayoutSettings()
+    var mode by rememberSaveable { mutableStateOf(layout.startMode) }
     var preview by rememberSaveable { mutableStateOf(false) }
     if (typed != null && mode != RemoteMode.KEYBOARD) mode = RemoteMode.KEYBOARD
     val remote = rememberRemote()
     val enabled = remote != null
-    val settings by graph.appSettings.collectAsStateWithLifecycle()
     val input = graph.input
     val sharedVoice = LocalVoiceController.current
     val voice = sharedVoice ?: rememberVoiceController()
@@ -117,8 +122,8 @@ fun RemoteScreen(navigator: Navigator, typed: String?, onTypedConsumed: () -> Un
 
     // Pilot leży na stole, a palec wraca do niego co chwilę: ekran nie powinien gasnąć od razu.
     val view = LocalView.current
-    DisposableEffect(enabled) {
-        view.keepScreenOn = enabled
+    DisposableEffect(enabled, layout.keepScreenOn) {
+        view.keepScreenOn = enabled && layout.keepScreenOn
         onDispose { view.keepScreenOn = false }
     }
 
@@ -169,7 +174,8 @@ fun RemoteScreen(navigator: Navigator, typed: String?, onTypedConsumed: () -> Un
                     enabled = enabled,
                     adb = link != null,
                     wifiLinks = wifiRemote?.supportsAppLinks == true,
-                    activePlayer = activePlayer,
+                    activePlayer = activePlayer.takeIf { layout.playerKeys },
+                    layout = layout,
                     driver = remote?.driver,
                     room = room,
                     wide = wide,
@@ -338,6 +344,7 @@ private fun DpadPanel(
     adb: Boolean,
     wifiLinks: Boolean,
     activePlayer: TvPlayerInfo?,
+    layout: LayoutSettings,
     driver: InputDriver?,
     room: Dp,
     wide: Boolean,
@@ -362,8 +369,8 @@ private fun DpadPanel(
     if (enabled && activePlayer != null) {
         PlayerControlsBar(activePlayer, input, driver, enabled)
     }
-    ShortcutGrid(enabled, adb, wifiLinks)
-    var more by rememberSaveable { mutableStateOf(false) }
+    if (layout.shortcuts) ShortcutGrid(enabled, adb, wifiLinks)
+    var more by rememberSaveable { mutableStateOf(layout.moreKeys) }
     PillButton(t(if (more) R.string.fewer_keys else R.string.more_keys), { more = !more }, Modifier.fillMaxWidth())
     if (more) {
         KeyRow(input, driver, Triple(Icons.drawable.ic_skip_previous, R.string.key_previous, Keys.PREVIOUS), Triple(Icons.drawable.ic_stop, R.string.key_stop, Keys.STOP), Triple(Icons.drawable.ic_skip_next, R.string.key_next, Keys.NEXT))

@@ -1,6 +1,9 @@
 package com.example.probe;
 
 import android.app.Activity;
+import android.media.MediaMetadata;
+import android.media.session.MediaSession;
+import android.media.session.PlaybackState;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.text.Editable;
@@ -16,10 +19,14 @@ import android.widget.EditText;
 
 public class Main extends Activity {
     private static final String TAG = "Probe";
+    private MediaSession media;
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        if (getIntent().getBooleanExtra("media", false)) {
+            play();
+        }
         if (getIntent().getBooleanExtra("button", false)) {
             showButton();
             return;
@@ -82,6 +89,29 @@ public class Main extends Activity {
             @Override public void onTextChanged(CharSequence s, int start, int before, int count) { }
             @Override public void afterTextChanged(Editable s) { Log.i(TAG, "TEXT[" + s + "]"); }
         });
+    }
+
+    /** Odtwarzacz w dziesiątej minucie godzinnego programu, który ostatni raz podał pozycję pięć sekund temu. */
+    private void play() {
+        media = new MediaSession(this, TAG);
+        media.setMetadata(new MediaMetadata.Builder()
+                .putString(MediaMetadata.METADATA_KEY_TITLE, "Kanał 1")
+                .putString(MediaMetadata.METADATA_KEY_ARTIST, "Wiadomości, wydanie główne")
+                .putLong(MediaMetadata.METADATA_KEY_DURATION, 3_600_000)
+                .build());
+        media.setPlaybackState(new PlaybackState.Builder()
+                .setActions(PlaybackState.ACTION_PLAY_PAUSE)
+                .setState(PlaybackState.STATE_PLAYING, 600_000, 1f, SystemClock.elapsedRealtime() - 5_000)
+                .build());
+        media.setActive(true);
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (media != null) {
+            media.release();
+        }
+        super.onDestroy();
     }
 
     private void showButton() {

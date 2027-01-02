@@ -63,9 +63,30 @@ data class NowPlayingSettings(
     val showGlobalBar: Boolean get() = enabled && (style == NowPlayingStyle.EVERYWHERE || style == NowPlayingStyle.BOTH)
 }
 
+/** Kolor przewodni aplikacji. Nie działa przy kolorach z tapety. */
+enum class AccentColor { TEAL, BLUE, VIOLET, ROSE, ORANGE, GREEN, GRAPHITE }
+
+/** Własny układ aplikacji. Nazwy zakładek, kart i trybów pilota zna tylko warstwa ekranów, więc nieznane trzeba pomijać. */
+data class LayoutSettings(
+    /** Kolejność zakładek na dolnej belce. Brakujące idą na koniec. */
+    val tabOrder: List<String> = emptyList(),
+    val hiddenTabs: Set<String> = emptySet(),
+    val startTab: String? = null,
+    val tabLabels: Boolean = true,
+    /** Karty usunięte z Pulpitu. */
+    val hiddenCards: Set<String> = emptySet(),
+    val remoteMode: String? = null,
+    val moreKeys: Boolean = false,
+    /** Klawisze dopasowane do aplikacji, która działa na TV. */
+    val playerKeys: Boolean = true,
+    val shortcuts: Boolean = true,
+    val keepScreenOn: Boolean = true,
+)
+
 data class AppSettings(
     val theme: ThemeMode = ThemeMode.SYSTEM,
     val dynamicColor: Boolean = false,
+    val accent: AccentColor = AccentColor.TEAL,
     val haptics: Boolean = true,
     val autoConnect: Boolean = true,
     val keepInBackground: Boolean = true,
@@ -91,6 +112,9 @@ data class AppSettings(
     val slideshow: SlideshowSettings = SlideshowSettings(),
     /** Moduł dodatkowy „Teraz odtwarzane” (TiviMate 6+, YouTube, Spotify, Kodi przez ADB MediaSession). */
     val nowPlaying: NowPlayingSettings = NowPlayingSettings(),
+    /** Czy mikrofon włącza się sam, gdy poprosi o niego aplikacja na TV. */
+    val voiceOnRequest: Boolean = true,
+    val layout: LayoutSettings = LayoutSettings(),
 )
 
 class SettingsStore(private val store: DataStore<Preferences>) {
@@ -98,6 +122,7 @@ class SettingsStore(private val store: DataStore<Preferences>) {
         AppSettings(
             theme = ThemeMode.entries.firstOrNull { it.name == p[THEME] } ?: ThemeMode.SYSTEM,
             dynamicColor = p[DYNAMIC] ?: false,
+            accent = AccentColor.entries.firstOrNull { it.name == p[ACCENT] } ?: AccentColor.TEAL,
             haptics = p[HAPTICS] ?: true,
             autoConnect = p[AUTO_CONNECT] ?: true,
             keepInBackground = p[BACKGROUND] ?: true,
@@ -128,11 +153,30 @@ class SettingsStore(private val store: DataStore<Preferences>) {
                 enabled = p[NOW_PLAYING_ENABLED] ?: false,
                 style = NowPlayingStyle.entries.firstOrNull { it.name == p[NOW_PLAYING_STYLE] } ?: NowPlayingStyle.REMOTE,
             ),
+            voiceOnRequest = p[VOICE_ON_REQUEST] ?: true,
+            layout = p.layout(),
         )
     }
 
     suspend fun setTheme(value: ThemeMode) = store.edit { it[THEME] = value.name }.let {}
     suspend fun setDynamicColor(value: Boolean) = store.edit { it[DYNAMIC] = value }.let {}
+    suspend fun setAccent(value: AccentColor) = store.edit { it[ACCENT] = value.name }.let {}
+    suspend fun setVoiceOnRequest(value: Boolean) = store.edit { it[VOICE_ON_REQUEST] = value }.let {}
+
+    /** Zmiana dotyczy zawsze zapisanego stanu, więc dwa szybkie stuknięcia się nie nadpiszą. */
+    suspend fun updateLayout(change: (LayoutSettings) -> LayoutSettings) = store.edit {
+        val next = change(it.layout())
+        it[TAB_ORDER] = next.tabOrder.joinToString(",")
+        it[HIDDEN_TABS] = next.hiddenTabs
+        if (next.startTab == null) it -= START_TAB else it[START_TAB] = next.startTab
+        it[TAB_LABELS] = next.tabLabels
+        it[HIDDEN_CARDS] = next.hiddenCards
+        if (next.remoteMode == null) it -= REMOTE_MODE else it[REMOTE_MODE] = next.remoteMode
+        it[MORE_KEYS] = next.moreKeys
+        it[PLAYER_KEYS] = next.playerKeys
+        it[REMOTE_SHORTCUTS] = next.shortcuts
+        it[KEEP_SCREEN_ON] = next.keepScreenOn
+    }.let {}
     suspend fun setHaptics(value: Boolean) = store.edit { it[HAPTICS] = value }.let {}
     suspend fun setAutoConnect(value: Boolean) = store.edit { it[AUTO_CONNECT] = value }.let {}
     suspend fun setKeepInBackground(value: Boolean) = store.edit { it[BACKGROUND] = value }.let {}
@@ -173,6 +217,18 @@ class SettingsStore(private val store: DataStore<Preferences>) {
     private companion object {
         val THEME = stringPreferencesKey("theme")
         val DYNAMIC = booleanPreferencesKey("dynamic_color")
+        val ACCENT = stringPreferencesKey("accent")
+        val VOICE_ON_REQUEST = booleanPreferencesKey("voice_on_request")
+        val TAB_ORDER = stringPreferencesKey("tab_order")
+        val HIDDEN_TABS = stringSetPreferencesKey("hidden_tabs")
+        val START_TAB = stringPreferencesKey("start_tab")
+        val TAB_LABELS = booleanPreferencesKey("tab_labels")
+        val HIDDEN_CARDS = stringSetPreferencesKey("hidden_cards")
+        val REMOTE_MODE = stringPreferencesKey("remote_mode")
+        val MORE_KEYS = booleanPreferencesKey("remote_more_keys")
+        val PLAYER_KEYS = booleanPreferencesKey("remote_player_keys")
+        val REMOTE_SHORTCUTS = booleanPreferencesKey("remote_shortcuts")
+        val KEEP_SCREEN_ON = booleanPreferencesKey("remote_keep_screen_on")
         val HAPTICS = booleanPreferencesKey("haptics")
         val AUTO_CONNECT = booleanPreferencesKey("auto_connect")
         val BACKGROUND = booleanPreferencesKey("keep_in_background")
@@ -202,6 +258,19 @@ class SettingsStore(private val store: DataStore<Preferences>) {
 
         /** Wersja 1.1.0 miała jeden moduł i zapisywała go jako przełącznik. */
         val OLD_MODULE = booleanPreferencesKey("leelbox_module")
+
+        fun Preferences.layout() = LayoutSettings(
+            tabOrder = this[TAB_ORDER].orEmpty().split(',').filter(String::isNotEmpty),
+            hiddenTabs = this[HIDDEN_TABS].orEmpty(),
+            startTab = this[START_TAB],
+            tabLabels = this[TAB_LABELS] ?: true,
+            hiddenCards = this[HIDDEN_CARDS].orEmpty(),
+            remoteMode = this[REMOTE_MODE],
+            moreKeys = this[MORE_KEYS] ?: false,
+            playerKeys = this[PLAYER_KEYS] ?: true,
+            shortcuts = this[REMOTE_SHORTCUTS] ?: true,
+            keepScreenOn = this[KEEP_SCREEN_ON] ?: true,
+        )
 
         fun Preferences.modules(): Set<String> = this[MODULES] ?: if (this[OLD_MODULE] == true) setOf("leelbox_l1") else emptySet()
     }

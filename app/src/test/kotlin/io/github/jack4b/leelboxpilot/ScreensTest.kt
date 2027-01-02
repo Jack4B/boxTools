@@ -1,5 +1,11 @@
 package io.github.jack4b.leelboxpilot
 
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.isToggleable
+import io.github.jack4b.leelboxpilot.ui.visibleTabs
+import io.github.jack4b.leelboxpilot.ui.orderedTabs
+import io.github.jack4b.leelboxpilot.ui.Tab
 import android.os.Looper
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.verticalScroll
@@ -269,12 +275,70 @@ class ToolScreensTest : ScreenTest() {
     @Test fun ustawienia() {
         start()
         compose.onNode(hasContentDescription("Ustawienia")).performClick()
-        waitText("Wygląd"); shot("ustawienia")
-        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Moduły urządzeń")); shot("ustawienia-dodatki")
+        waitText("Układ i dolna belka"); shot("ustawienia")
         compose.onAllNodes(hasText("Leelbox", substring = true)).assertCountEquals(0)
-        click("Moduły urządzeń"); waitText("Poproś o moduł"); shot("moduly")
+        click("Moduły"); waitText("Poproś o moduł"); shot("ustawienia-moduly")
+        waitText("Teraz odtwarzane (TV)"); waitText("Shizuku")
         click("Leelbox L1")
         compose.waitUntil(15_000) { app.graph.appSettings.value?.modules == setOf("leelbox_l1") }
+        back()
+        waitText("Włączone: Leelbox L1")
+    }
+
+    private fun back() = compose.onNode(hasContentDescription("Wstecz")).performClick()
+
+    /** Nic z dawnej, jednej listy ustawień nie mogło zniknąć. */
+    @Test fun ustawieniaMajaWszystko() {
+        start()
+        compose.onNode(hasContentDescription("Ustawienia")).performClick()
+        listOf(
+            "Wygląd" to listOf("Systemowy", "Kolory z tapety", "Język"),
+            "Tryb na start, klawisze, wibracje i mikrofon" to listOf("Wibracje", "Mikrofon na prośbę TV"),
+            "Połączenie i praca w tle" to listOf("Zapisane", "Nowy klucz", "Bez oszczędzania baterii", "Pomocnik na TV"),
+            "Aktualizacje" to listOf("Aktualizuj w tle", "Sprawdź"),
+            "Prywatność i informacje" to listOf("Klucz do TV jest zaszyfrowany", "github.com/Jack4B/boxTools", "bibliotek open source"),
+        ).forEach { (section, rows) ->
+            waitText("Układ i dolna belka"); compose.onNode(hasText(section) and hasClickAction()).performScrollTo().performClick()
+            rows.forEach { row ->
+                compose.waitForIdle()
+                compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(row, substring = true))
+            }
+            shot("ustawienia-" + section.take(3).lowercase())
+            back()
+        }
+    }
+
+    @Test fun ustawieniaUklad() {
+        start()
+        compose.onNode(hasContentDescription("Ustawienia")).performClick()
+        waitText("Układ i dolna belka"); click("Układ i dolna belka"); waitText("Dolna belka"); shot("ustawienia-uklad")
+        compose.onNode(hasContentDescription("Przesuń wyżej: Pilot")).performClick()
+        compose.waitUntil(15_000) { app.graph.appSettings.value!!.layout.orderedTabs.first() == Tab.REMOTE }
+        compose.onNode(hasContentDescription("Pliki") and isToggleable()).performClick()
+        compose.waitUntil(15_000) { Tab.FILES !in app.graph.appSettings.value!!.layout.visibleTabs }
+        compose.onAllNodes(hasText("Pliki") and hasClickAction()).assertCountEquals(0)
+        compose.onNode(hasContentDescription("Narzędzia") and isToggleable()).performClick()
+        compose.waitUntil(15_000) { Tab.TOOLS !in app.graph.appSettings.value!!.layout.visibleTabs }
+        compose.onNode(hasContentDescription("Pulpit") and isToggleable()).assertIsNotEnabled()
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Ekran startowy")); shot("ustawienia-uklad-zmieniony")
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Przywróć domyślny układ")); click("Przywróć domyślny układ")
+        compose.waitUntil(15_000) { app.graph.appSettings.value!!.layout == io.github.jack4b.leelboxpilot.data.LayoutSettings() }
+    }
+
+    @Test fun wlasnyUklad() {
+        runBlocking {
+            app.graph.settings.updateLayout { it.copy(tabOrder = listOf("REMOTE", "APPS"), hiddenTabs = setOf("FILES", "TOOLS"), startTab = "REMOTE", tabLabels = false, moreKeys = true, shortcuts = false) }
+            app.graph.settings.setAccent(io.github.jack4b.leelboxpilot.data.AccentColor.VIOLET)
+        }
+        app.pairWifi(); app.connect(tv)
+        compose.setContent { PilotRoot(app.graph) { PilotUi(emptyFlow()) } }
+        waitText("Touchpad"); waitText("Mniej klawiszy")
+        compose.onAllNodes(hasText("Dodaj skrót", substring = true)).assertCountEquals(0)
+        shot("wlasny-uklad")
+        // Ukryta zakładka otwiera się nadal z Pulpitu, a Wstecz wraca na ekran startowy.
+        compose.onNode(hasContentDescription("Pulpit")).performClick()
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Raport QA", substring = true)); click("Raport QA")
+        waitText("Konsola QA")
     }
     @Test fun modul() { tv.leelbox = true; runBlocking { app.graph.settings.setModule("leelbox_l1", true) }; start(); waitText("Rozpoznano: Leelbox L1"); shot("modul") }
     @Test fun terminalTelefonu() { runBlocking { app.graph.settings.setShizuku(true) }; start("Narzędzia", "Terminal"); waitText("Telefon"); shot("terminal-telefon") }

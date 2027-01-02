@@ -1,5 +1,6 @@
 package io.github.jack4b.leelboxpilot
 
+import androidx.compose.ui.test.assertCountEquals
 import android.content.ContentProvider
 import android.content.ContentValues
 import android.content.Intent
@@ -26,6 +27,7 @@ import io.github.jack4b.leelboxpilot.data.LinkState
 import io.github.jack4b.leelboxpilot.data.ThemeMode
 import io.github.jack4b.leelboxpilot.feature.ConnectViewModel
 import io.github.jack4b.leelboxpilot.feature.InstallSheet
+import io.github.jack4b.leelboxpilot.feature.runShortcut
 import io.github.jack4b.leelboxpilot.packages.TestApk
 import io.github.jack4b.leelboxpilot.system.Incoming
 import io.github.jack4b.leelboxpilot.tools.AppCommands
@@ -431,6 +433,25 @@ class FlowTest : ScreenTest() {
         }
     }
 
+    @Test fun `udostepnienie przy rozlaczonym TV czeka na polaczenie`() {
+        app.pairWifi()
+        runBlocking {
+            app.graph.disconnect()
+            withTimeout(5_000) { app.graph.wifi.state.first { it !is io.github.jack4b.leelboxpilot.data.WifiState.Connected } }
+        }
+        compose.setContent { PilotRoot(app.graph) { PilotUi(kotlinx.coroutines.flow.flowOf(Incoming.Link("https://youtu.be/dQw4w9WgXcQ", "YouTube", "Film"))) } }
+        compose.waitUntil(15_000) { "app_link https://youtu.be/dQw4w9WgXcQ" in app.remote.events }
+    }
+
+    @Test fun `skrot z adresem uzywa ADB ktore zna wynik`() = runBlocking {
+        app.pairWifi()
+        app.connect(tv)
+        val shortcut = io.github.jack4b.leelboxpilot.data.RemoteShortcut(label = "x", type = io.github.jack4b.leelboxpilot.data.ShortcutType.INTENT, value = "package:com.example")
+        app.graph.runShortcut(shortcut)
+        assertTrue(tv.commands.any { it.startsWith("am start") && "package:com.example" in it })
+        assertTrue(app.remote.events.none { it.startsWith("app_link") })
+    }
+
     @Test fun `prosba o mikrofon z TiviMate otwiera arkusz a anulowanie nie przerywa fizycznego pilota`() {
         app.pairWifi()
         start("Pilot")
@@ -448,6 +469,22 @@ class FlowTest : ScreenTest() {
             (app.graph.wifi.state.value as? io.github.jack4b.leelboxpilot.data.WifiState.Connected)?.remote?.voiceRequest?.value == null
         }
         assertTrue("odrzucenie prośby nie wysyła voice_end do TV", app.remote.events.none { it == "voice_end 77" })
+    }
+
+    @Test fun `wylaczona prosba o mikrofon z TV nie otwiera arkusza`() {
+        runBlocking { app.graph.settings.setVoiceOnRequest(false) }
+        app.pairWifi()
+        start("Pilot")
+        waitText("Touchpad")
+        app.remote.setActiveApp("ar.tvplayer.tv", fieldValue = "")
+        waitText("TiviMate")
+        app.remote.requestVoiceFromTv(78, "ar.tvplayer.tv")
+        val request = { (app.graph.wifi.state.value as? io.github.jack4b.leelboxpilot.data.WifiState.Connected)?.remote?.voiceRequest?.value }
+        // Prośba pojawia się i od razu znika, więc jej nadejście potwierdza dopiero następna zmiana z TV.
+        app.remote.setActiveApp("com.spotify.tv.android", fieldValue = "")
+        waitText("Spotify")
+        compose.waitUntil(5_000) { request() == null }
+        compose.onAllNodes(androidx.compose.ui.test.hasText("prosi o mikrofon", substring = true)).assertCountEquals(0)
     }
 
     @Test fun `kompozytor slajdow 16 na 9 dyptyk nawigacja i sortowanie chronologiczne EXIF`() {
@@ -600,14 +637,15 @@ class FlowTest : ScreenTest() {
     }
 
     @Test fun `modul Teraz odtwarzane odczytuje TiviMate 6 przez ADB i przelacza warianty A i C`() = runBlocking {
+        app.graph.visible.value = true
         tv.mediaSession = """
+            1001.00 3000.00
             Sessions Stack - have 1 sessions:
               TiviMate ar.tvplayer.tv/TiviMateSession (userId=0)
                 package=ar.tvplayer.tv
                 active=true
-                state=PlaybackState {state=PLAYING(3), position=4360000, speed=1.0}
+                state=PlaybackState {state=PLAYING(3), position=4360000, buffered position=0, speed=1.0, updated=991000, actions=822}
                 metadata: size=4, description=Canal+ Sport, Liga Mistrzów: Real – Bayern, null
-                android.media.metadata.DURATION=6300000
         """.trimIndent()
 
         // Domyślnie moduł jest wyłączony: zero pollingu i brak sesji.
@@ -627,10 +665,30 @@ class FlowTest : ScreenTest() {
             ),
         )
         withTimeout(10_000) {
-            app.graph.nowPlaying.state.first { it?.title == "Canal+ Sport" && it.hasTimeline }
+            app.graph.nowPlaying.state.first { it?.title == "Canal+ Sport" && it.positionMs == 4_370_000L }
         }
 
-        // Zmiana na Wariant C i Oba (A + C) zapisuje się trwale w DataStore.
+        // Dwa szybkie klawisze nie mogą schować paska ani zamknąć arkusza.
+        app.graph.nowPlaying.openSheet()
+        val reads = tv.commands.count { it == io.github.jack4b.leelboxpilot.tools.MediaSessions.COMMAND }
+        repeat(4) {
+            app.graph.nowPlaying.refreshSoon()
+            kotlinx.coroutines.delay(150)
+            assertEquals("Canal+ Sport", app.graph.nowPlaying.state.value?.title)
+        }
+        withTimeout(3_000) { while (tv.commands.count { it == io.github.jack4b.leelboxpilot.tools.MediaSessions.COMMAND } == reads) kotlinx.coroutines.delay(20) }
+        assertTrue(app.graph.nowPlaying.sheetOpen.value)
+
+        // Przy zgaszonym ekranie box ma spokój.
+        app.graph.visible.value = false
+        kotlinx.coroutines.delay(300)
+        val quiet = tv.commands.count { it == io.github.jack4b.leelboxpilot.tools.MediaSessions.COMMAND }
+        app.graph.nowPlaying.refreshSoon(0)
+        kotlinx.coroutines.delay(4_500)
+        assertEquals(quiet, tv.commands.count { it == io.github.jack4b.leelboxpilot.tools.MediaSessions.COMMAND })
+        app.graph.visible.value = true
+
+        // Zmiana na „W całej aplikacji” i „W obu miejscach” zapisuje się trwale w DataStore.
         app.graph.settings.setNowPlaying(
             io.github.jack4b.leelboxpilot.data.NowPlayingSettings(
                 enabled = true,

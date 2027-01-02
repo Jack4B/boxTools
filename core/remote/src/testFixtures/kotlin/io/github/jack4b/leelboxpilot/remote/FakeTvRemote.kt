@@ -33,6 +33,8 @@ class FakeTvRemote(private val key: AdbKey = AdbKey.generate()) : Closeable {
     @Volatile var voiceEnabled = true
     /** Czy TV odpowiada na KEYCODE_SEARCH wiadomością RemoteVoiceBegin. */
     @Volatile var voiceReply = true
+    /** Opóźnienie odpowiedzi na KEYCODE_SEARCH. */
+    @Volatile var voiceDelayMs = 0L
     val voiceBytes = java.io.ByteArrayOutputStream()
     @Volatile private var client: SSLSocket? = null
     private val pairing = server({ true }, ::pair)
@@ -143,7 +145,7 @@ class FakeTvRemote(private val key: AdbKey = AdbKey.generate()) : Closeable {
                 if (k.int(1) == 67 && k.int(2) != 2) change(40) { it.substring(0, it.offsetByCodePoints(it.length, -1)) }
                 if (k.int(1) == 84 && voiceEnabled && voiceReply) {
                     val id = voiceSession++
-                    socket.send { message(30) { int(1, id); string(2, "com.google.android.katniss") } }
+                    changes.schedule({ socket.send { message(30) { int(1, id); string(2, "com.google.android.katniss") } } }, voiceDelayMs, java.util.concurrent.TimeUnit.MILLISECONDS)
                 }
             }
             m.message(21)?.let { events += "text ${it.message(3)!!.message(2)!!.string(3)} ${it.int(1)}/${it.int(2)}" }

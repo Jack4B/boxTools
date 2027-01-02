@@ -19,7 +19,26 @@ class FakeCastTv(private val key: AdbKey = AdbKey.generate()) : Closeable {
     @Volatile var loadedType: String? = null
         private set
     @Volatile var failLoad = false
+    /** Pliki, których odbiornik nie umie pokazać: fragmenty adresu. */
+    @Volatile var broken: Set<String> = emptySet()
+    @Volatile var launches = 0
+        private set
+    @Volatile private var exit: () -> Unit = {}
+    @Volatile private var launch: () -> Unit = {}
+    @Volatile private var finish: (String) -> Unit = {}
+
+    /** Ktoś wychodzi z odbiornika pilotem TV. */
+    fun exitFromTv() = exit()
+
+    /** Inny telefon uruchamia ten sam odbiornik. */
+    fun launchFromOther() = launch()
+
+    /** Film się skończył albo odtwarzacz się poddał. */
+    fun endVideo(reason: String) = finish(reason)
     @Volatile var durationSec = 120.0
+
+    /** Odbiornik działa dalej, gdy telefon połączy się ponownie. */
+    @Volatile private var launched = false
 
     private val server = ServerSocket(0, 5, InetAddress.getLoopbackAddress())
     val port: Int get() = server.localPort
@@ -44,7 +63,7 @@ class FakeCastTv(private val key: AdbKey = AdbKey.generate()) : Closeable {
 
     private fun serve(socket: SSLSocket) {
         val input = DataInputStream(socket.inputStream.buffered())
-        var launched = false
+        var connected = false
         var mediaSessionId = 0
         var playerState = "IDLE"
         var currentTime = 0.0
@@ -71,6 +90,19 @@ class FakeCastTv(private val key: AdbKey = AdbKey.generate()) : Closeable {
             send("web-1", "sender-0", CastClient.NS_MEDIA, """{"type":"MEDIA_STATUS","requestId":$reqId,"status":$statusList}""")
         }
 
+        exit = {
+            launched = false
+            connected = false
+            mediaSessionId = 0
+            receiverStatus(0)
+        }
+        launch = {
+            launched = true
+            receiverStatus(0)
+        }
+        finish = { reason ->
+            send("web-1", "sender-0", CastClient.NS_MEDIA, """{"type":"MEDIA_STATUS","requestId":0,"status":[{"mediaSessionId":$mediaSessionId,"playerState":"IDLE","idleReason":"$reason","currentTime":0}]}""")
+        }
         while (!server.isClosed) {
             val len = input.readInt()
             val bytes = ByteArray(len)
@@ -82,6 +114,12 @@ class FakeCastTv(private val key: AdbKey = AdbKey.generate()) : Closeable {
             val reqId = Regex(""""requestId"\s*:\s*(\d+)""").find(payload)?.groupValues?.get(1)?.toIntOrNull() ?: 0
             events += "$ns:$type"
 
+            // Prawdziwy odbiornik nie odpowiada nikomu, kto się z nim nie połączył.
+            if (msg.string(3) == "web-1") {
+                if (ns == CastClient.NS_CONNECTION && type == "CONNECT") connected = true
+                if (!connected) continue
+            }
+
             when (ns) {
                 CastClient.NS_HEARTBEAT -> if (type == "PING") {
                     send("receiver-0", "sender-0", CastClient.NS_HEARTBEAT, """{"type":"PONG"}""")
@@ -90,10 +128,12 @@ class FakeCastTv(private val key: AdbKey = AdbKey.generate()) : Closeable {
                     "GET_STATUS" -> receiverStatus(reqId)
                     "LAUNCH" -> {
                         launched = true
+                        launches++
                         receiverStatus(reqId)
                     }
                     "STOP" -> {
                         launched = false
+                        connected = false
                         mediaSessionId = 0
                         playerState = "IDLE"
                         receiverStatus(reqId)
@@ -101,7 +141,7 @@ class FakeCastTv(private val key: AdbKey = AdbKey.generate()) : Closeable {
                 }
                 CastClient.NS_MEDIA -> when (type) {
                     "LOAD" -> {
-                        if (failLoad) {
+                        if (failLoad || broken.any { it in payload }) {
                             send("web-1", "sender-0", CastClient.NS_MEDIA, """{"type":"LOAD_FAILED","requestId":$reqId,"reason":"UNSUPPORTED"}""")
                         } else {
                             loadedUrl = Regex(""""contentId"\s*:\s*"([^"]+)"""").find(payload)?.groupValues?.get(1)

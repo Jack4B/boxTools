@@ -2,12 +2,14 @@ package io.github.jack4b.leelboxpilot.tools
 
 import kotlin.math.roundToLong
 
-/** Stan aktywnej sesji multimedialnej na Android TV (odczytany z `dumpsys media_session`). */
+/** Stan aktywnej sesji multimedialnej na Android TV. */
 enum class TvPlaybackState {
     PLAYING,
     PAUSED,
     BUFFERING,
     STOPPED,
+
+    /** Odtwarzacz jest na ekranie, ale nie mówi, co robi. */
     OTHER,
 }
 
@@ -69,12 +71,12 @@ data class TvNowPlaying(
 }
 
 /**
- * Parser wyjścia `dumpsys media_session` z Android TV / Google TV (Android 9–16).
- * Obsługuje zarówno format `PlaybackState {state=3, position=...}` jak i nowszy `state=PLAYING(3)`,
- * a także wyciąga metadane z pola `description=...` oraz opcjonalny czas trwania (`DURATION`).
+ * Odczyt odtwarzaczy z pomocnika na TV ([parseHelper]) albo, gdy go nie ma, z `dumpsys media_session` (Android 9–16).
+ * Dumpsys nigdy nie podaje czasu trwania, a pozycję podaje z chwili `updated=`, liczonej zegarem TV.
+ * Dlatego [COMMAND] zaczyna od `/proc/uptime`.
  */
 object MediaSessions {
-    const val COMMAND = "dumpsys media_session"
+    const val COMMAND = "cat /proc/uptime; dumpsys media_session"
 
     private val PACKAGE_RE = Regex("""\bpackage=([A-Za-z0-9._]+)""")
     private val ACTIVE_RE = Regex("""\bactive=(true|false)""")
@@ -82,7 +84,8 @@ object MediaSessions {
     private val STATE_NUM_RE = Regex("""\bstate=(?:([A-Z_]+)\((\d+)\)|(\d+)|([A-Z_]+))""")
     private val POSITION_RE = Regex("""\bposition=(-?\d+)""")
     private val SPEED_RE = Regex("""\bspeed=(-?\d+(?:\.\d+)?)""")
-    private val DURATION_RE = Regex("""(?:android\.media\.metadata\.DURATION|METADATA_KEY_DURATION|\bduration)\s*[=:]\s*(\d+)""", RegexOption.IGNORE_CASE)
+    private val UPDATED_RE = Regex("""\bupdated=(\d+)""")
+    private val UPTIME_RE = Regex("""^(\d+)\.(\d\d) \d+\.\d\d\s*$""")
     private val DESCRIPTION_RE = Regex("""description=(.+)$""")
     private val SESSION_START_RE = Regex("""^\s{2,6}\S+\s+\S+/\S+\s+\(userId=\d+\)\s*$""")
 
@@ -92,9 +95,30 @@ object MediaSessions {
         nowWallMs: Long = System.currentTimeMillis(),
     ): List<TvNowPlaying> {
         if (output.isBlank()) return emptyList()
-        val blocks = splitSessionBlocks(output)
-        return blocks.mapNotNull { block -> parseBlock(block, nowNanos, nowWallMs) }
+        val uptimeMs = UPTIME_RE.find(output.lineSequence().first())?.let { (it.groupValues[1] + it.groupValues[2]).toLong() * 10 } ?: -1L
+        return splitSessionBlocks(output).mapNotNull { block -> parseBlock(block, uptimeMs, nowNanos, nowWallMs) }
     }
+
+    /** Odpowiedź pomocnika: pakiet, stan, pozycja, prędkość, czas trwania, tytuł i podtytuł w jednym wierszu. */
+    fun parseHelper(
+        output: String,
+        nowNanos: Long = System.nanoTime(),
+        nowWallMs: Long = System.currentTimeMillis(),
+    ): List<TvNowPlaying> = output.lineSequence().mapNotNull { line ->
+        val parts = line.split('\t')
+        if (parts.size < 7 || !Shell.isPackageName(parts[0])) return@mapNotNull null
+        TvNowPlaying(
+            packageName = parts[0],
+            title = parts[5],
+            subtitle = parts[6].takeIf { it != parts[5] }.orEmpty(),
+            state = decodeState(parts[1].toIntOrNull(), ""),
+            positionMs = parts[2].toLongOrNull() ?: -1L,
+            durationMs = parts[4].toLongOrNull() ?: -1L,
+            speed = parts[3].toFloatOrNull() ?: 1f,
+            capturedAtNanos = nowNanos,
+            capturedAtWallMs = nowWallMs,
+        )
+    }.toList()
 
     /** Wybiera najbardziej istotną aktywną sesję (najpierw PLAYING/BUFFERING, potem PAUSED; preferuje [preferredPackage]). */
     fun parseActive(
@@ -102,8 +126,10 @@ object MediaSessions {
         preferredPackage: String = "",
         nowNanos: Long = System.nanoTime(),
         nowWallMs: Long = System.currentTimeMillis(),
-    ): TvNowPlaying? {
-        val candidates = parse(output, nowNanos, nowWallMs).filter { session ->
+    ): TvNowPlaying? = pick(parse(output, nowNanos, nowWallMs), preferredPackage)
+
+    fun pick(sessions: List<TvNowPlaying>, preferredPackage: String = ""): TvNowPlaying? {
+        val candidates = sessions.filter { session ->
             session.active && (session.state == TvPlaybackState.PLAYING ||
                 session.state == TvPlaybackState.BUFFERING ||
                 session.state == TvPlaybackState.PAUSED)
@@ -126,9 +152,8 @@ object MediaSessions {
         return candidates.maxByOrNull(::score)
     }
 
-    /** Tworzy zwięzły, czytelny podgląd diagnostyczny aktywnych sesji z `dumpsys media_session`. */
-    fun diagnosticSummary(output: String): String {
-        val sessions = parse(output)
+    /** Zwięzły podgląd odczytanych sesji do diagnostyki. */
+    fun diagnosticSummary(sessions: List<TvNowPlaying>): String {
         if (sessions.isEmpty()) return ""
         return sessions.take(6).joinToString("\n\n") { s ->
             buildString {
@@ -174,12 +199,12 @@ object MediaSessions {
         return result
     }
 
-    private fun parseBlock(lines: List<String>, nowNanos: Long, nowWallMs: Long): TvNowPlaying? {
+    private fun parseBlock(lines: List<String>, uptimeMs: Long, nowNanos: Long, nowWallMs: Long): TvNowPlaying? {
         var pkg = ""
         var active = false
         var state = TvPlaybackState.OTHER
         var positionMs = -1L
-        var durationMs = -1L
+        var updatedMs = -1L
         var speed = 1f
         var title = ""
         var subtitle = ""
@@ -191,22 +216,12 @@ object MediaSessions {
             }
             ACTIVE_RE.find(trimmed)?.let { active = it.groupValues[1] == "true" }
 
-            STATE_BLOCK_RE.find(trimmed)?.let { m ->
-                val inside = m.groupValues[1]
-                STATE_NUM_RE.find(inside)?.let { st -> state = decodeState(st) }
-                POSITION_RE.find(inside)?.let { pos -> positionMs = pos.groupValues[1].toLongOrNull() ?: positionMs }
-                SPEED_RE.find(inside)?.let { sp -> speed = sp.groupValues[1].toFloatOrNull() ?: speed }
-            } ?: run {
-                if (trimmed.startsWith("state=")) {
-                    STATE_NUM_RE.find(trimmed)?.let { st -> state = decodeState(st) }
-                    POSITION_RE.find(trimmed)?.let { pos -> positionMs = pos.groupValues[1].toLongOrNull() ?: positionMs }
-                    SPEED_RE.find(trimmed)?.let { sp -> speed = sp.groupValues[1].toFloatOrNull() ?: speed }
-                }
-            }
-
-            DURATION_RE.find(trimmed)?.let { d ->
-                val parsed = d.groupValues[1].toLongOrNull() ?: -1L
-                if (parsed > 0L) durationMs = parsed
+            val playback = STATE_BLOCK_RE.find(trimmed)?.groupValues?.get(1) ?: trimmed.takeIf { it.startsWith("state=") }
+            if (playback != null) {
+                STATE_NUM_RE.find(playback)?.let { st -> state = decodeState(st) }
+                POSITION_RE.find(playback)?.let { pos -> positionMs = pos.groupValues[1].toLongOrNull() ?: positionMs }
+                SPEED_RE.find(playback)?.let { sp -> speed = sp.groupValues[1].toFloatOrNull() ?: speed }
+                UPDATED_RE.find(playback)?.let { updatedMs = it.groupValues[1].toLongOrNull() ?: updatedMs }
             }
 
             DESCRIPTION_RE.find(trimmed)?.let { m ->
@@ -217,6 +232,9 @@ object MediaSessions {
         }
 
         if (pkg.isEmpty()) return null
+        if (state == TvPlaybackState.PLAYING && positionMs >= 0 && updatedMs in 1..uptimeMs) {
+            positionMs += ((uptimeMs - updatedMs) * speed.toDouble()).roundToLong()
+        }
         return TvNowPlaying(
             packageName = pkg,
             title = title,
@@ -224,7 +242,6 @@ object MediaSessions {
             state = state,
             active = active,
             positionMs = positionMs,
-            durationMs = durationMs,
             speed = speed,
             capturedAtNanos = nowNanos,
             capturedAtWallMs = nowWallMs,
@@ -245,15 +262,16 @@ object MediaSessions {
         return first to rest
     }
 
-    private fun decodeState(match: MatchResult): TvPlaybackState {
-        val name = match.groupValues[1].ifEmpty { match.groupValues[4] }.uppercase()
-        val code = match.groupValues[2].ifEmpty { match.groupValues[3] }.toIntOrNull()
-        return when {
-            code == 3 || name == "PLAYING" -> TvPlaybackState.PLAYING
-            code == 2 || name == "PAUSED" -> TvPlaybackState.PAUSED
-            code == 6 || code == 8 || name == "BUFFERING" || name == "CONNECTING" -> TvPlaybackState.BUFFERING
-            code == 0 || code == 1 || name == "NONE" || name == "STOPPED" -> TvPlaybackState.STOPPED
-            else -> TvPlaybackState.OTHER
-        }
+    private fun decodeState(match: MatchResult) = decodeState(
+        match.groupValues[2].ifEmpty { match.groupValues[3] }.toIntOrNull(),
+        match.groupValues[1].ifEmpty { match.groupValues[4] }.uppercase(),
+    )
+
+    private fun decodeState(code: Int?, name: String) = when {
+        code == 3 || name == "PLAYING" -> TvPlaybackState.PLAYING
+        code == 2 || name == "PAUSED" -> TvPlaybackState.PAUSED
+        code == 6 || code == 8 || name == "BUFFERING" || name == "CONNECTING" -> TvPlaybackState.BUFFERING
+        code == 0 || code == 1 || name == "NONE" || name == "STOPPED" -> TvPlaybackState.STOPPED
+        else -> TvPlaybackState.OTHER
     }
 }

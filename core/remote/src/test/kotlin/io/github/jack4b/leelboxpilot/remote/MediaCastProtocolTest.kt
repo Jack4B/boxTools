@@ -102,6 +102,81 @@ class MediaCastProtocolTest {
         }
     }
 
+    private fun get(url: URL, range: String): Pair<Int, ByteArray> = (url.openConnection() as HttpURLConnection).run {
+        setRequestProperty("Range", range)
+        responseCode to if (responseCode < 400) inputStream.readBytes() else ByteArray(0)
+    }
+
+    @Test fun `plik bez rozmiaru idzie od poczatku a blad dostawcy nie konczy serwera`() {
+        val data = ByteArray(100) { it.toByte() }
+        LocalMediaServer(InetAddress.getLoopbackAddress()).use { server ->
+            val unknown = object : MediaSource {
+                override val id = "chmura"
+                override val fileName = "film.mp4"
+                override val mimeType = "video/mp4"
+                override fun open(offset: Long) = OpenedMedia(ByteArrayInputStream(data, offset.toInt(), data.size - offset.toInt()), -1)
+            }
+            server.register(unknown)
+            val (code, body) = get(URL(server.mediaUrl("127.0.0.1", unknown)), "bytes=40-")
+            assertEquals(200, code)
+            assertArrayEquals(data, body)
+
+            val crash = java.util.concurrent.atomic.AtomicReference<Throwable>()
+            val previous = Thread.getDefaultUncaughtExceptionHandler()
+            Thread.setDefaultUncaughtExceptionHandler { _, e -> crash.set(e) }
+            try {
+                val revoked = object : MediaSource by unknown {
+                    override val id = "cofniety"
+                    override fun open(offset: Long) = if (offset > 0) throw SecurityException("brak dostępu") else OpenedMedia(ByteArrayInputStream(data), 100)
+                }
+                server.register(revoked)
+                runCatching { get(URL(server.mediaUrl("127.0.0.1", revoked)), "bytes=-10") }.let {}
+                Thread.sleep(200)
+                assertNull(crash.get())
+            } finally {
+                Thread.setDefaultUncaughtExceptionHandler(previous)
+            }
+        }
+    }
+
+    @Test fun `CastClient laczy sie z odbiornikiem ktory uruchomil kto inny`() = runBlocking {
+        FakeCastTv().use { tv ->
+            CastClient.connect("127.0.0.1", port = tv.port).use { cast ->
+                until { tv.events.any { it.endsWith(":CONNECT") } }
+                tv.launchFromOther()
+                delay(100)
+                val status = cast.load("http://127.0.0.1:9/a.jpg", "image/jpeg", "a.jpg", isImage = true)
+                assertEquals(CastPlayerState.PLAYING, status.playerState)
+                assertEquals("bez ponownego uruchamiania", 0, tv.launches)
+            }
+        }
+    }
+
+    @Test fun `zamkniecie odbiornika na TV nie uruchamia go ponownie`() = runBlocking {
+        FakeCastTv().use { tv ->
+            CastClient.connect("127.0.0.1", port = tv.port).use { cast ->
+                cast.load("http://127.0.0.1:9/a.jpg", "image/jpeg", "a.jpg", isImage = true)
+                assertTrue(!cast.receiverClosed.isCompleted)
+                tv.exitFromTv()
+                until { cast.receiverClosed.isCompleted }
+                var refused = false
+                try {
+                    cast.load("http://127.0.0.1:9/b.jpg", "image/jpeg", "b.jpg", isImage = true, launch = false)
+                } catch (_: ReceiverClosedException) {
+                    refused = true
+                }
+                assertTrue(refused)
+                assertEquals(1, tv.launches)
+            }
+            CastClient.connect("127.0.0.1", port = tv.port).use { cast ->
+                cast.load("http://127.0.0.1:9/a.jpg", "image/jpeg", "a.jpg", isImage = true)
+                cast.stopReceiver()
+                delay(200)
+                assertTrue("własne zamknięcie to nie zamknięcie na TV", !cast.receiverClosed.isCompleted)
+            }
+        }
+    }
+
     @Test fun `parsowanie naglowkow Range`() {
         assertEquals(LocalMediaServer.Companion.ByteRangeSpec(0L, 99L), LocalMediaServer.parseSingleRange("bytes=0-99"))
         assertEquals(LocalMediaServer.Companion.ByteRangeSpec(50L, null), LocalMediaServer.parseSingleRange("bytes=50-"))

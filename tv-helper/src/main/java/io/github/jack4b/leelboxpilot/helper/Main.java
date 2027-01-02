@@ -35,6 +35,7 @@ public final class Main {
     private static final int MOUSE = 7;
     private static final int APPS = 8;
     private static final int ICON = 9;
+    private static final int MEDIA = 10;
     private static final int MAX_REQUEST = 1024 * 1024;
 
     private final DataOutputStream output =
@@ -44,6 +45,7 @@ public final class Main {
     private final TextTyper typer = new TextTyper(input, clipboard);
     private final Mouse mouse = new Mouse();
     private volatile Apps apps;
+    private volatile Media media;
 
     private Main() {
     }
@@ -71,6 +73,7 @@ public final class Main {
         // że klawisze pilota działają nawet wtedy, gdy ta aplikacja się zawiesi.
         ExecutorService background = Executors.newSingleThreadExecutor();
         ExecutorService typing = Executors.newSingleThreadExecutor();
+        ExecutorService playback = Executors.newSingleThreadExecutor();
         try {
             while (true) {
                 int id = in.readInt();
@@ -84,6 +87,12 @@ public final class Main {
                 if (operation == APPS || operation == ICON) {
                     prepareApps();
                     background.execute(() -> answer(id, operation, data));
+                } else if (operation == MEDIA) {
+                    prepareApps();
+                    if (media == null) {
+                        media = new Media(apps.context);
+                    }
+                    playback.execute(() -> answer(id, operation, data));
                 } else if (operation == TEXT) {
                     typing.execute(() -> answer(id, operation, data));
                 } else {
@@ -145,6 +154,8 @@ public final class Main {
                 return new byte[0];
             case APPS:
                 return apps.list().getBytes(StandardCharsets.UTF_8);
+            case MEDIA:
+                return media.list().getBytes(StandardCharsets.UTF_8);
             case ICON:
                 ByteArrayOutputStream png = new ByteArrayOutputStream();
                 apps.icon(StandardCharsets.UTF_8.decode(data).toString(), png);

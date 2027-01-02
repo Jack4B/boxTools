@@ -136,6 +136,9 @@ class TvHelper private constructor(private val session: ShellSession) : Closeabl
     /** Ikona PNG 144 × 144. */
     suspend fun icon(packageName: String): ByteArray = request(ICON, Shell.pkg(packageName).encodeToByteArray(), 30_000)
 
+    /** Odtwarzacze działające na TV, od najważniejszego. */
+    suspend fun media(): List<TvNowPlaying> = MediaSessions.parseHelper(request(MEDIA, timeoutMs = 6_000).decodeToString())
+
     override fun close() = session.close()
 
     companion object {
@@ -152,6 +155,7 @@ class TvHelper private constructor(private val session: ShellSession) : Closeabl
         private const val MOUSE = 7
         private const val APPS = 8
         private const val ICON = 9
+        private const val MEDIA = 10
 
         private const val DIRECTORY = "/data/local/tmp"
         private const val PREFIX = "leelbox-pilot-"

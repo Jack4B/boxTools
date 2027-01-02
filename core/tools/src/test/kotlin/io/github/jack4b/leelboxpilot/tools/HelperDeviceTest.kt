@@ -1,5 +1,6 @@
 package io.github.jack4b.leelboxpilot.tools
 
+import io.github.jack4b.leelboxpilot.adb.shell
 import kotlinx.coroutines.delay
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -30,6 +31,29 @@ class HelperDeviceTest {
         val long = "Długi tekst z wieloma słowami. ".repeat(60)
         h.text(long)
         assertTrue("TEXT[$expected$long]" in p.lines { "TEXT[$expected$long]" in it })
+    }
+
+    @Test fun `co teraz gra na TV`() = withHelper { p, h ->
+        p.open(media = true)
+        // Zapas na powolny emulator. Pozycja musi uwzględniać czas, który minął od zgłoszenia jej przez odtwarzacz.
+        fun check(s: TvNowPlaying?, source: String) {
+            assertTrue("$source: $s", s != null && s.isPlaying && s.positionMs in 605_000L..720_000L)
+            assertEquals(source, "Kanał 1", s!!.title)
+        }
+        val dump = p.connection.shell(MediaSessions.COMMAND).stdout
+        check(MediaSessions.parse(dump).firstOrNull { it.packageName == "com.example.probe" }, "dumpsys\n$dump")
+
+        val sdk = System.getenv("ADB_TEST_SDK")?.toIntOrNull() ?: 31
+        val sessions = try {
+            h.media()
+        } catch (e: HelperException) {
+            // Dopiero od Androida 12 powłoka może czytać sesje. Starszym zostaje dumpsys.
+            if (sdk >= 31) throw e else return@withHelper
+        }
+        val session = sessions.firstOrNull { it.packageName == "com.example.probe" }
+        check(session, "pomocnik $sessions")
+        assertEquals("Wiadomości, wydanie główne", session!!.subtitle)
+        assertEquals(3_600_000L, session.durationMs)
     }
 
     @Test fun `najszybsze pisanie nie przestawia liter`() = withHelper { p, h ->

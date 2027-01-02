@@ -358,18 +358,21 @@ def installed(version):
     return f"versionName={version}" in shell(PHONE, f"dumpsys package {APP}")
 
 
-def open_settings():
+def open_settings(section, inside):
     shell(PHONE, f"am start -W -n {APP}/.MainActivity")
     def keyboard():
         return "mInputShown=true" in shell(PHONE, "dumpsys input_method")
     wait("aplikacja się nie otworzyła", lambda: find(PHONE, "Dashboard") or keyboard())
     if keyboard():
         shell(PHONE, "input keyevent 4")  # Klawiatura zasłania zakładki.
+    # Pierwsze stuknięcie wraca na zakładkę, drugie zamyka otwarte w niej ekrany.
     tap("Dashboard")
-    if not find(PHONE, "Appearance"):
-        shell(PHONE, "input swipe 540 900 540 1900 200")
-        tap("Settings")
-    see("Appearance|Updates|Extras")
+    time.sleep(1)
+    tap("Dashboard")
+    shell(PHONE, "input swipe 540 900 540 1900 200")
+    tap("Settings")
+    tap(section, scroll=True)
+    see(inside)
 
 
 @step_of("aktualizacja w tle bez pytania")
@@ -378,7 +381,7 @@ def _():
     publish("98.0.0")
     # Bez sieci zadanie czeka, więc zdążymy schować aplikację. Przy otwartej aktualizacja sama odkłada się na później.
     shell(PHONE, "cmd connectivity airplane-mode enable")
-    open_settings()
+    open_settings("Updates", "Update in the background")
     tap("Update in the background", scroll=True)
     time.sleep(2)
     shot("aktualizacje")
@@ -395,12 +398,13 @@ def _():
     print(shell(PHONE, f"{path}/lib/x86_64/libshizuku.so")[-600:], flush=True)
     wait("Shizuku nie wystartowało", lambda: f"send binder to user app {SHIZUKU}" in shell(PHONE, "logcat -d -s Service:I"), 60)
     shell(PHONE, f"appops set {APP} REQUEST_INSTALL_PACKAGES deny")
-    open_settings()
+    open_settings("Modules", "Shizuku")
     tap("Shizuku", scroll=True)
     time.sleep(3)
     shot("shizuku-zgoda")
     tap("(?i)allow all the time|allow")
     see(r"(?s).*Ready")
+    open_settings("Connection and background", "Saved")
     tap("No battery saving", scroll=True)
     wait("oszczędzanie baterii nadal działa", lambda: APP in shell(PHONE, "cmd deviceidle whitelist"))
     shot("shizuku")
@@ -423,7 +427,7 @@ def _():
 @step_of("Shizuku: aktualizacja bez pytania")
 def _():
     publish("99.0.0")
-    open_settings()
+    open_settings("Updates", "Check now")
     tap("Check now", scroll=True)
     wait("nowa wersja nie zainstalowała się przez Shizuku", lambda: installed("99.0.0"), 90)
 
@@ -458,7 +462,7 @@ def _():
         if spot:
             shell(PHONE, "input tap %d %d" % spot)
         time.sleep(1)
-    open_settings()
+    open_settings("Updates", "Check now")
     tap("Check now", scroll=True)
     see("You have the latest version|GitHub returned code 40[34]|Downloading .*|Installing .*", 60)
     shot("github")

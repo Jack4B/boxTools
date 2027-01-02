@@ -12,6 +12,7 @@ import io.github.jack4b.leelboxpilot.adb.cancellableIo
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -166,7 +167,14 @@ data class TvVolume(val level: Int, val max: Int, val muted: Boolean)
 data class TvField(val counter: Int, val value: String, val label: String)
 
 /** Prośba o mikrofon wysłana przez samą aplikację na TV (np. Szukaj w TiviMate, YouTube lub Spotify). */
-data class VoiceRequest(val sessionId: Int, val packages: List<String> = emptyList())
+data class VoiceRequest(val sessionId: Int, val packages: List<String> = emptyList(), val receivedAtNanos: Long = System.nanoTime()) {
+    /** Stara prośba nie może włączyć mikrofonu, np. po powrocie do aplikacji po godzinie. */
+    fun isFresh(nowNanos: Long = System.nanoTime()) = nowNanos - receivedAtNanos < FRESH_NANOS
+
+    private companion object {
+        const val FRESH_NANOS = 8_000_000_000L
+    }
+}
 
 /**
  * Aktywna sesja głosowa w protokole Android TV Remote v2.
@@ -229,12 +237,7 @@ class VoiceSession internal constructor(
         if (!ended.compareAndSet(false, true)) return
         synchronized(bufferLock) { pending.reset() }
         remote.clearActiveVoice(this)
-        thread(name = "wifi-voice-end", isDaemon = true) {
-            try {
-                remote.endVoice(sessionId)
-            } catch (_: IOException) {
-            }
-        }
+        remote.endVoiceLater(sessionId)
     }
 
     private fun drainChunks(flushAll: Boolean): List<ByteArray> {
@@ -282,6 +285,8 @@ class WifiRemote private constructor(private val socket: Socket, private val inp
     private val _app = MutableStateFlow("")
     private val _field = MutableStateFlow<TvField?>(null)
     private val _voiceRequest = MutableStateFlow<VoiceRequest?>(null)
+    /** Do kiedy TV może jeszcze odpowiedzieć na nasze szukanie, z którego zrezygnowano. */
+    @Volatile private var abandonedUntil = Long.MIN_VALUE
     @Volatile private var imeCounter = 0
     @Volatile private var echoes = true
     @Volatile private var lastKey = Long.MIN_VALUE / 2
@@ -324,6 +329,9 @@ class WifiRemote private constructor(private val socket: Socket, private val inp
             val waiting = pendingVoice.getAndSet(null)
             if (waiting != null) {
                 waiting.complete(request)
+            } else if (takeAbandoned()) {
+                // Spóźniona odpowiedź na anulowane szukanie. Nikt już nie chce mówić, więc TV ma przestać słuchać.
+                endVoice(request.sessionId)
             } else if (request.sessionId > 0 && activeVoice.get() == null) {
                 // Aplikacja na TV (np. TiviMate, YouTube, Spotify) sama poprosiła o mikrofon.
                 _voiceRequest.value = request
@@ -339,6 +347,12 @@ class WifiRemote private constructor(private val socket: Socket, private val inp
             val rejected = err.message(2)?.message(VOICE_BEGIN)?.int(1)
             if (rejected != null) endActiveVoice(rejected)
         }
+    }
+
+    private fun takeAbandoned(): Boolean {
+        val waiting = System.nanoTime() < abandonedUntil
+        abandonedUntil = Long.MIN_VALUE
+        return waiting
     }
 
     private fun endActiveVoice(sessionId: Int) {
@@ -432,16 +446,38 @@ class WifiRemote private constructor(private val socket: Socket, private val inp
         require(sampleRate in VOICE_SAMPLE_RATES) { "Nieobsługiwana częstotliwość próbkowania: $sampleRate Hz" }
         if (!supportsVoice || activeVoice.get() != null) return null
         _voiceRequest.value?.let { pending ->
-            acceptVoice(pending, sampleRate)?.let { return it }
+            if (pending.isFresh()) acceptVoice(pending, sampleRate)?.let { return it } else dismissVoiceRequest(pending.sessionId)
         }
         val waiting = CompletableDeferred<VoiceRequest>()
         if (!pendingVoice.compareAndSet(null, waiting)) return null
-        return try {
+        abandonedUntil = Long.MIN_VALUE
+        var session: VoiceSession? = null
+        try {
             key(Keys.SEARCH, KeyDirection.CLICK)
             val request = withTimeoutOrNull(timeoutMs) { waiting.await() } ?: return null
-            openVoiceSession(request, sampleRate, initiatedByTv = false)
+            session = openVoiceSession(request, sampleRate, initiatedByTv = false)
+            return session
         } finally {
-            pendingVoice.compareAndSet(waiting, null)
+            if (session == null) abandon(waiting)
+        }
+    }
+
+    /** Nikt już nie czeka na mikrofon, a TV mogło albo dopiero może odpowiedzieć na szukanie. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun abandon(waiting: CompletableDeferred<VoiceRequest>) {
+        abandonedUntil = System.nanoTime() + ABANDONED_NANOS
+        if (pendingVoice.compareAndSet(waiting, null)) return
+        // Odpowiedź już przyszła.
+        abandonedUntil = Long.MIN_VALUE
+        waiting.invokeOnCompletion { error -> if (error == null) endVoiceLater(waiting.getCompleted().sessionId) }
+    }
+
+    internal fun endVoiceLater(sessionId: Int) {
+        thread(name = "wifi-voice-end", isDaemon = true) {
+            try {
+                endVoice(sessionId)
+            } catch (_: IOException) {
+            }
         }
     }
 
@@ -532,6 +568,7 @@ class WifiRemote private constructor(private val socket: Socket, private val inp
         private const val VOICE_CHANNEL_MONO = 16
         private const val VOICE_ENCODING_PCM_16BIT = 2
         private const val VOICE_START_TIMEOUT_MS = 4_000L
+        private const val ABANDONED_NANOS = 10_000_000_000L
 
         /** Klawisze, które usługa Google TV naprawdę wciska. Pozostałe pomija bez słowa. */
         val KEYS: Set<Int> = setOf(

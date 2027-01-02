@@ -153,6 +153,8 @@ class LocalMediaServer(
                 }
             } catch (_: IOException) {
                 // Odtwarzacz na TV często zrywa połączenie przy przewijaniu lub przełączaniu pliku.
+            } catch (_: RuntimeException) {
+                // Obcy dostawca plików może rzucić czymkolwiek, np. po cofnięciu dostępu. To nie powód, by zamknąć aplikację.
             }
         }
     }
@@ -203,6 +205,11 @@ class LocalMediaServer(
                 output.flush()
                 if (!headOnly) copyLimited(active.stream, output, length)
             } else {
+                // Bez rozmiaru nie ma odpowiedzi 206, a 200 oznacza plik od początku.
+                if (probeOffset > 0) {
+                    active.close()
+                    active = source.open(0)
+                }
                 val headers = buildList {
                     add("Content-Type" to source.mimeType)
                     if (total >= 0) add("Content-Length" to total.toString())

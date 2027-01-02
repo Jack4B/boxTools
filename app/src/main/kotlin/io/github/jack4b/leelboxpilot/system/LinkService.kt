@@ -9,7 +9,9 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.net.wifi.WifiManager
 import android.os.IBinder
+import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import io.github.jack4b.leelboxpilot.MainActivity
@@ -33,6 +35,10 @@ import kotlinx.coroutines.launch
 /** Trzyma połączenie i transfery, gdy aplikacja jest w tle. Bez niej ColorOS ubija proces po chwili. */
 class LinkService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val cpuLock by lazy { getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "kanapilot:pokaz").apply { setReferenceCounted(false) } }
+
+    @Suppress("DEPRECATION") // Następca działa tylko przy włączonym ekranie.
+    private val wifiLock by lazy { getSystemService(WifiManager::class.java).createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "kanapilot:pokaz").apply { setReferenceCounted(false) } }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -47,14 +53,16 @@ class LinkService : Service() {
                 cast.isActive || remote != null || adb is LinkState.Connected || adb is LinkState.Connecting || (adb as? LinkState.Disconnected)?.retryInMs != null ||
                     wifi is WifiState.Connecting || (wifi as? WifiState.Failed)?.let { it.error != LinkError.NOT_PAIRED } == true
             }.distinctUntilChanged()
+            // Treść powiadomienia zależy też od pilota i nazwy TV, więc ich zmiana musi je odświeżyć.
+            val remotes = combine(graph.link.state, graph.remote, graph.wifi.state) { state, _, _ -> state }
             combine(
-                graph.link.state,
+                remotes,
                 graph.operations.active.map { it.firstOrNull() },
                 graph.settings.settings.map { it.keepInBackground },
                 waiting,
-                graph.mediaCast.state,
-            ) { state, operation, keep, wait, cast ->
-                Triple(state, operation, (keep && wait) || cast.isActive)
+                graph.mediaCast.state.map { it.isActive to it.current?.name }.distinctUntilChanged(),
+            ) { state, operation, keep, wait, (casting, _) ->
+                Triple(state, operation, (keep && wait) || casting)
             }.collectLatest { (state, operation, keep) ->
                 getSystemService(NotificationManager::class.java).notify(ID, notification(state, operation))
                 if (!keep) stopSelf()
@@ -62,6 +70,7 @@ class LinkService : Service() {
                 if (operation != null) delay(500)
             }
         }
+        scope.launch { graph.mediaCast.state.map { it.needsAwake }.distinctUntilChanged().collect(::keepAwake) }
         scope.launch {
             // TV bywa wyłączone na noc. Po kwadransie bez połączenia nie ma sensu trzymać usługi.
             combine(graph.link.state, graph.remote, graph.mediaCast.state) { state, remote, cast ->
@@ -76,6 +85,17 @@ class LinkService : Service() {
         }
     }
 
+    /** Pokaz slajdów odlicza czas i wysyła pliki także przy zgaszonym ekranie, więc telefon nie może wtedy zasnąć. */
+    private fun keepAwake(on: Boolean) {
+        if (on) {
+            cpuLock.acquire(AWAKE_LIMIT_MS)
+            wifiLock.acquire()
+        } else {
+            if (cpuLock.isHeld) cpuLock.release()
+            if (wifiLock.isHeld) wifiLock.release()
+        }
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_DISCONNECT) graph.launch { graph.disconnect() }
         return START_NOT_STICKY
@@ -83,6 +103,7 @@ class LinkService : Service() {
 
     override fun onDestroy() {
         scope.cancel()
+        keepAwake(false)
         super.onDestroy()
     }
 
@@ -111,6 +132,9 @@ class LinkService : Service() {
     companion object {
         private const val CHANNEL = "link"
         private const val ID = 1
+
+        /** Zapomniany pokaz nie rozładuje telefonu do końca. */
+        private const val AWAKE_LIMIT_MS = 12 * 3_600_000L
         private const val ACTION_DISCONNECT = "disconnect"
 
         fun start(context: Context) {

@@ -11,6 +11,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Pokaz zdjęć na TV przy zgaszonym ekranie telefonu. -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- Pilot Bluetooth. Pytamy dopiero wtedy, gdy ktoś go wybierze. -->
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <uses-feature android:name="android.hardware.bluetooth" android:required="false" />

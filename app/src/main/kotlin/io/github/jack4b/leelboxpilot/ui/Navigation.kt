@@ -41,6 +41,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -57,6 +58,7 @@ import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import io.github.jack4b.leelboxpilot.R
+import io.github.jack4b.leelboxpilot.data.LayoutSettings
 import io.github.jack4b.leelboxpilot.design.PilotIcon
 import io.github.jack4b.leelboxpilot.design.ProgressCard
 import io.github.jack4b.leelboxpilot.design.R as Icons
@@ -73,6 +75,7 @@ sealed interface Route : NavKey {
     @Serializable data object Tools : Route
     @Serializable data object Connect : Route
     @Serializable data object Settings : Route
+    @Serializable data class SettingsPage(val section: SettingsSection) : Route
     @Serializable data class Permissions(val packageName: String) : Route
     @Serializable data class Editor(val path: String) : Route
     @Serializable data class Terminal(val directory: String? = null) : Route
@@ -97,8 +100,19 @@ enum class Tab(val route: Route, val label: Int, val icon: Int, val selectedIcon
     TOOLS(Route.Tools, R.string.tab_tools, Icons.drawable.ic_build, Icons.drawable.ic_build_fill),
 }
 
-/** Każda zakładka pamięta własny stos ekranów. Wstecz z innej zakładki wraca najpierw na Pulpit. */
-class Navigator(private val stacks: Map<Tab, NavBackStack<NavKey>>, tab: () -> Tab, private val setTab: (Tab) -> Unit) {
+/** Zakładki w kolejności wybranej przez użytkownika. Nowe, których zapis jeszcze nie zna, trafiają na koniec. */
+val LayoutSettings.orderedTabs: List<Tab>
+    get() = (tabOrder.mapNotNull { name -> Tab.entries.firstOrNull { it.name == name } } + Tab.entries).distinct()
+
+/** Ustawienia otwiera się z Pulpitu i z Narzędzi, więc jedna z tych zakładek zawsze zostaje. */
+val LayoutSettings.visibleTabs: List<Tab>
+    get() = orderedTabs.filter { it.name !in hiddenTabs }.let { shown -> if (Tab.DASHBOARD in shown || Tab.TOOLS in shown) shown else listOf(Tab.DASHBOARD) + shown }
+
+/** Ekran po uruchomieniu aplikacji i cel przycisku Wstecz. */
+val LayoutSettings.homeTab: Tab get() = visibleTabs.run { firstOrNull { it.name == startTab } ?: firstOrNull { it == Tab.DASHBOARD } ?: first() }
+
+/** Każda zakładka pamięta własny stos ekranów. Wstecz z innej zakładki wraca najpierw na ekran startowy. */
+class Navigator(private val stacks: Map<Tab, NavBackStack<NavKey>>, tab: () -> Tab, private val home: () -> Tab, private val setTab: (Tab) -> Unit) {
     private val current = tab
     val tab get() = current()
 
@@ -113,7 +127,7 @@ class Navigator(private val stacks: Map<Tab, NavBackStack<NavKey>>, tab: () -> T
 
     fun back() {
         val stack = stacks.getValue(tab)
-        if (stack.size > 1) stack.removeAt(stack.lastIndex) else if (tab != Tab.DASHBOARD) setTab(Tab.DASHBOARD)
+        if (stack.size > 1) stack.removeAt(stack.lastIndex) else if (tab != home()) setTab(home())
     }
 
     fun openOn(target: Tab, route: Route) {
@@ -124,7 +138,7 @@ class Navigator(private val stacks: Map<Tab, NavBackStack<NavKey>>, tab: () -> T
 }
 
 @Composable
-fun PilotUi(incoming: Flow<Incoming>, startTab: Tab = Tab.DASHBOARD) {
+fun PilotUi(incoming: Flow<Incoming>) {
     val graph = LocalGraph.current
     val settings by graph.appSettings.collectAsStateWithLifecycle()
     val current = settings ?: return
@@ -134,8 +148,10 @@ fun PilotUi(incoming: Flow<Incoming>, startTab: Tab = Tab.DASHBOARD) {
     }
 
     val stacks = Tab.entries.associateWith { rememberNavBackStack(it.route) }
-    var tab by rememberSaveable { mutableStateOf(startTab) }
-    val navigator = remember(stacks) { Navigator(stacks, { tab }) { tab = it } }
+    val home = current.layout.homeTab
+    var tab by rememberSaveable { mutableStateOf(home) }
+    val latestHome by rememberUpdatedState(home)
+    val navigator = remember(stacks) { Navigator(stacks, { tab }, { latestHome }) { tab = it } }
     val snackbar = remember { SnackbarHostState() }
     val voice = rememberVoiceController()
     var typed by rememberSaveable { mutableStateOf<String?>(null) }
@@ -149,6 +165,7 @@ fun PilotUi(incoming: Flow<Incoming>, startTab: Tab = Tab.DASHBOARD) {
                 Incoming.Remote -> navigator.select(Tab.REMOTE)
                 is Incoming.Text -> { typed = content.value; if (tab != Tab.REMOTE) navigator.select(Tab.REMOTE) }
                 is Incoming.Link -> {
+                    graph.ensureTv()
                     val opened = graph.openOnTv(content.url)
                     if (opened) {
                         graph.message(R.string.link_opened_on_tv, content.service ?: content.url)
@@ -170,8 +187,9 @@ fun PilotUi(incoming: Flow<Incoming>, startTab: Tab = Tab.DASHBOARD) {
                 is Incoming.Media -> {
                     if (content.rejected > 0) graph.message(R.string.share_rejected, content.rejected)
                     if (content.uris.isNotEmpty()) {
-                        graph.mediaCast.castUris(content.uris, replace = true)
                         navigator.open(Route.MediaCast)
+                        graph.ensureTv()
+                        graph.mediaCast.castUris(content.uris, replace = true)
                     }
                 }
             }
@@ -191,6 +209,7 @@ fun PilotUi(incoming: Flow<Incoming>, startTab: Tab = Tab.DASHBOARD) {
         entry<Route.Tools> { ToolsScreen(navigator) }
         entry<Route.Connect> { ConnectScreen(navigator::back) { navigator.open(Route.Settings) } }
         entry<Route.Settings> { SettingsScreen(navigator) }
+        entry<Route.SettingsPage> { SettingsPageScreen(it.section, navigator) }
         entry<Route.Permissions> { PermissionsScreen(it.packageName, navigator::back) }
         entry<Route.Editor> { EditorScreen(it.path, navigator::back) }
         entry<Route.Terminal> { TerminalScreen(it.directory, navigator::back) }
@@ -214,12 +233,12 @@ fun PilotUi(incoming: Flow<Incoming>, startTab: Tab = Tab.DASHBOARD) {
     androidx.compose.runtime.CompositionLocalProvider(LocalVoiceController provides voice) {
     NavigationSuiteScaffold(
         navigationSuiteItems = {
-            Tab.entries.forEach { item ->
+            current.layout.visibleTabs.forEach { item ->
                 item(
                     selected = item == tab,
                     onClick = { navigator.select(item) },
-                    icon = { PilotIcon(if (item == tab) item.selectedIcon else item.icon, null) },
-                    label = { Text(t(item.label), maxLines = 1, softWrap = false, autoSize = TextAutoSize.StepBased(9.sp, MaterialTheme.typography.labelMedium.fontSize, 0.5.sp)) },
+                    icon = { PilotIcon(if (item == tab) item.selectedIcon else item.icon, if (current.layout.tabLabels) null else t(item.label)) },
+                    label = if (!current.layout.tabLabels) null else { -> Text(t(item.label), maxLines = 1, softWrap = false, autoSize = TextAutoSize.StepBased(9.sp, MaterialTheme.typography.labelMedium.fontSize, 0.5.sp)) },
                 )
             }
         },
@@ -235,7 +254,7 @@ fun PilotUi(incoming: Flow<Incoming>, startTab: Tab = Tab.DASHBOARD) {
             Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).windowInsetsPadding(if (keyboardOpen) WindowInsets.ime else WindowInsets(0)), horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(Modifier.weight(1f).widthIn(max = 720.dp)) {
                     NavDisplay(
-                        entries = (if (tab == Tab.DASHBOARD) emptyList() else entries.getValue(Tab.DASHBOARD).take(1)) + entries.getValue(tab),
+                        entries = (if (tab == home) emptyList() else entries.getValue(home).take(1)) + entries.getValue(tab),
                         onBack = navigator::back,
                         transitionSpec = { forward() },
                         popTransitionSpec = { backward() },

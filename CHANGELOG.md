@@ -2,6 +2,33 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), wersje: [SemVer](https://semver.org/lang/pl/).
 
+## [1.7.0]
+
+### Dodano
+- Ustawienia podzielone na sekcje: Wygląd, Układ i dolna belka, Pilot, Połączenie i praca w tle, Moduły, Aktualizacje oraz Prywatność i informacje.
+- Własna dolna belka: kolejność zakładek, ukrywanie niepotrzebnych, same ikony bez podpisów.
+- Wybór ekranu startowego, np. od razu Pilot. Na ten ekran wraca też przycisk Wstecz.
+- Siedem kolorów przewodnich w motywie jasnym, ciemnym i AMOLED.
+- Wybór kart na Pulpicie.
+- Opcje pilota: tryb na start, klawisze do otwartej aplikacji, własne skróty, od razu wszystkie klawisze i niewygaszanie ekranu.
+- Przełącznik „Mikrofon na prośbę TV”. Po wyłączeniu mikrofon włącza tylko przycisk w aplikacji.
+- „Teraz odtwarzane” pokazuje TiviMate i inne aplikacje z kanałami także wtedy, gdy nie mówią systemowi, co grają. Pasek ma wtedy nazwę aplikacji, a w arkuszu są klawisze kanałów i EPG.
+
+### Naprawiono
+- Mikrofon nie włącza się już po anulowaniu ani po powrocie do aplikacji, gdy prośba z TV jest stara.
+- „Teraz odtwarzane”: pasek postępu i czas do końca działają na prawdziwych boxach. Czyta je pomocnik na TV (Android 12 i nowsze), bo zwykłe polecenie systemu nie podaje czasu trwania.
+- „Teraz odtwarzane”: pasek i arkusz nie znikają przy szybkim naciskaniu klawiszy, a box jest odpytywany tylko wtedy, gdy widać aplikację.
+- Pokaz zdjęć kończy się, gdy ktoś wyjdzie z niego na TV, zamiast wracać po kilku sekundach.
+- Pokaz omija plik, którego TV nie umie odtworzyć, zamiast stanąć na błędzie.
+- Pokaz rusza dalej po dodaniu zdjęć do jednego oraz po filmie odtwarzanym przez ADB.
+- Pokaz działa równo także przy zgaszonym ekranie i po zamknięciu okna aplikacji.
+- Zdjęcie nie ginie przy szybkim przełączaniu w trakcie uruchamiania odbiornika Cast.
+- Przewijanie filmu o nieznanym rozmiarze nie psuje obrazu, a cofnięty dostęp do pliku nie zamyka aplikacji.
+- „Udostępnij → Kanapilot” działa także przy zamkniętej aplikacji, a dużo zdjęć naraz nie zawiesza ekranu.
+- Skróty z adresem znowu zgłaszają błąd, gdy TV nie umie ich otworzyć.
+- Powiadomienie pokazuje aktualny stan pilota.
+- Dwie szybkie zmiany w opcjach pokazu zapisują się obie.
+
 ## [1.6.4]
 
 ### Dodano

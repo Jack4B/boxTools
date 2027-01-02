@@ -3,6 +3,7 @@ package io.github.jack4b.leelboxpilot.remote
 import io.github.jack4b.leelboxpilot.adb.LanGuard
 import io.github.jack4b.leelboxpilot.adb.cancellableIo
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -37,6 +38,9 @@ import kotlin.concurrent.thread
 import kotlin.concurrent.withLock
 
 enum class CastPlayerState { IDLE, BUFFERING, PLAYING, PAUSED }
+
+/** Na TV zamknięto odbiornik Cast, np. przyciskiem Home. */
+class ReceiverClosedException : IOException("Odtwarzanie zakończono na TV")
 
 /** Stan odtwarzania na odbiorniku Google Cast (Chromecast / Google TV / Android TV). */
 data class CastMediaStatus(
@@ -89,10 +93,17 @@ class CastClient private constructor(
 
     @Volatile private var appSession: CastAppSession? = null
 
+    /** Odbiornik, do którego poszło już CONNECT. Bez tego ignoruje każde polecenie. */
+    @Volatile private var connectedTransport: String? = null
+    private val receiverEnd = CompletableDeferred<Unit>()
+
     private val _status = MutableStateFlow(CastMediaStatus())
     val status: StateFlow<CastMediaStatus> = _status.asStateFlow()
 
     val isClosed: Boolean get() = closed.get()
+
+    /** Kończy się, gdy ktoś zamknie odbiornik na TV, a nie ta aplikacja. */
+    val receiverClosed: Deferred<Unit> get() = receiverEnd
 
     private data class CastAppSession(val sessionId: String, val transportId: String)
 
@@ -140,18 +151,14 @@ class CastClient private constructor(
             NS_HEARTBEAT -> if (type == "PING") {
                 runCatching { sendJson(RECEIVER_ID, NS_HEARTBEAT, buildJsonObject { put("type", "PONG") }) }.let {}
             }
-            NS_CONNECTION -> if (type == "CLOSE" && frame.string(2) == appSession?.transportId) {
-                appSession = null
-                _status.value = CastMediaStatus()
-            }
+            NS_CONNECTION -> if (type == "CLOSE" && frame.string(2) == appSession?.transportId) receiverGone()
             NS_RECEIVER -> if (type == "RECEIVER_STATUS") {
                 val found = extractDefaultReceiver(json)
                 if (found != null) {
                     appSession = found
                     receiverReady.values.forEach { it.complete(found) }
                 } else if (appSession != null) {
-                    appSession = null
-                    _status.value = CastMediaStatus()
+                    receiverGone()
                 }
                 completeReply(json)
             }
@@ -160,6 +167,13 @@ class CastClient private constructor(
                 completeReply(json)
             }
         }
+    }
+
+    private fun receiverGone() {
+        appSession = null
+        connectedTransport = null
+        _status.value = CastMediaStatus()
+        receiverEnd.complete(Unit)
     }
 
     private fun completeReply(json: JsonObject) {
@@ -209,14 +223,19 @@ class CastClient private constructor(
         )
     }
 
-    /** Uruchamia lub podłącza wbudowany odbiornik Default Media Receiver i ładuje zdjęcie albo film. */
+    /**
+     * Ładuje zdjęcie albo film we wbudowanym odbiorniku Default Media Receiver.
+     * @param launch czy uruchomić odbiornik, gdy nie działa
+     * @throws ReceiverClosedException gdy odbiornik nie działa, a [launch] na to nie pozwala
+     */
     suspend fun load(
         url: String,
         contentType: String,
         title: String,
         isImage: Boolean,
+        launch: Boolean = true,
     ): CastMediaStatus {
-        val session = ensureReceiver()
+        val session = ensureReceiver(launch)
         val reqId = requestIds.getAndIncrement()
         val reply = CompletableDeferred<JsonObject>()
         pendingReplies[reqId] = reply
@@ -290,6 +309,9 @@ class CastClient private constructor(
     /** Zamyka aplikację odbiornika na TV, wracając na ekran główny. */
     suspend fun stopReceiver() {
         val session = appSession ?: return
+        // Zerowane przed wysłaniem, żeby własne zamknięcie nie wyglądało jak zamknięcie z pilota TV.
+        appSession = null
+        connectedTransport = null
         val reqId = requestIds.getAndIncrement()
         runInterruptible(Dispatchers.IO) {
             runCatching {
@@ -304,7 +326,6 @@ class CastClient private constructor(
                 )
             }.let {}
         }
-        appSession = null
         _status.value = CastMediaStatus()
     }
 
@@ -326,8 +347,17 @@ class CastClient private constructor(
         }
     }
 
-    private suspend fun ensureReceiver(): CastAppSession {
-        appSession?.let { return it }
+    /** Sesja mogła pojawić się sama, z samego statusu, więc połączenie z nią sprawdzamy za każdym razem. */
+    private suspend fun connectTo(session: CastAppSession): CastAppSession {
+        if (connectedTransport != session.transportId) {
+            runInterruptible(Dispatchers.IO) { sendJson(session.transportId, NS_CONNECTION, CONNECT_JSON) }
+            connectedTransport = session.transportId
+        }
+        return session
+    }
+
+    private suspend fun ensureReceiver(launch: Boolean): CastAppSession {
+        appSession?.let { return connectTo(it) }
         // Najpierw sprawdzamy, czy odbiornik CC1AD845 już działa.
         val statusReqId = requestIds.getAndIncrement()
         val statusReply = CompletableDeferred<JsonObject>()
@@ -340,10 +370,8 @@ class CastClient private constructor(
         } finally {
             pendingReplies.remove(statusReqId)
         }
-        appSession?.let { existing ->
-            runInterruptible(Dispatchers.IO) { sendJson(existing.transportId, NS_CONNECTION, CONNECT_JSON) }
-            return existing
-        }
+        appSession?.let { return connectTo(it) }
+        if (!launch) throw ReceiverClosedException()
 
         val launchReqId = requestIds.getAndIncrement()
         val launched = CompletableDeferred<CastAppSession>()
@@ -362,8 +390,7 @@ class CastClient private constructor(
             }
             val session = withTimeoutOrNull(LAUNCH_TIMEOUT_MS) { launched.await() }
                 ?: throw IOException("Nie udało się uruchomić odbiornika Google Cast na TV")
-            runInterruptible(Dispatchers.IO) { sendJson(session.transportId, NS_CONNECTION, CONNECT_JSON) }
-            return session
+            return connectTo(session)
         } finally {
             receiverReady.remove(launchReqId)
         }

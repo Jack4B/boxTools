@@ -81,6 +81,7 @@ import io.github.jack4b.leelboxpilot.tools.Keys
 import io.github.jack4b.leelboxpilot.tools.Shell
 import io.github.jack4b.leelboxpilot.ui.LocalGraph
 import io.github.jack4b.leelboxpilot.ui.t
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -384,6 +385,11 @@ fun rememberVoiceController(): VoiceController {
             return@LaunchedEffect
         }
         if (!resumed || !wifiRemote.supportsVoice) return@LaunchedEffect
+        // Prośba z czasu, gdy aplikacji nie było na ekranie. Spóźniony mikrofon tylko by przestraszył.
+        if (!request.isFresh() || !graph.settings.settings.first().voiceOnRequest) {
+            wifiRemote.dismissVoiceRequest(request.sessionId)
+            return@LaunchedEffect
+        }
         if (statusState.value !is VoiceStatus.Idle && statusState.value !is VoiceStatus.Requested) return@LaunchedEffect
         val appName = TvPlayers.voiceSourceName(request.packages, wifiRemote.app.value, labels)
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
@@ -417,7 +423,7 @@ fun rememberVoiceController(): VoiceController {
             currentStatus !is VoiceStatus.Idle -> finish()
             remote == null -> launchSystemSpeech()
             ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED -> {
-                val waiting = remote.voiceRequest.value
+                val waiting = remote.voiceRequest.value?.takeIf { it.isFresh() }
                 val appName = waiting?.let { TvPlayers.voiceSourceName(it.packages, remote.app.value, labels) }
                 startWifiStream(remote, waiting, appName)
             }

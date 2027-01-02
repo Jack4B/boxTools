@@ -45,8 +45,9 @@ fun shortcutCommand(shortcut: RemoteShortcut): String = when (shortcut.type) {
 suspend fun AppGraph.runShortcut(shortcut: RemoteShortcut) {
     when {
         shortcut.type == ShortcutType.KEY -> input.click(shortcut.value.toInt())
-        shortcut.type == ShortcutType.INTENT && ':' in shortcut.value -> {
-            if (!openOnTv(shortcut.value)) run(shortcutCommand(shortcut))
+        // ADB mówi, czy się udało. Przez Wi-Fi TV nie odpowiada, więc ta droga zostaje na wypadek braku ADB.
+        shortcut.type == ShortcutType.INTENT && link.link == null && ':' in shortcut.value -> {
+            if (!openOnTv(shortcut.value)) requireLink()
         }
         else -> run(shortcutCommand(shortcut)).trim().takeIf { shortcut.type == ShortcutType.SHELL && it.isNotEmpty() }?.let { message(R.string.shortcut_output, it.take(200)) }
     }

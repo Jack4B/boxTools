@@ -1,5 +1,15 @@
 package io.github.jack4b.leelboxpilot
 
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.Color
+import io.github.jack4b.leelboxpilot.design.PilotAccent
+import io.github.jack4b.leelboxpilot.data.LayoutSettings
+import io.github.jack4b.leelboxpilot.ui.homeTab
+import io.github.jack4b.leelboxpilot.ui.visibleTabs
+import io.github.jack4b.leelboxpilot.ui.orderedTabs
+import io.github.jack4b.leelboxpilot.ui.Tab
+import io.github.jack4b.leelboxpilot.tools.TvPlaybackState
+import io.github.jack4b.leelboxpilot.tools.TvNowPlaying
 import io.github.jack4b.leelboxpilot.feature.DebloatState
 import io.github.jack4b.leelboxpilot.feature.LogBuffer
 import io.github.jack4b.leelboxpilot.feature.TerminalBuffer
@@ -203,6 +213,42 @@ class LogicTest {
         assertEquals(15.0, playing.estimatedPositionSec(now + 20_000_000_000L), 0.01)
         val paused = playing.copy(playerState = io.github.jack4b.leelboxpilot.remote.CastPlayerState.PAUSED)
         assertEquals(10.0, paused.estimatedPositionSec(now + 5_000_000_000L), 0.01)
+    }
+
+    @Test fun `uklad zakladek znosi nieznane i brakujace wpisy`() {
+        fun layout(order: List<String> = emptyList(), hidden: Set<String> = emptySet(), start: String? = null) = LayoutSettings(tabOrder = order, hiddenTabs = hidden, startTab = start)
+        assertEquals(Tab.entries.toList(), layout().visibleTabs)
+        assertEquals(Tab.DASHBOARD, layout().homeTab)
+        assertEquals(listOf(Tab.TOOLS, Tab.REMOTE, Tab.DASHBOARD, Tab.APPS, Tab.FILES), layout(listOf("TOOLS", "STARA", "REMOTE", "TOOLS")).orderedTabs)
+        // Ustawienia są na Pulpicie i w Narzędziach. Bez obu nie dałoby się cofnąć zmian.
+        assertEquals(listOf(Tab.DASHBOARD), layout(hidden = Tab.entries.map { it.name }.toSet()).visibleTabs)
+        assertEquals("ukryty ekran nie może być startowy", Tab.REMOTE, layout(hidden = setOf("DASHBOARD", "FILES"), start = "FILES").homeTab)
+        assertEquals(Tab.APPS, layout(start = "APPS").homeTab)
+    }
+
+    @Test fun `kazdy kolor przewodni jest czytelny`() {
+        fun contrast(a: Color, b: Color) = (maxOf(a.luminance(), b.luminance()) + 0.05f) / (minOf(a.luminance(), b.luminance()) + 0.05f)
+        PilotAccent.entries.forEach { accent ->
+            listOf(true, false).forEach { dark ->
+                val c = accent.scheme(dark)
+                listOf(
+                    c.onPrimary to c.primary, c.onPrimaryContainer to c.primaryContainer, c.onSecondaryContainer to c.secondaryContainer, c.onSurface to c.surface,
+                    c.onSurfaceVariant to c.surfaceContainer, c.primary to c.surfaceContainer, c.primary to c.surface, c.onTertiaryContainer to c.tertiaryContainer,
+                ).forEachIndexed { i, (text, back) -> assertTrue("$accent ciemny=$dark para $i: ${contrast(text, back)}", contrast(text, back) >= 4.5f) }
+            }
+        }
+    }
+
+    @Test fun `TiviMate na ekranie ma pasek takze bez zgloszonej sesji`() {
+        val paused = TvNowPlaying("com.spotify.tv.android", "Utwór", state = TvPlaybackState.PAUSED)
+        val playing = paused.copy(state = TvPlaybackState.PLAYING)
+        fun choose(vararg sessions: TvNowPlaying, app: String) = NowPlayingMonitor.chooseSession(sessions.toList(), app)
+        assertEquals("ar.tvplayer.tv", choose(app = "ar.tvplayer.tv")?.packageName)
+        assertEquals("ar.tvplayer.tv", choose(paused, app = "ar.tvplayer.tv")?.packageName)
+        assertEquals("muzyka w tle wygrywa", playing, choose(playing, app = "ar.tvplayer.tv"))
+        val own = playing.copy(packageName = "ar.tvplayer.tv", title = "TVP 1 HD")
+        assertEquals("sesja mówi więcej niż nazwa aplikacji", own, choose(own, app = "ar.tvplayer.tv"))
+        assertNull(choose(app = "com.google.android.apps.tv.launcherx"))
     }
 
     @Test fun `rozpoznawanie playerow TV zrodla glosu i udostepnianych linkow`() {

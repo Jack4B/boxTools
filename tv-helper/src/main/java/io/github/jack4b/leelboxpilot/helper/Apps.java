@@ -17,12 +17,14 @@ import java.util.Set;
 /** Nazwy i ikony aplikacji, których powłoka Androida nie podaje. */
 final class Apps {
     private static final int ICON_SIZE = 144;
+    final Context context;
     private final PackageManager packages;
 
     Apps() throws ReflectiveOperationException {
         Class<?> type = Class.forName("android.app.ActivityThread");
         Object thread = type.getMethod("systemMain").invoke(null);
-        packages = ((Context) type.getMethod("getSystemContext").invoke(thread)).getPackageManager();
+        context = (Context) type.getMethod("getSystemContext").invoke(thread);
+        packages = context.getPackageManager();
     }
 
     /** Wiersze: pakiet, tabulator, znaczniki (T = ma ikonę na TV, P = zwykły launcher), tabulator, nazwa. */

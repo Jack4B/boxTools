@@ -1,28 +1,35 @@
 package io.github.jack4b.leelboxpilot
 
 import io.github.jack4b.leelboxpilot.adb.shell
+import io.github.jack4b.leelboxpilot.data.HelperState
 import io.github.jack4b.leelboxpilot.data.LinkState
+import io.github.jack4b.leelboxpilot.data.TvLink
 import io.github.jack4b.leelboxpilot.data.WifiState
+import io.github.jack4b.leelboxpilot.tools.HelperException
 import io.github.jack4b.leelboxpilot.tools.MediaSessions
 import io.github.jack4b.leelboxpilot.tools.TvNowPlaying
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Job
+import io.github.jack4b.leelboxpilot.tools.TvPlaybackState
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
 
 /**
- * Moduł dodatkowy „Teraz odtwarzane”: gdy włączony w Ustawieniach, okresowo odczytuje aktywną sesję
- * multimedialną z boxa przez ADB (`dumpsys media_session` — TiviMate Pro 6+, YouTube, SmartTube,
- * Spotify, Plex, VLC, Kodi, Netflix) i udostępnia ją paskom wariantu A/C oraz arkuszowi szczegółów.
+ * Moduł „Teraz odtwarzane”: co gra na TV, ile zostało i co można z tym zrobić.
+ * Czyta sesje przez pomocnika na TV, a bez niego z `dumpsys media_session`, gdzie brakuje czasu trwania.
+ * Box jest pytany tylko wtedy, gdy moduł jest włączony i widać któryś ekran aplikacji.
  */
 class NowPlayingMonitor(private val graph: AppGraph) {
     private val _state = MutableStateFlow<TvNowPlaying?>(null)
@@ -32,33 +39,41 @@ class NowPlayingMonitor(private val graph: AppGraph) {
     val sheetOpen: StateFlow<Boolean> = _sheetOpen.asStateFlow()
 
     @Volatile private var frozenForTest = false
-    private var refreshJob: Job? = null
+    private val wake = Channel<Long>(Channel.CONFLATED)
+
+    /** Aplikacja widoczna na TV. Zna ją tylko pilot Wi-Fi. */
+    private val foreground: String get() = (graph.wifi.state.value as? WifiState.Connected)?.remote?.app?.value.orEmpty()
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val foregroundChanges: Flow<String> = graph.wifi.state.flatMapLatest { (it as? WifiState.Connected)?.remote?.app ?: flowOf("") }
 
     init {
         graph.scope.launch {
-            val enabledFlow = graph.settings.settings.map { it.nowPlaying.enabled }.distinctUntilChanged()
-            val linkFlow = graph.link.state.map { (it as? LinkState.Connected)?.link }.distinctUntilChanged()
-            combine(enabledFlow, linkFlow) { enabled, link -> if (enabled) link else null }
-                .distinctUntilChanged()
-                .collectLatest { link ->
-                    if (frozenForTest) return@collectLatest
-                    if (link == null) {
-                        _state.value = null
-                        _sheetOpen.value = false
-                        return@collectLatest
-                    }
-                    while (isActive && !link.connection.isClosed) {
-                        val next = try {
-                            readOnce(link.connection)
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (_: IOException) {
-                            null
-                        }
-                        if (!frozenForTest) _state.value = next
-                        delay(if (next != null) ACTIVE_POLL_MS else IDLE_POLL_MS)
-                    }
-                }
+            val enabled = graph.settings.settings.map { it.nowPlaying.enabled }.distinctUntilChanged()
+            val link = graph.link.state.map { (it as? LinkState.Connected)?.link }.distinctUntilChanged()
+            combine(enabled, link) { on, current -> if (on) current else null }.distinctUntilChanged().collectLatest { current ->
+                if (frozenForTest) return@collectLatest
+                if (current == null) clear() else graph.visible.collectLatest { visible -> if (visible) poll(current) }
+            }
+        }
+        graph.scope.launch { foregroundChanges.distinctUntilChanged().collect { refreshSoon(APP_SETTLE_MS) } }
+    }
+
+    private suspend fun poll(link: TvLink) {
+        var failures = 0
+        while (!link.connection.isClosed) {
+            try {
+                val next = choose(read(link))
+                failures = 0
+                if (!frozenForTest) _state.value = next
+            } catch (_: IOException) {
+                // Pojedynczy nieudany odczyt nie znaczy, że nic nie gra.
+                if (++failures >= MAX_FAILURES && !frozenForTest) _state.value = null
+            }
+            val pause = if (_state.value != null) ACTIVE_POLL_MS else IDLE_POLL_MS
+            // Klawisz naciśnięty na telefonie skraca czekanie. Kolejny odsuwa odczyt, aż TV zdąży zareagować.
+            var wait = withTimeoutOrNull(pause) { wake.receive() }
+            while (wait != null) wait = withTimeoutOrNull(wait) { wake.receive() }
         }
     }
 
@@ -76,25 +91,14 @@ class NowPlayingMonitor(private val graph: AppGraph) {
     }
 
     /** Wywołuje szybkie odświeżenie po naciśnięciu Play/Pauza, ±10s lub CH± w pasku/arkuszu. */
-    fun refreshSoon(delayMs: Long = 450L) {
-        if (frozenForTest) return
-        val link = graph.link.link ?: return
-        if (graph.appSettings.value?.nowPlaying?.enabled != true) return
-        refreshJob?.cancel()
-        refreshJob = graph.scope.launch {
-            delay(delayMs)
-            val parsed = runCatching { readOnce(link.connection) }.getOrNull()
-            if (!frozenForTest) _state.value = parsed
-        }
+    fun refreshSoon(delayMs: Long = KEY_SETTLE_MS) {
+        wake.trySend(delayMs)
     }
 
     /** Jednorazowa diagnostyka na żądanie w Ustawieniach (działa nawet zanim moduł zostanie włączony). */
     suspend fun diagnose(): Pair<TvNowPlaying?, String> {
-        val connection = graph.requireLink().connection
-        val raw = connection.shell(MediaSessions.COMMAND, timeoutMs = 8_000).stdout
-        val preferred = (graph.wifi.state.value as? WifiState.Connected)?.remote?.app?.value.orEmpty()
-        val active = MediaSessions.parseActive(raw, preferredPackage = preferred)
-        return active to MediaSessions.diagnosticSummary(raw)
+        val sessions = read(graph.requireLink())
+        return choose(sessions) to MediaSessions.diagnosticSummary(sessions)
     }
 
     /** Dla testów UI: ustawia stan podglądu bez uruchamiania pollingu ADB. */
@@ -103,14 +107,37 @@ class NowPlayingMonitor(private val graph: AppGraph) {
         _state.value = value
     }
 
-    private suspend fun readOnce(connection: io.github.jack4b.leelboxpilot.adb.AdbConnection): TvNowPlaying? {
-        val raw = connection.shell(MediaSessions.COMMAND, timeoutMs = 6_000).stdout
-        val preferred = (graph.wifi.state.value as? WifiState.Connected)?.remote?.app?.value.orEmpty()
-        return MediaSessions.parseActive(raw, preferredPackage = preferred)
+    private suspend fun read(link: TvLink): List<TvNowPlaying> {
+        val helper = (graph.link.helper.value as? HelperState.Ready)?.helper
+        if (helper != null) {
+            try {
+                return helper.media()
+            } catch (_: HelperException) {
+                // Przed Androidem 12 powłoka nie ma dostępu do sesji.
+            }
+        }
+        return MediaSessions.parse(link.connection.shell(MediaSessions.COMMAND, timeoutMs = 6_000).stdout)
     }
+
+    private fun choose(sessions: List<TvNowPlaying>): TvNowPlaying? = chooseSession(sessions, foreground)
 
     companion object {
         private const val ACTIVE_POLL_MS = 4_000L
         private const val IDLE_POLL_MS = 6_000L
+        private const val KEY_SETTLE_MS = 450L
+        private const val APP_SETTLE_MS = 1_000L
+        private const val MAX_FAILURES = 3
+
+        /**
+         * Nie każda wersja TiviMate i innych odtwarzaczy IPTV zgłasza sesję. Gdy taka aplikacja jest na ekranie,
+         * a nic innego nie gra, i tak pokazujemy ją z klawiszami kanałów.
+         */
+        internal fun chooseSession(sessions: List<TvNowPlaying>, foreground: String): TvNowPlaying? {
+            val best = MediaSessions.pick(sessions, foreground)
+            val liveTv = TvPlayers.recognize(foreground)?.kind == TvPlayerKind.LIVE_TV
+            return if (liveTv && best?.packageName != foreground && best?.isPlaying != true && best?.isBuffering != true) {
+                TvNowPlaying(foreground, title = "", state = TvPlaybackState.OTHER)
+            } else best
+        }
     }
 }

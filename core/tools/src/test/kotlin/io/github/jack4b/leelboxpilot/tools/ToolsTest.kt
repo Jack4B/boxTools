@@ -158,8 +158,9 @@ class ParsersTest {
         assertTrue("# Raport: com.a.b" in md && "ANR" in md)
     }
 
-    @Test fun `parser dumpsys media_session obsluguje TiviMate 6 Spotify i czas do konca`() {
+    @Test fun `parser dumpsys media_session podaje pozycje z tej chwili`() {
         val dump = """
+            1001.00 3000.00
             MEDIA SESSION SERVICE (dumpsys media_session)
             Sessions Stack - have 2 sessions:
               TiviMate ar.tvplayer.tv/TiviMateSession (userId=0)
@@ -168,13 +169,11 @@ class ParsersTest {
                 active=true
                 state=PlaybackState {state=PLAYING(3), position=4360000, buffered position=4390000, speed=1.0, updated=991000, actions=822}
                 metadata: size=4, description=Canal+ Sport, Liga Mistrzów: Real Madryt – Bayern, null
-                android.media.metadata.DURATION=6300000
               Spotify com.spotify.tv.android/SpotifySession (userId=0)
                 package=com.spotify.tv.android
                 active=true
                 state=PlaybackState {state=2, position=134000, speed=0.0}
                 metadata: size=3, description=Małomiasteczkowy, Dawid Podsiadło, null
-                duration=218000
             Audio player states:
               none
         """.trimIndent()
@@ -189,9 +188,24 @@ class ParsersTest {
         assertEquals("Canal+ Sport", active.title)
         assertEquals("Liga Mistrzów: Real Madryt – Bayern", active.subtitle)
         assertEquals(TvPlaybackState.PLAYING, active.state)
-        assertEquals(4_360_000L, active.positionMs)
-        assertEquals(6_300_000L, active.durationMs)
-        assertTrue(active.hasTimeline)
+        // Od chwili `updated` na zegarze TV minęło 10 s. Czasu trwania dumpsys nie podaje.
+        assertEquals(4_370_000L, active.positionMs)
+        assertFalse(active.hasTimeline)
+        assertEquals("wstrzymany stoi w miejscu", 134_000L, all[1].positionMs)
+        assertEquals("bez zegara TV pozycja zostaje taka, jak w zapisie", 4_360_000L, MediaSessions.parseActive(dump.substringAfter('\n'))!!.positionMs)
+    }
+
+    @Test fun `odczyt pomocnika podaje czas do konca`() {
+        val t0 = 1_000_000_000_000L
+        val wall0 = 1_750_000_000_000L
+        val reply = "com.spotify.tv.android\t2\t134000\t0.0\t218000\tMałomiasteczkowy\tDawid Podsiadło\n" +
+            "ar.tvplayer.tv\t3\t4360000\t1.0\t6300000\tCanal+ Sport\tLiga Mistrzów: Real Madryt – Bayern\n" +
+            "ar.tvplayer.tv; reboot\t3\t0\t1.0\t0\tx\ty\nurwany wiersz\n"
+        val sessions = MediaSessions.parseHelper(reply, nowNanos = t0, nowWallMs = wall0)
+        assertEquals(2, sessions.size)
+        val active = MediaSessions.pick(sessions, "com.spotify.tv.android")!!
+        assertEquals("gra ważniejsze niż wstrzymane", "ar.tvplayer.tv", active.packageName)
+        assertEquals("Liga Mistrzów: Real Madryt – Bayern", active.subtitle)
 
         // Po 10 sekundach szacowana pozycja rośnie, a pozostały czas maleje o 10 s.
         val t10 = t0 + 10_000_000_000L
@@ -200,6 +214,13 @@ class ParsersTest {
         assertEquals(wall0 + 1_940_000L, active.estimatedEndWallMs(t10))
         assertTrue(active.progress(t10)!! in 0.69f..0.70f)
 
+        val diag = MediaSessions.diagnosticSummary(sessions)
+        assertTrue("package=ar.tvplayer.tv" in diag)
+        assertTrue("title=Canal+ Sport" in diag)
+        assertTrue("duration=6300000 ms" in diag)
+    }
+
+    @Test fun `kanal na zywo nie ma osi czasu`() {
         // Gdy aktywny jest tylko PAUSED bez duration (kanał live bez EPG duration):
         val liveNoDuration = """
             package=ar.tvplayer.tv
@@ -213,11 +234,6 @@ class ParsersTest {
         assertFalse(live.hasTimeline)
         assertNull(live.remainingMs())
         assertNull(live.progress())
-
-        val diag = MediaSessions.diagnosticSummary(dump)
-        assertTrue("package=ar.tvplayer.tv" in diag)
-        assertTrue("title=Canal+ Sport" in diag)
-        assertTrue("duration=6300000 ms" in diag)
     }
 }
 

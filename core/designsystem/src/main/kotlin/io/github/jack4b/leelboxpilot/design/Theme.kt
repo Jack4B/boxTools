@@ -20,12 +20,15 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.colorspace.ColorSpaces
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.cos
+import kotlin.math.sin
 
 private val Dark = darkColorScheme(
     primary = Color(0xFF7FDCC6), onPrimary = Color(0xFF00382E),
@@ -74,6 +77,40 @@ private fun ColorScheme.amoled() = copy(
     surfaceContainerHigh = Color(0xFF1A2220), surfaceContainerHighest = Color(0xFF242E2B),
 )
 
+/** Kolory przewodnie. Każdy to ta sama paleta obrócona o [turn] stopni, o tej samej jasności, więc i o tym samym kontraście. */
+enum class PilotAccent(internal val turn: Float, internal val chroma: Float = 1f) {
+    TEAL(0f), BLUE(70f), VIOLET(125f), ROSE(185f), ORANGE(230f), GREEN(-30f), GRAPHITE(0f, 0.12f);
+
+    /** Próbka koloru do wyboru w ustawieniach. */
+    fun sample(dark: Boolean): Color = tint((if (dark) Dark else Light).primary)
+
+    internal fun tint(color: Color): Color {
+        if (this == TEAL) return color
+        val lab = color.convert(ColorSpaces.Oklab)
+        val angle = Math.toRadians(turn.toDouble())
+        val a = (lab.green * cos(angle) - lab.blue * sin(angle)).toFloat() * chroma
+        val b = (lab.green * sin(angle) + lab.blue * cos(angle)).toFloat() * chroma
+        return Color(lab.red, a, b, color.alpha, ColorSpaces.Oklab).convert(ColorSpaces.Srgb)
+    }
+
+    /** Kolor drugiej serii danych musi odróżniać się od przewodniego, a bursztyn przy pomarańczu by się z nim zlał. */
+    private fun second(color: Color): Color = if (this == ORANGE) BLUE.tint(ROSE.tint(color)) else color
+
+    fun scheme(dark: Boolean): ColorScheme = (if (dark) Dark else Light).run {
+        if (this@PilotAccent == TEAL) this else copy(
+            primary = tint(primary), onPrimary = tint(onPrimary), primaryContainer = tint(primaryContainer), onPrimaryContainer = tint(onPrimaryContainer),
+            secondary = tint(secondary), onSecondary = tint(onSecondary), secondaryContainer = tint(secondaryContainer), onSecondaryContainer = tint(onSecondaryContainer),
+            tertiary = second(tertiary), onTertiary = second(onTertiary), tertiaryContainer = second(tertiaryContainer), onTertiaryContainer = second(onTertiaryContainer),
+            background = tint(background), onBackground = tint(onBackground), surface = tint(surface), onSurface = tint(onSurface),
+            surfaceVariant = tint(surfaceVariant), onSurfaceVariant = tint(onSurfaceVariant),
+            surfaceContainerLowest = tint(surfaceContainerLowest), surfaceContainerLow = tint(surfaceContainerLow), surfaceContainer = tint(surfaceContainer),
+            surfaceContainerHigh = tint(surfaceContainerHigh), surfaceContainerHighest = tint(surfaceContainerHighest), surfaceBright = tint(surfaceBright), surfaceDim = tint(surfaceDim),
+            outline = tint(outline), outlineVariant = tint(outlineVariant), inverseSurface = tint(inverseSurface), inverseOnSurface = tint(inverseOnSurface),
+            inversePrimary = tint(inversePrimary), surfaceTint = tint(surfaceTint),
+        )
+    }
+}
+
 enum class PilotTheme { SYSTEM, LIGHT, DARK, AMOLED }
 
 /** Wibracje przy naciśnięciach klawiszy, sterowane ustawieniem. */
@@ -106,6 +143,7 @@ fun KanapilotTheme(
     theme: PilotTheme = PilotTheme.SYSTEM,
     dynamicColor: Boolean = false,
     haptics: Boolean = true,
+    accent: PilotAccent = PilotAccent.TEAL,
     content: @Composable () -> Unit,
 ) {
     val dark = when (theme) {
@@ -114,12 +152,11 @@ fun KanapilotTheme(
         PilotTheme.DARK, PilotTheme.AMOLED -> true
     }
     val context = LocalContext.current
-    val colors = remember(theme, dark, dynamicColor, context) {
+    val colors = remember(theme, dark, dynamicColor, accent, context) {
         val base = when {
             dynamicColor && dark -> dynamicDarkColorScheme(context)
             dynamicColor -> dynamicLightColorScheme(context)
-            dark -> Dark
-            else -> Light
+            else -> accent.scheme(dark)
         }
         if (theme == PilotTheme.AMOLED) base.amoled() else base
     }

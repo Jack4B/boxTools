@@ -16,14 +16,15 @@ open class PilotApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        registerActivityLifecycleCallbacks(Visibility())
         start()
     }
 
     /** Liczy widoczne ekrany. */
     private inner class Visibility : ActivityLifecycleCallbacks {
         private var started = 0
-        override fun onActivityStarted(activity: Activity) { started++; graph.isVisible = true }
-        override fun onActivityStopped(activity: Activity) { started--; graph.isVisible = started > 0 }
+        override fun onActivityStarted(activity: Activity) { started++; graph.visible.value = true }
+        override fun onActivityStopped(activity: Activity) { started--; graph.visible.value = started > 0 }
         override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
         override fun onActivityResumed(activity: Activity) = Unit
         override fun onActivityPaused(activity: Activity) = Unit
@@ -32,7 +33,6 @@ open class PilotApp : Application() {
     }
 
     protected open fun start() {
-        registerActivityLifecycleCallbacks(Visibility())
         graph.scope.launch { graph.settings.settings.map { it.updates }.distinctUntilChanged().collect { Updates.schedule(this@PilotApp, it) } }
         graph.files.cleanCache()
         graph.scope.launch {

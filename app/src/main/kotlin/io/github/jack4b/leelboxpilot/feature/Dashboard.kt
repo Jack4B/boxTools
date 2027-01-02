@@ -142,6 +142,9 @@ class DashboardViewModel(graph: AppGraph) : PilotViewModel(graph) {
     }
 }
 
+/** Karty Pulpitu, które można schować. Ostrzeżenia i propozycje pokazują się zawsze. */
+enum class DashboardCard(val label: Int) { STATS(R.string.card_stats), TILES(R.string.card_tiles), ACTIONS(R.string.quick_actions), EVENTS(R.string.recent_events) }
+
 @Composable
 fun DashboardScreen(navigator: Navigator, onInstall: () -> Unit) {
     val graph = LocalGraph.current
@@ -212,10 +215,11 @@ fun DashboardScreen(navigator: Navigator, onInstall: () -> Unit) {
                     }
                 }
             }
-            item("stats") { StatsCard(state) }
-            item("tiles") { StatTiles(state.stats) }
-            item("quick") { SectionTitle(t(R.string.quick_actions)) }
-            item("actions") {
+            fun shows(card: DashboardCard) = card.name !in settings?.layout?.hiddenCards.orEmpty()
+            if (shows(DashboardCard.STATS)) item("stats") { StatsCard(state) }
+            if (shows(DashboardCard.TILES)) item("tiles") { StatTiles(state.stats) }
+            if (shows(DashboardCard.ACTIONS)) item("quick") { SectionTitle(t(R.string.quick_actions)) }
+            if (shows(DashboardCard.ACTIONS)) item("actions") {
                 val pinned = macros.filter { it.onDashboard }.take(6)
                 val actions = buildList {
                     add(Quick(Icons.drawable.ic_cast, t(R.string.media_short), enabled = true) { navigator.open(Route.MediaCast) })
@@ -229,7 +233,7 @@ fun DashboardScreen(navigator: Navigator, onInstall: () -> Unit) {
                 }
                 QuickGrid(actions, connected != null)
             }
-            if (events.isNotEmpty()) {
+            if (events.isNotEmpty() && shows(DashboardCard.EVENTS)) {
                 item("events-title") { SectionTitle(t(R.string.recent_events)) }
                 item("events") {
                     PilotCard(padding = PaddingValues(horizontal = 20.dp, vertical = 12.dp)) {

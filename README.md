@@ -22,7 +22,8 @@ Uniwersalny pilot do TV boxów z Androidem TV i Google TV. Aplikacja na telefon 
 - **Opcje programisty** i ekrany ustawień, których menu przystawki nie pokazuje.
 - **Narzędzia**: konsola QA (logcat, awarie, raport), makra (także nagrywane pilotem), backup, pamięć i procesy, sieć, kodeki, prywatny DNS, wygaszacz, terminal. Ekran główny możesz zmienić na inny także wtedy, gdy Google TV wymusza swój.
 - **Bezpieczeństwo**: wykrywa fabryczny backdoor XCPE, zatrzymuje go i ostrzega, gdy wróci. [Szczegóły](#fabryczny-backdoor).
-- **Dodatki do włączenia w Ustawieniach**: moduł **Teraz odtwarzane (TV)** (tytuł, pasek postępu i czas do końca z TiviMate 6+, YouTube, Spotify, Plex i Kodi w wariancie na Pilocie, w całej apce lub w obu naraz + arkusz w stylu Yatse), aktualizacje w tle, Shizuku (aktualizacje bez pytania, terminal telefonu, wyłączenie oszczędzania baterii) i [moduły dla konkretnych boxów](#moduły-urządzeń).
+- **Własny układ**: kolejność i widoczność zakładek na dolnej belce, ekran startowy, karty Pulpitu, klawisze pilota i siedem kolorów przewodnich.
+- **Moduły do włączenia w Ustawieniach**: **Teraz odtwarzane (TV)** (tytuł, a z pomocnikiem na TV także pasek postępu i czas do końca z TiviMate 6+, YouTube, Spotify, Plex i Kodi w wariancie na Pilocie, w całej apce lub w obu naraz + arkusz w stylu Yatse), aktualizacje w tle, Shizuku (aktualizacje bez pytania, terminal telefonu, wyłączenie oszczędzania baterii) i [moduły dla konkretnych boxów](#moduły-urządzeń).
 - Widżety, kafelek w szybkich ustawieniach, motywy (w tym AMOLED), polski i angielski.
 
 ### Instalacja
@@ -33,7 +34,7 @@ Potrzebny jest telefon z Androidem 12 lub nowszym. Na TV niczego nie musisz inst
 2. Otwórz pobrany plik. Jeśli Android zapyta, zezwól przeglądarce na instalowanie aplikacji.
 3. Uruchom aplikację i zezwól na dostęp do sieci lokalnej oraz powiadomienia.
 
-**Aktualizacje:** włącz w aplikacji Ustawienia → Aktualizuj w tle. Możesz też dodać adres `https://github.com/Jack4B/boxTools` w [Obtainium](https://github.com/ImranR98/Obtainium) i wybrać plik `kanapilot-…`. Wystarczy jeden z tych sposobów.
+**Aktualizacje:** włącz w aplikacji Ustawienia → Aktualizacje → Aktualizuj w tle. Możesz też dodać adres `https://github.com/Jack4B/boxTools` w [Obtainium](https://github.com/ImranR98/Obtainium) i wybrać plik `kanapilot-…`. Wystarczy jeden z tych sposobów.
 
 ### Parowanie pilota
 
@@ -85,17 +86,17 @@ Po pierwszym poleceniu zatwierdź pytanie na TV. Potem odłącz kabel i połącz
 - **TV nie odpowiada:** sprawdź, czy oba urządzenia są w tej samej sieci. Sieć dla gości i „izolacja klientów” w routerze blokują połączenie.
 - **Nie widać pytania na TV:** wyłącz i włącz debugowanie, a potem połącz się ponownie.
 - **Połączenie zniknęło po zmianie na TV:** główny przełącznik na ekranie opcji programisty wyłącza także ADB. Włącz go i debugowanie z powrotem.
-- **Telefon przerywa połączenie w tle:** Ustawienia aplikacji → Bez oszczędzania baterii.
+- **Telefon przerywa połączenie w tle:** Ustawienia aplikacji → Połączenie i praca w tle → Bez oszczędzania baterii.
 
 ADB daje pełną kontrolę nad boxem. Zatwierdzaj tylko własny telefon i nie przekierowuj portu 5555 do internetu.
 
 ### Pomocnik na TV
 
-Android 12 nie pozwala przez samo ADB wpisać polskich liter ani użyć schowka. Dlatego możesz włączyć mały program pomocniczy, który aplikacja wysyła na TV na czas połączenia. Domyślnie jest wyłączony, nie jest zainstalowaną aplikacją, a w Ustawieniach usuniesz go jednym przyciskiem.
+Android 12 nie pozwala przez samo ADB wpisać polskich liter, użyć schowka ani sprawdzić, ile trwa film. Dlatego możesz włączyć mały program pomocniczy, który aplikacja wysyła na TV na czas połączenia. Domyślnie jest wyłączony, nie jest zainstalowaną aplikacją, a w Ustawieniach usuniesz go jednym przyciskiem.
 
 ### Moduły urządzeń
 
-Aplikacja działa na każdym boxie bez modułu. Moduł dodaje funkcje dla jednego modelu, np. skrót do ustawień, które producent ukrył. Moduły włączysz w Ustawienia → Moduły urządzeń, na razie jest tam Leelbox L1. Chcesz moduł dla swojego boxa? [Napisz, czego w nim brakuje](https://github.com/Jack4B/boxTools/issues/new?template=modul.yml).
+Aplikacja działa na każdym boxie bez modułu. Moduł dodaje funkcje dla jednego modelu, np. skrót do ustawień, które producent ukrył. Moduły włączysz w Ustawienia → Moduły, na razie jest tam Leelbox L1. Chcesz moduł dla swojego boxa? [Napisz, czego w nim brakuje](https://github.com/Jack4B/boxTools/issues/new?template=modul.yml).
 
 Moduł Leelbox L1 rozpoznaje ten model po wersji systemu i prowadzi do sprawdzenia opisanego niżej, bo w jego fabrycznym systemie potwierdzono backdoora.
 
@@ -155,7 +156,8 @@ The app is in Polish and English. [Screenshots](#kanapilot) show the Polish vers
 - **Developer options** and settings screens that the box menu does not show.
 - **Tools**: QA console (logcat, crashes, report), macros you can record with the remote, backup, memory and processes, network, codecs, private DNS, screensaver, terminal. You can switch the home screen even when Google TV forces its own.
 - **Security**: finds the XCPE factory backdoor, stops it and warns you if it comes back. [Details](#factory-backdoor).
-- **Extras you can turn on in Settings**: **Now Playing (TV)** add-on (live title, progress bar, and time remaining from TiviMate 6+, YouTube, Spotify, Plex, and Kodi — shown on Remote, across the app + Dashboard, or both, with a Yatse-style detail sheet), background updates, Shizuku (updates without asking, phone terminal, battery saving off) and [modules for specific boxes](#device-modules).
+- **Your own layout**: order and visibility of the bottom bar tabs, start screen, dashboard cards, remote keys and seven accent colors.
+- **Modules you can turn on in Settings**: **Now Playing (TV)** (live title and, with the helper on the TV, a progress bar and time remaining from TiviMate 6+, YouTube, Spotify, Plex, and Kodi — shown on Remote, across the app + Dashboard, or both, with a Yatse-style detail sheet), background updates, Shizuku (updates without asking, phone terminal, battery saving off) and [modules for specific boxes](#device-modules).
 - Widgets, a Quick Settings tile, themes including AMOLED.
 
 ### Install
@@ -166,7 +168,7 @@ You need a phone with Android 12 or newer. You do not have to install anything o
 2. Open the downloaded file. If Android asks, allow your browser to install apps.
 3. Start the app and allow local network access and notifications.
 
-**Updates:** in the app, turn on Settings → Update in the background. Or add `https://github.com/Jack4B/boxTools` to [Obtainium](https://github.com/ImranR98/Obtainium) and pick the `kanapilot-…` file. One of the two is enough.
+**Updates:** in the app, turn on Settings → Updates → Update in the background. Or add `https://github.com/Jack4B/boxTools` to [Obtainium](https://github.com/ImranR98/Obtainium) and pick the `kanapilot-…` file. One of the two is enough.
 
 ### Pair the remote
 
@@ -218,17 +220,17 @@ After the first command, approve the question on the TV. Then unplug the cable a
 - **The TV does not respond:** check that both devices are on the same network. A guest network or "client isolation" in the router blocks the connection.
 - **No question on the TV:** turn debugging off and on, then connect again.
 - **The connection stopped after a change on the TV:** the main switch on the developer options screen also turns off ADB. Turn it and debugging back on.
-- **The phone drops the connection in the background:** app Settings → No battery saving.
+- **The phone drops the connection in the background:** app Settings → Connection and background → No battery saving.
 
 ADB gives full control over the box. Approve only your own phone, and never forward port 5555 to the internet.
 
 ### TV helper
 
-Android 12 cannot type characters outside its key map or use the clipboard through plain ADB. You can turn on a small helper that the app sends to the TV for the duration of the connection. It is off by default, it is not an installed app, and one button in Settings removes it.
+Android 12 cannot type characters outside its key map, use the clipboard or tell how long a film is through plain ADB. You can turn on a small helper that the app sends to the TV for the duration of the connection. It is off by default, it is not an installed app, and one button in Settings removes it.
 
 ### Device modules
 
-The app works on any box without a module. A module adds features for one model, such as a shortcut to settings the manufacturer has hidden. Turn modules on in Settings → Device modules. Leelbox L1 is the only one so far. Want one for your box? [Tell us what it is missing](https://github.com/Jack4B/boxTools/issues/new?template=modul.yml).
+The app works on any box without a module. A module adds features for one model, such as a shortcut to settings the manufacturer has hidden. Turn modules on in Settings → Modules. Leelbox L1 is the only one so far. Want one for your box? [Tell us what it is missing](https://github.com/Jack4B/boxTools/issues/new?template=modul.yml).
 
 The Leelbox L1 module recognizes the model by its system version and leads to the check described below, because the backdoor was confirmed in its factory system.
 

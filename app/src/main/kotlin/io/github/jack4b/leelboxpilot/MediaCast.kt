@@ -2,6 +2,7 @@ package io.github.jack4b.leelboxpilot
 
 import android.content.ContentResolver
 import android.content.Context
+import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.provider.OpenableColumns
 import io.github.jack4b.leelboxpilot.adb.shell
@@ -13,7 +14,9 @@ import io.github.jack4b.leelboxpilot.remote.CastPlayerState
 import io.github.jack4b.leelboxpilot.remote.LocalMediaServer
 import io.github.jack4b.leelboxpilot.remote.MediaSource
 import io.github.jack4b.leelboxpilot.remote.OpenedMedia
+import io.github.jack4b.leelboxpilot.remote.ReceiverClosedException
 import io.github.jack4b.leelboxpilot.tools.Keys
+import io.github.jack4b.leelboxpilot.tools.MacroRecorder
 import io.github.jack4b.leelboxpilot.tools.Shell
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -22,8 +25,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -89,6 +91,14 @@ data class MediaCastState(
     val current: CastMediaItem? get() = queue.getOrNull(currentIndex)
     val diptychPartner: CastMediaItem? get() = diptychPartnerIndex?.let(queue::getOrNull)
     val isActive: Boolean get() = current != null && (transport != CastTransport.NONE || isLoading)
+
+    /** Czy telefon ma jeszcze coś do zrobienia, gdy zgaśnie mu ekran: odliczanie, zegar albo wysyłanie filmu. */
+    val needsAwake: Boolean
+        get() = isActive && (
+            isLoading || (slideshow && !slideshowPaused) || sleepEndsAtMillis != null ||
+                (transport == CastTransport.CAST && settings.showClock) ||
+                (current?.kind == CastMediaKind.VIDEO && playerState != CastPlayerState.PAUSED && playerState != CastPlayerState.IDLE)
+            )
     val hasPrevious: Boolean
         get() = navHasPrevious ?: (currentIndex in queue.indices && (currentIndex > 0 || (settings.loop && queue.size > 1)))
     val hasNext: Boolean
@@ -143,6 +153,15 @@ class MediaCastManager(
     private var preloadJob: Job? = null
     private var sleepJob: Job? = null
     private var clockJob: Job? = null
+    private var closedJob: Job? = null
+
+    /** Odbiornik Cast już działał, więc w trakcie pokazu nie wolno uruchamiać go ponownie, gdy ktoś z niego wyszedł. */
+    @Volatile private var receiverStarted = false
+    @Volatile private var lastTarget: Pair<String, String>? = null
+
+    /** Kolejne nieudane slajdy. Pojedynczy zły plik pokaz omija, a seria oznacza, że TV nie odpowiada. */
+    @Volatile private var failures = 0
+    private val settingsMutex = Mutex()
 
     private var playOrder: List<Int> = emptyList()
     @Volatile private var frozenForTest: Boolean = false
@@ -153,14 +172,9 @@ class MediaCastManager(
 
     init {
         graph.scope.launch {
-            graph.settings.settings
-                .map { it.slideshow }
-                .distinctUntilChanged()
-                .collect { loaded ->
-                    if (!frozenForTest && loaded != _state.value.settings) {
-                        applySettings(loaded, persist = false)
-                    }
-                }
+            // Tylko raz, bo ustawienia pokazu zmienia wyłącznie ta klasa. Późniejszy odczyt mógłby cofnąć nowszą zmianę.
+            val loaded = graph.settings.settings.first().slideshow
+            if (!frozenForTest && loaded != _state.value.settings) applySettings(loaded, persist = false)
         }
     }
 
@@ -178,6 +192,11 @@ class MediaCastManager(
         val next = transform(_state.value.settings)
         if (next == _state.value.settings) return
         applySettings(next, persist = true)
+    }
+
+    /** Zapisuje zawsze najnowszy stan, więc kolejność dwóch szybkich zmian nie ma znaczenia. */
+    private fun saveSettings() {
+        graph.scope.launch { settingsMutex.withLock { graph.settings.setSlideshow(_state.value.settings) } }
     }
 
     private fun applySettings(next: SlideshowSettings, persist: Boolean) {
@@ -219,7 +238,7 @@ class MediaCastManager(
         }
 
         if (!persist) return
-        graph.scope.launch { graph.settings.setSlideshow(next) }
+        saveSettings()
 
         val currentState = _state.value
         if (sleepChanged) {
@@ -249,9 +268,12 @@ class MediaCastManager(
         if (uris.isEmpty()) return
         graph.scope.launch {
             val described = runInterruptible(Dispatchers.IO) {
-                uris.take(MAX_QUEUE).mapNotNull { describeMedia(context.contentResolver, it, includeExif = true) }
+                // Najpierw prawa do wszystkich plików, bo opis długiej listy trwa, a okno aplikacji może w tym czasie zniknąć.
+                val chosen = uris.take(MAX_QUEUE).onEach(graph.files::hold)
+                chosen.mapNotNull { describeMedia(context.contentResolver, it, includeExif = true) }
             }
             if (described.isEmpty()) {
+                releaseUnused(uris)
                 graph.message(R.string.media_unsupported)
                 return@launch
             }
@@ -295,15 +317,38 @@ class MediaCastManager(
                     error = null,
                 )
             }
+            releaseUnused(uris + prevState.queue.map { it.uri })
             syncServerSources(_state.value)
-            if (replace || !wasActive) playIndex(startAt)
+            if (replace || !wasActive) {
+                playIndex(startAt)
+            } else {
+                // Odliczanie skończyło się, gdy nie było następnego slajdu. Teraz już jest.
+                val s = _state.value
+                if (s.transport != CastTransport.NONE && !s.isLoading) {
+                    s.current?.takeIf { slideshowJob?.isActive != true }?.let(::startSlideshowIfNeeded)
+                    schedulePreloadNext(s.currentIndex, s.diptychPartnerIndex)
+                }
+            }
         }
     }
 
+    /** Oddaje prawa do plików, których nie ma już w kolejce. */
+    private fun releaseUnused(uris: Collection<Uri>) {
+        val used = _state.value.queue.mapTo(HashSet()) { it.uri }
+        uris.toSet().filterNot { it in used }.forEach(graph.files::release)
+    }
+
     fun playIndex(index: Int) {
+        failures = 0
+        play(index, auto = false)
+    }
+
+    /** @param auto zmiana z odliczania, a nie z przycisku. Nie wraca wtedy na TV, na którym ktoś zamknął pokaz. */
+    private fun play(index: Int, auto: Boolean) {
         val currentQueue = _state.value.queue
         val item = currentQueue.getOrNull(index) ?: return
         loadJob?.cancel()
+        closedJob?.cancel()
         statusJob?.cancel()
         slideshowJob?.cancel()
         pollJob?.cancel()
@@ -317,7 +362,7 @@ class MediaCastManager(
         val partnerItem = partnerIndex?.let(currentQueue::getOrNull)
         val (hasPrev, hasNext) = computeNavFlags(currentQueue, order, index, settingsSnapshot, _state.value.slideshow, partnerIndex)
 
-        val target = resolveTarget()
+        val target = resolveTarget() ?: lastTarget?.takeIf { auto }
         if (target == null) {
             _state.update {
                 it.copy(
@@ -333,6 +378,7 @@ class MediaCastManager(
             }
             return
         }
+        lastTarget = target
         val (host, name) = target
         val version = _state.value.renderVersion
         _state.update {
@@ -364,8 +410,9 @@ class MediaCastManager(
                 val mediaUrl = http.mediaUrl(localIp, source)
                 val viewerUrl = http.viewerUrl(localIp, source)
 
-                val castError = tryCast(host, mediaUrl, source, item)
+                val castError = tryCast(host, mediaUrl, source, item, launch = !auto || !receiverStarted)
                 if (castError == null) {
+                    failures = 0
                     _state.update {
                         it.copy(
                             transport = CastTransport.CAST,
@@ -379,10 +426,19 @@ class MediaCastManager(
                     return@launch
                 }
 
+                if (castError is ReceiverClosedException) {
+                    endedOnTv()
+                    return@launch
+                }
+                // Cast działa, tylko ten plik mu nie pasuje. Inny odtwarzacz zamknąłby odbiornik i cały pokaz.
+                if (receiverStarted && _state.value.slideshow) throw castError
+
                 val adbLink = graph.link.link
                 if (adbLink != null) {
                     val adbTransport = tryAdb(adbLink.connection, mediaUrl, viewerUrl, source.mimeType)
                     if (adbTransport != null) {
+                        failures = 0
+                        receiverStarted = false
                         _state.update {
                             it.copy(
                                 transport = adbTransport,
@@ -404,6 +460,7 @@ class MediaCastManager(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                if (skipFailed(e)) return@launch
                 _state.update {
                     it.copy(
                         isLoading = false,
@@ -417,12 +474,45 @@ class MediaCastManager(
         }
     }
 
+    /** Pokaz omija plik, którego nie udało się pokazać. Zwraca false, gdy to nie pokaz albo nie ma już sensu próbować. */
+    private fun skipFailed(cause: Exception): Boolean {
+        val s = _state.value
+        if (!s.slideshow || s.slideshowPaused || !s.hasNext) return false
+        if (++failures >= minOf(s.queue.size, MAX_FAILURES)) return false
+        _state.update {
+            it.copy(
+                isLoading = true,
+                transport = CastTransport.NONE,
+                playerState = CastPlayerState.BUFFERING,
+                slideStartedAtNanos = 0L,
+                error = cause.message?.takeIf(String::isNotBlank) ?: context.getString(R.string.media_cast_failed),
+            )
+        }
+        slideshowJob?.cancel()
+        slideshowJob = graph.scope.launch {
+            delay(failures * SKIP_DELAY_MS)
+            advance()
+        }
+        return true
+    }
+
+    /** Ktoś wyszedł z odtwarzacza na TV. Nie wracamy tam sami. */
+    private fun endedOnTv() {
+        stop(touchTv = false)
+        graph.message(R.string.media_ended_on_tv)
+    }
+
     fun retry() {
         val idx = _state.value.currentIndex.takeIf { it >= 0 } ?: if (_state.value.queue.isNotEmpty()) 0 else return
         playIndex(idx)
     }
 
     fun next() {
+        failures = 0
+        advance(auto = false)
+    }
+
+    private fun advance(auto: Boolean = true) {
         val s = _state.value
         val order = currentPlayOrder(s.queue.size)
         val skipVideos = s.slideshow && !s.settings.playVideos
@@ -436,7 +526,7 @@ class MediaCastManager(
             skipIndex = s.diptychPartnerIndex,
         )
         if (nextIdx != null) {
-            playIndex(nextIdx)
+            play(nextIdx, auto)
         } else if (s.slideshow) {
             // Koniec pokazu bez zapętlania: wyłączamy timer, pozostawiając ostatnie zdjęcie na TV.
             slideshowJob?.cancel()
@@ -477,9 +567,11 @@ class MediaCastManager(
                 _state.update {
                     it.copy(
                         playerState = if (it.playerState == CastPlayerState.PAUSED) CastPlayerState.PLAYING else CastPlayerState.PAUSED,
+                        positionSec = it.estimatedPositionSec(),
                         updatedAtNanos = System.nanoTime(),
                     )
                 }
+                if (s.current?.kind == CastMediaKind.VIDEO) startSlideshowIfNeeded(s.current!!)
             }
             CastTransport.NONE -> Unit
         }
@@ -504,8 +596,11 @@ class MediaCastManager(
         if (!s.isActive) return
         when (s.transport) {
             CastTransport.CAST -> seekTo(s.estimatedPositionSec() + deltaSec)
-            CastTransport.ADB, CastTransport.BROWSER ->
+            CastTransport.ADB, CastTransport.BROWSER -> {
                 graph.input.click(if (deltaSec >= 0) Keys.FAST_FORWARD else Keys.REWIND)
+                _state.update { it.copy(positionSec = (it.estimatedPositionSec() + deltaSec).coerceAtLeast(0.0), updatedAtNanos = System.nanoTime()) }
+                if (s.current?.kind == CastMediaKind.VIDEO) startSlideshowIfNeeded(s.current!!)
+            }
             CastTransport.NONE -> Unit
         }
     }
@@ -615,9 +710,7 @@ class MediaCastManager(
                 navHasNext = hasNext,
             )
         }
-        if (updatedSettings != s.settings) {
-            graph.scope.launch { graph.settings.setSlideshow(updatedSettings) }
-        }
+        if (updatedSettings != s.settings) saveSettings()
         syncServerSources(_state.value)
         graph.message(R.string.media_sorted_by_date)
     }
@@ -629,6 +722,7 @@ class MediaCastManager(
         val nextQueue = s.queue.toMutableList().apply { removeAt(index) }
         synchronized(serverLock) { server?.unregister(removed.id) }
         evictPhotoCacheFor(removed.id)
+        if (nextQueue.none { it.uri == removed.uri }) graph.files.release(removed.uri)
         synchronized(orderLock) {
             playOrder = playOrder
                 .filter { it != index }
@@ -709,6 +803,7 @@ class MediaCastManager(
 
     fun clearQueue() {
         stop()
+        val cleared = _state.value.queue.map { it.uri }
         synchronized(orderLock) { playOrder = emptyList() }
         _state.update {
             it.copy(
@@ -720,10 +815,14 @@ class MediaCastManager(
                 error = null,
             )
         }
+        releaseUnused(cleared)
     }
 
     /** Zatrzymuje odtwarzanie na TV, zamyka lokalny serwer HTTP i połączenie Cast. */
-    fun stop() {
+    fun stop() = stop(touchTv = true)
+
+    /** @param touchTv false, gdy na TV działa już coś innego i nie wolno w tym naciskać klawiszy */
+    private fun stop(touchTv: Boolean) {
         val prevTransport = _state.value.transport
         val prevItem = _state.value.current
         loadJob?.cancel()
@@ -733,6 +832,9 @@ class MediaCastManager(
         preloadJob?.cancel()
         sleepJob?.cancel()
         clockJob?.cancel()
+        closedJob?.cancel()
+        receiverStarted = false
+        failures = 0
         synchronized(photoLock) { photoCache.clear() }
         _state.update {
             it.copy(
@@ -752,7 +854,7 @@ class MediaCastManager(
             runCatching { server?.close() }.let {}
             server = null
         }
-        if (prevTransport == CastTransport.ADB || prevTransport == CastTransport.BROWSER) {
+        if (touchTv && (prevTransport == CastTransport.ADB || prevTransport == CastTransport.BROWSER)) {
             graph.input.click(if (prevItem?.kind == CastMediaKind.VIDEO) Keys.STOP else Keys.BACK)
         }
         graph.scope.launch {
@@ -768,10 +870,10 @@ class MediaCastManager(
         }
     }
 
-    private suspend fun tryCast(host: String, mediaUrl: String, source: MediaSource, item: CastMediaItem): Throwable? = try {
+    private suspend fun tryCast(host: String, mediaUrl: String, source: MediaSource, item: CastMediaItem, launch: Boolean): Exception? = try {
         val client = castMutex.withLock {
             val existing = castClient
-            if (existing != null && !existing.isClosed && castHost == host) {
+            if (existing != null && !existing.isClosed && castHost == host && !existing.receiverClosed.isCompleted) {
                 existing
             } else {
                 runCatching { existing?.close() }.let {}
@@ -781,7 +883,8 @@ class MediaCastManager(
                 }
             }
         }
-        val initial = client.load(mediaUrl, source.mimeType, item.name, isImage = item.kind == CastMediaKind.PHOTO)
+        val initial = client.load(mediaUrl, source.mimeType, item.name, isImage = item.kind == CastMediaKind.PHOTO, launch = launch)
+        receiverStarted = true
         _state.update {
             it.copy(
                 playerState = initial.playerState,
@@ -791,6 +894,11 @@ class MediaCastManager(
             )
         }
         observeCastStatus(client, item, initial.mediaSessionId)
+        closedJob?.cancel()
+        closedJob = graph.scope.launch {
+            client.receiverClosed.await()
+            endedOnTv()
+        }
         null
     } catch (e: CancellationException) {
         throw e
@@ -822,8 +930,13 @@ class MediaCastManager(
                         updatedAtNanos = cs.updatedAtNanos,
                     )
                 }
-                if (item.kind == CastMediaKind.VIDEO && sawActivePlayback && cs.playerState == CastPlayerState.IDLE && cs.idleReason == "FINISHED") {
-                    if (_state.value.hasNext) next()
+                if (item.kind == CastMediaKind.VIDEO && cs.playerState == CastPlayerState.IDLE) {
+                    if (sawActivePlayback && cs.idleReason == "FINISHED" && _state.value.hasNext) {
+                        failures = 0
+                        advance()
+                    } else if (cs.idleReason == "ERROR") {
+                        skipFailed(IOException(context.getString(R.string.media_video_failed)))
+                    }
                 }
             }
         }
@@ -846,9 +959,24 @@ class MediaCastManager(
         }
     }
 
+    /**
+     * Odlicza czas do następnego slajdu. Koniec filmu na Cast zgłasza sam odbiornik. Odtwarzacz uruchomiony przez ADB
+     * nic nie mówi, więc wtedy liczymy długość filmu z pliku.
+     */
     private fun startSlideshowIfNeeded(item: CastMediaItem) {
         slideshowJob?.cancel()
         val s = _state.value
+        val running = s.slideshow && !s.slideshowPaused && s.hasNext
+        if (item.kind == CastMediaKind.VIDEO && running && (s.transport == CastTransport.ADB || s.transport == CastTransport.BROWSER)) {
+            if (s.playerState != CastPlayerState.PAUSED) slideshowJob = graph.scope.launch {
+                val length = runInterruptible(Dispatchers.IO) { videoLengthMs(item.uri) }
+                waitThenAdvance(
+                    if (length == null) s.settings.intervalMs
+                    else (length - (_state.value.estimatedPositionSec() * 1000).toLong()).coerceAtLeast(0) + VIDEO_MARGIN_MS,
+                )
+            }
+            return
+        }
         if (item.kind != CastMediaKind.PHOTO || !s.slideshow || s.slideshowPaused || !s.hasNext) {
             _state.update { it.copy(slideStartedAtNanos = 0L) }
             return
@@ -856,12 +984,39 @@ class MediaCastManager(
         val intervalMs = s.settings.intervalMs
         val startedAt = System.nanoTime()
         _state.update { it.copy(slideStartedAtNanos = startedAt) }
-        slideshowJob = graph.scope.launch {
-            delay(intervalMs)
-            val current = _state.value
-            if (current.isActive && current.slideshow && !current.slideshowPaused) {
-                next()
-            }
+        slideshowJob = graph.scope.launch { waitThenAdvance(intervalMs) }
+    }
+
+    private suspend fun waitThenAdvance(waitMs: Long) {
+        // Przez ADB nikt nie zgłosi wyjścia z odtwarzacza, więc sprawdzamy, czy na TV jest nadal ta sama aplikacja.
+        val check = _state.value.transport.let { it == CastTransport.ADB || it == CastTransport.BROWSER }
+        val settle = if (check) minOf(APP_START_MS, waitMs / 2) else 0L
+        delay(settle)
+        val player = if (check) foregroundApp() else null
+        delay(waitMs - settle)
+        if (player != null && !player.startsWith("com.android.intentresolver") && player != "android") {
+            val now = foregroundApp()
+            if (now != null && now != player) return endedOnTv()
+        }
+        val current = _state.value
+        if (current.isActive && current.slideshow && !current.slideshowPaused) advance()
+    }
+
+    private suspend fun foregroundApp(): String? = try {
+        graph.link.link?.connection?.shell(MacroRecorder.FOREGROUND)?.stdout?.let(MacroRecorder::parseForeground)
+    } catch (_: IOException) {
+        null
+    }
+
+    private fun videoLengthMs(uri: Uri): Long? {
+        val reader = MediaMetadataRetriever()
+        return try {
+            reader.setDataSource(context, uri)
+            reader.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()?.takeIf { it > 0 }
+        } catch (_: RuntimeException) {
+            null
+        } finally {
+            reader.release()
         }
     }
 
@@ -917,9 +1072,13 @@ class MediaCastManager(
                 val source = sourceFor(active, snap.diptychPartner, snap.settings, nextVersion)
                 http.register(source)
                 val url = http.mediaUrl(localIp, source)
-                runCatching {
-                    castMutex.withLock { castClient }?.load(url, source.mimeType, active.name, isImage = true)
-                }.let {}
+                try {
+                    castMutex.withLock { castClient }?.load(url, source.mimeType, active.name, isImage = true, launch = false)
+                } catch (_: ReceiverClosedException) {
+                    break
+                } catch (_: IOException) {
+                    // Następna próba za minutę.
+                }
             }
         }
     }
@@ -1122,6 +1281,12 @@ class MediaCastManager(
         const val MAX_QUEUE = 100
         private const val MAX_PHOTO_CACHE = 3
         private const val STATUS_POLL_MS = 5_000L
+        private const val MAX_FAILURES = 5
+        private const val SKIP_DELAY_MS = 2_000L
+        private const val APP_START_MS = 2_500L
+
+        /** Zapas na uruchomienie odtwarzacza na TV. */
+        private const val VIDEO_MARGIN_MS = 3_000L
 
         private val IMAGE_MIMES = mapOf(
             "jpg" to "image/jpeg",

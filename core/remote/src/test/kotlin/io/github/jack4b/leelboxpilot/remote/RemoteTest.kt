@@ -177,6 +177,23 @@ class RemoteTest {
         }
     }
 
+    @Test fun `spozniona odpowiedz na anulowane szukanie nie wlacza mikrofonu`() = runBlocking {
+        FakeTvRemote().use { tv ->
+            tv.voiceDelayMs = 400
+            WifiRemote.connect(HOST, key, tv.pairPhone(), port = tv.port).use { r ->
+                assertNull(r.startVoice(timeoutMs = 100))
+                until { "voice_end 1" in tv.events }
+                assertNull(r.voiceRequest.value)
+                assertTrue(tv.events.none { it.startsWith("voice_begin ") })
+                // Następna prośba przychodzi już od aplikacji na TV.
+                tv.requestVoiceFromTv(60, "ar.tvplayer.tv")
+                val request = withTimeout(5_000) { r.voiceRequest.first { it != null } }!!
+                assertTrue(request.isFresh())
+                assertTrue(!request.isFresh(request.receivedAtNanos + 60_000_000_000L))
+            }
+        }
+    }
+
     @Test fun `tv moze zakonczyc sesje glosowa przez pole 31`() = runBlocking {
         FakeTvRemote().use { tv ->
             WifiRemote.connect(HOST, key, tv.pairPhone(), port = tv.port).use { r ->

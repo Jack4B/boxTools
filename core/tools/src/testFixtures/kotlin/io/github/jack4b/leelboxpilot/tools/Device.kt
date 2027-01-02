@@ -46,12 +46,13 @@ suspend fun closeDebuggingPrompt(c: AdbConnection) {
 }
 
 /** Aplikacja `:tv-probe` na TV, która loguje treść pola i zdarzenia wejścia. */
-class Probe(private val c: AdbConnection) {
+class Probe(val connection: AdbConnection) {
+    private val c = connection
     private var start = ""
 
-    suspend fun open(button: Boolean = false) {
+    suspend fun open(button: Boolean = false, media: Boolean = false) {
         mark()
-        c.shell("input keyevent 224; am start -W --activity-clear-task -n com.example.probe/.Main --ez button $button", 60_000)
+        c.shell("input keyevent 224; am start -W --activity-clear-task -n com.example.probe/.Main --ez button $button --ez media $media", 60_000)
         // Na emulatorze bez KVM okno pojawia się długo po `am start`.
         var checks = 0
         while ("com.example.probe" !in c.shell("dumpsys window | grep mCurrentFocus").stdout && checks++ < 120) { closeDebuggingPrompt(c); delay(500) }

@@ -15,6 +15,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import io.github.jack4b.leelboxpilot.data.AppSettings
 import io.github.jack4b.leelboxpilot.data.ThemeMode
 import io.github.jack4b.leelboxpilot.design.KanapilotTheme
+import io.github.jack4b.leelboxpilot.design.PilotAccent
 import io.github.jack4b.leelboxpilot.design.PilotTheme
 import io.github.jack4b.leelboxpilot.system.Incoming
 import io.github.jack4b.leelboxpilot.ui.LocalGraph
@@ -63,6 +64,6 @@ fun PilotRoot(graph: AppGraph, content: @Composable () -> Unit) {
         ThemeMode.AMOLED -> PilotTheme.AMOLED
     }
     CompositionLocalProvider(LocalGraph provides graph) {
-        KanapilotTheme(theme, current.dynamicColor, current.haptics, content)
+        KanapilotTheme(theme, current.dynamicColor, current.haptics, PilotAccent.entries.first { it.name == current.accent.name }, content)
     }
 }

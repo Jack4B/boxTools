@@ -82,6 +82,10 @@ class AppGraph(
     val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
 ) {
     private val context: Context get() = app
+
+    /** Czy widać któryś ekran aplikacji. Aktualizacja w tle wtedy czeka, a odpytywanie TV działa tylko wtedy. */
+    val visible = MutableStateFlow(false)
+    val isVisible get() = visible.value
     val settings = SettingsStore(PreferenceDataStoreFactory.create(scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)) { File(app.filesDir, "settings.preferences_pb") })
     val appSettings: StateFlow<AppSettings?> = settings.settings.stateIn(scope, SharingStarted.Eagerly, null)
 
@@ -163,9 +167,6 @@ class AppGraph(
 
     /** Znane backdoory na połączonym boxie. Pulpit i ekran bezpieczeństwa pokazują ten sam wynik. */
     val threats = MutableStateFlow<List<Backdoor.Finding>>(emptyList())
-
-    /** Czy widać któryś ekran aplikacji. Aktualizacja w tle wtedy czeka. */
-    @Volatile var isVisible = false
 
     init {
         // Utratę połączenia widać na ekranie pilota, a brakujący klawisz po prostu nic by nie zrobił.
@@ -250,6 +251,15 @@ class AppGraph(
         return withTimeoutOrNull(timeoutMs) { remote.filterNotNull().first() } != null
     }
 
+    /** Dla treści z „Udostępnij”: czeka na połączenie, którym da się coś otworzyć na TV, czyli Wi-Fi albo ADB. */
+    suspend fun ensureTv(timeoutMs: Long = 8_000): Boolean {
+        fun ready(wifi: WifiState, adb: LinkState) = wifi is WifiState.Connected || adb is LinkState.Connected
+        if (ready(wifi.state.value, link.state.value)) return true
+        message(R.string.share_connecting)
+        autoConnect()
+        return withTimeoutOrNull(timeoutMs) { combine(wifi.state, link.state, ::ready).first { it } } != null
+    }
+
     /** Dla kafelka i makr: łączy przez ADB z ostatnią przystawką, jeśli trzeba. */
     suspend fun ensureLink(timeoutMs: Long = 8_000): Boolean {
         if (link.link != null) return true
@@ -266,12 +276,19 @@ class AppGraph(
         if (trimmed.isEmpty() || trimmed.any { it.isISOControl() }) return false
         val wifiRemote = (wifi.state.value as? WifiState.Connected)?.remote
         if (wifiRemote != null && wifiRemote.supportsAppLinks) {
-            if (runCatching { wifiRemote.openLink(trimmed) }.isSuccess) return true
+            try {
+                wifiRemote.openLink(trimmed)
+                return true
+            } catch (_: IOException) {
+                // Zostaje ADB.
+            }
         }
         val adbLink = link.link ?: return false
-        val out = runCatching {
+        val out = try {
             adbLink.connection.shell("am start -a android.intent.action.VIEW -d ${io.github.jack4b.leelboxpilot.tools.Shell.quote(trimmed)}")
-        }.getOrNull() ?: return false
+        } catch (_: IOException) {
+            return false
+        }
         val combined = "${out.stdout}\n${out.stderr}"
         return out.isSuccess && !combined.contains("Error:", ignoreCase = true)
     }
