@@ -22,7 +22,7 @@ Uniwersalny pilot do TV boxów z Androidem TV i Google TV. Aplikacja na telefon 
 - **Opcje programisty** i ekrany ustawień, których menu przystawki nie pokazuje.
 - **Narzędzia**: konsola QA (logcat, awarie, raport), makra (także nagrywane pilotem), backup, pamięć i procesy, sieć, kodeki, prywatny DNS, wygaszacz, terminal. Ekran główny możesz zmienić na inny także wtedy, gdy Google TV wymusza swój.
 - **Bezpieczeństwo**: wykrywa fabryczny backdoor XCPE, zatrzymuje go i ostrzega, gdy wróci. [Szczegóły](#fabryczny-backdoor).
-- **Dodatki do włączenia w Ustawieniach**: aktualizacje w tle, Shizuku (aktualizacje bez pytania, terminal telefonu, wyłączenie oszczędzania baterii) i [moduły dla konkretnych boxów](#moduły-urządzeń).
+- **Dodatki do włączenia w Ustawieniach**: moduł **Teraz odtwarzane (TV)** (tytuł, pasek postępu i czas do końca z TiviMate 6+, YouTube, Spotify, Plex i Kodi w wariancie na Pilocie, w całej apce lub w obu naraz + arkusz w stylu Yatse), aktualizacje w tle, Shizuku (aktualizacje bez pytania, terminal telefonu, wyłączenie oszczędzania baterii) i [moduły dla konkretnych boxów](#moduły-urządzeń).
 - Widżety, kafelek w szybkich ustawieniach, motywy (w tym AMOLED), polski i angielski.
 
 ### Instalacja
@@ -155,7 +155,7 @@ The app is in Polish and English. [Screenshots](#kanapilot) show the Polish vers
 - **Developer options** and settings screens that the box menu does not show.
 - **Tools**: QA console (logcat, crashes, report), macros you can record with the remote, backup, memory and processes, network, codecs, private DNS, screensaver, terminal. You can switch the home screen even when Google TV forces its own.
 - **Security**: finds the XCPE factory backdoor, stops it and warns you if it comes back. [Details](#factory-backdoor).
-- **Extras you can turn on in Settings**: background updates, Shizuku (updates without asking, phone terminal, battery saving off) and [modules for specific boxes](#device-modules).
+- **Extras you can turn on in Settings**: **Now Playing (TV)** add-on (live title, progress bar, and time remaining from TiviMate 6+, YouTube, Spotify, Plex, and Kodi — shown on Remote, across the app + Dashboard, or both, with a Yatse-style detail sheet), background updates, Shizuku (updates without asking, phone terminal, battery saving off) and [modules for specific boxes](#device-modules).
 - Widgets, a Quick Settings tile, themes including AMOLED.
 
 ### Install

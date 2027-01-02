@@ -134,6 +134,7 @@ class AppGraph(
 
     suspend fun disconnect() {
         mediaCast.stop()
+        nowPlaying.clear()
         wifi.stop()
         bluetooth.disconnect()
         link.disconnect()
@@ -156,6 +157,7 @@ class AppGraph(
     val macros = MacroCenter(this)
     val capture = Capture(this)
     val mediaCast = MediaCastManager(this, castPort)
+    val nowPlaying = NowPlayingMonitor(this)
     val elevated by lazy { Elevated(app) }
     val updates = Updates(this)
 

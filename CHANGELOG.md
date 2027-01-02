@@ -2,6 +2,14 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), wersje: [SemVer](https://semver.org/lang/pl/).
 
+## [1.6.4]
+
+### Dodano
+- Opcjonalny moduł dodatkowy **„Teraz odtwarzane (TV)”** (Ustawienia → Dodatki, domyślnie wyłączony — zero obciążenia boxa, gdy go nie używasz): odczytuje przez lokalne ADB (`dumpsys media_session`) aktualnie grany program/film/utwór, pasek postępu i czas do końca z **TiviMate Pro 6+**, **YouTube**, **SmartTube**, **Spotify**, **Plex**, **VLC**, **Kodi** i **Netflixa**.
+- Wybór stylu wyświetlania w ustawieniach modułu: **Wariant A (Na Pilocie)** — kompaktowy pasek z paskiem postępu u góry Pilota, **Wariant C (W całej apce)** — karta na Pulpicie i pasek nad dolną nawigacją w pozostałych zakładkach, albo **Oba naraz (A + C)** bez dublowania pasków na tym samym ekranie.
+- Rozwijany arkusz **„Teraz na TV”** w stylu Yatse po stuknięciu paska lub karty: tytuł, podtytuł, płynny licznik czasu (upłynęło / zostało minut / szacowana godzina zakończenia), przyciski transportu (`CH−`/`Poprzedni`, `−10 s`, `Play/Pauza`, `+10 s`, `CH+`/`Następny`) oraz szybkie skróty kontekstowe (`EPG`, `Ścieżka audio`, `Napisy` / głośność dla muzyki).
+- Wbudowana diagnostyka **„Sprawdź, co teraz wystawia TV”** w ustawieniach modułu do natychmiastowego podglądu aktywnych sesji mediów z boxa.
+
 ## [1.6.3]
 
 ### Dodano

@@ -158,6 +158,7 @@ fun DashboardScreen(navigator: Navigator, onInstall: () -> Unit) {
     val macros by model.macros.collectAsStateWithLifecycle()
     val connected = link as? LinkState.Connected
     val threats by graph.threats.collectAsStateWithLifecycle()
+    val nowPlaying by graph.nowPlaying.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
     Column(Modifier.fillMaxSize()) {
@@ -165,6 +166,19 @@ fun DashboardScreen(navigator: Navigator, onInstall: () -> Unit) {
         ScreenList {
             item("device") { DeviceCard(link) { navigator.open(Route.Connect) } }
             if (connected == null) item("offline") { OfflineBanner({ navigator.open(Route.Connect) }) }
+            val activeSession = nowPlaying?.takeIf { settings?.nowPlaying?.showOnDashboard == true }
+            if (connected != null && activeSession != null) {
+                item("now-playing") {
+                    NowPlayingDashboardCard(
+                        session = activeSession,
+                        onOpen = graph.nowPlaying::openSheet,
+                        onTogglePlay = {
+                            graph.input.click(io.github.jack4b.leelboxpilot.tools.Keys.PLAY_PAUSE)
+                            graph.nowPlaying.refreshSoon()
+                        },
+                    )
+                }
+            }
             val active = threats.filter { it.state == Backdoor.State.ACTIVE }
             if (connected != null && active.isNotEmpty()) item("threat") {
                 val confirmed = active.any { it.sample != null }

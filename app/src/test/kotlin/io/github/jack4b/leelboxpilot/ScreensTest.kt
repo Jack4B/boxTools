@@ -466,4 +466,141 @@ class ToolScreensTest : ScreenTest() {
         waitText("Otwórz w Mapach")
         shot("galeria-exif-mapa-maly")
     }
+
+    private fun sampleNowPlaying() = io.github.jack4b.leelboxpilot.tools.TvNowPlaying(
+        packageName = "ar.tvplayer.tv",
+        title = "Canal+ Sport · Real Madryt – Bayern",
+        subtitle = "Liga Mistrzów UEFA · 1/4 finału, rewanż",
+        state = io.github.jack4b.leelboxpilot.tools.TvPlaybackState.PLAYING,
+        active = true,
+        positionMs = 4_360_000L,
+        durationMs = 6_300_000L,
+        capturedAtNanos = System.nanoTime(),
+        capturedAtWallMs = 1_752_524_400_000L,
+    )
+
+    @Test fun terazPilotWariantA() {
+        runBlocking {
+            app.graph.settings.setNowPlaying(
+                io.github.jack4b.leelboxpilot.data.NowPlayingSettings(
+                    enabled = true,
+                    style = io.github.jack4b.leelboxpilot.data.NowPlayingStyle.REMOTE,
+                ),
+            )
+        }
+        app.graph.nowPlaying.setStateForTest(sampleNowPlaying())
+        start("Pilot")
+        waitText("Canal+ Sport")
+        shot("teraz-pilot-a")
+    }
+
+    @Test fun terazPulpitWariantC() {
+        runBlocking {
+            app.graph.settings.setNowPlaying(
+                io.github.jack4b.leelboxpilot.data.NowPlayingSettings(
+                    enabled = true,
+                    style = io.github.jack4b.leelboxpilot.data.NowPlayingStyle.EVERYWHERE,
+                ),
+            )
+        }
+        app.graph.nowPlaying.setStateForTest(sampleNowPlaying())
+        start("Pulpit")
+        waitText("Canal+ Sport")
+        shot("teraz-pulpit-c")
+    }
+
+    @Test fun terazPasekWariantC() {
+        runBlocking {
+            app.graph.settings.setNowPlaying(
+                io.github.jack4b.leelboxpilot.data.NowPlayingSettings(
+                    enabled = true,
+                    style = io.github.jack4b.leelboxpilot.data.NowPlayingStyle.EVERYWHERE,
+                ),
+            )
+        }
+        app.graph.nowPlaying.setStateForTest(sampleNowPlaying())
+        start("Narzędzia")
+        waitText("Canal+ Sport")
+        shot("teraz-pasek-c")
+    }
+
+    @Test fun terazArkusz() {
+        val sample = sampleNowPlaying()
+        compose.setContent {
+            io.github.jack4b.leelboxpilot.design.KanapilotTheme(io.github.jack4b.leelboxpilot.design.PilotTheme.DARK) {
+                androidx.compose.material3.Surface(color = io.github.jack4b.leelboxpilot.design.PilotColors.surface) {
+                    androidx.compose.foundation.layout.Column(
+                        androidx.compose.ui.Modifier
+                            .verticalScroll(androidx.compose.foundation.rememberScrollState())
+                            .padding(16.dp),
+                        androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
+                    ) {
+                        io.github.jack4b.leelboxpilot.feature.NowPlayingSheetContent(
+                            session = sample,
+                            appName = "TiviMate",
+                            kind = TvPlayerKind.LIVE_TV,
+                            icon = io.github.jack4b.leelboxpilot.design.R.drawable.ic_live_tv,
+                            onKey = {},
+                        )
+                    }
+                }
+            }
+        }
+        waitText("Canal+ Sport")
+        shot("teraz-arkusz")
+    }
+
+    @Test @Config(qualifiers = "pl-w360dp-h640dp-notnight-320dpi", fontScale = 1.5f) fun terazArkuszMalyJasny() {
+        val sample = sampleNowPlaying()
+        compose.setContent {
+            io.github.jack4b.leelboxpilot.design.KanapilotTheme(io.github.jack4b.leelboxpilot.design.PilotTheme.LIGHT) {
+                androidx.compose.material3.Surface(color = io.github.jack4b.leelboxpilot.design.PilotColors.surface) {
+                    androidx.compose.foundation.layout.Column(
+                        androidx.compose.ui.Modifier
+                            .verticalScroll(androidx.compose.foundation.rememberScrollState())
+                            .padding(16.dp),
+                        androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
+                    ) {
+                        io.github.jack4b.leelboxpilot.feature.NowPlayingSheetContent(
+                            session = sample,
+                            appName = "TiviMate",
+                            kind = TvPlayerKind.LIVE_TV,
+                            icon = io.github.jack4b.leelboxpilot.design.R.drawable.ic_live_tv,
+                            onKey = {},
+                        )
+                    }
+                }
+            }
+        }
+        waitText("Canal+ Sport")
+        shot("teraz-arkusz-maly")
+    }
+
+    @Test fun terazUstawienia() {
+        compose.setContent {
+            io.github.jack4b.leelboxpilot.design.KanapilotTheme(io.github.jack4b.leelboxpilot.design.PilotTheme.DARK) {
+                androidx.compose.material3.Surface(color = io.github.jack4b.leelboxpilot.design.PilotColors.surface) {
+                    androidx.compose.foundation.layout.Column(
+                        androidx.compose.ui.Modifier
+                            .verticalScroll(androidx.compose.foundation.rememberScrollState())
+                            .padding(16.dp),
+                        androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
+                    ) {
+                        io.github.jack4b.leelboxpilot.feature.NowPlayingSettingsContent(
+                            settings = io.github.jack4b.leelboxpilot.data.NowPlayingSettings(
+                                enabled = true,
+                                style = io.github.jack4b.leelboxpilot.data.NowPlayingStyle.BOTH,
+                            ),
+                            hasAdb = true,
+                            onUpdate = {},
+                            onDiagnose = { "" },
+                            initialDiagnostic = "package=ar.tvplayer.tv\nactive=true\nstate=PLAYING\ntitle=Canal+ Sport\nduration=6300000 ms",
+                        )
+                    }
+                }
+            }
+        }
+        waitText("Gdzie wyświetlać")
+        shot("teraz-ustawienia")
+    }
 }

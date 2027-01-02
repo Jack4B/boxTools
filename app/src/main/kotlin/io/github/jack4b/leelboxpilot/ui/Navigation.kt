@@ -242,9 +242,17 @@ fun PilotUi(incoming: Flow<Incoming>, startTab: Tab = Tab.DASHBOARD) {
                         predictivePopTransitionSpec = { backward() },
                     )
                 }
+                val topRoute = stacks.getValue(tab).lastOrNull()
+                val castState by graph.mediaCast.state.collectAsStateWithLifecycle()
                 MediaCastBar(
-                    visible = stacks.getValue(tab).lastOrNull() != Route.MediaCast,
+                    visible = topRoute != Route.MediaCast,
                     onOpen = { navigator.open(Route.MediaCast) },
+                    modifier = Modifier.widthIn(max = 720.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+                )
+                val hideGlobalForRemoteA = topRoute == Route.Remote && current.nowPlaying.showOnRemote
+                val hideGlobalForDashboard = topRoute == Route.Dashboard && current.nowPlaying.showOnDashboard
+                NowPlayingGlobalBar(
+                    visible = current.nowPlaying.showGlobalBar && !castState.isActive && !hideGlobalForRemoteA && !hideGlobalForDashboard,
                     modifier = Modifier.widthIn(max = 720.dp).padding(horizontal = 16.dp, vertical = 8.dp),
                 )
                 MacroRecordingBar(Modifier.widthIn(max = 720.dp).padding(horizontal = 16.dp, vertical = 8.dp))
@@ -258,6 +266,7 @@ fun PilotUi(incoming: Flow<Incoming>, startTab: Tab = Tab.DASHBOARD) {
     CaptureSheet()
     MacroSheets(macroRequest) { macroRequest = null }
     VoiceSheet(voice)
+    NowPlayingSheet()
     }
 }
 

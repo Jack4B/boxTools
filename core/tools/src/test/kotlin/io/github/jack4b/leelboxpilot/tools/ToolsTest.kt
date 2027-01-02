@@ -157,6 +157,68 @@ class ParsersTest {
         val md = BugReport(specs, "com.a.b", null, Processes.parseExits(fixture("exitinfo")), fixture("logcat").lines().mapNotNull(Logcat::parse), "2026-12-28").markdown()
         assertTrue("# Raport: com.a.b" in md && "ANR" in md)
     }
+
+    @Test fun `parser dumpsys media_session obsluguje TiviMate 6 Spotify i czas do konca`() {
+        val dump = """
+            MEDIA SESSION SERVICE (dumpsys media_session)
+            Sessions Stack - have 2 sessions:
+              TiviMate ar.tvplayer.tv/TiviMateSession (userId=0)
+                ownerPid=4112, ownerUid=10142, userId=0
+                package=ar.tvplayer.tv
+                active=true
+                state=PlaybackState {state=PLAYING(3), position=4360000, buffered position=4390000, speed=1.0, updated=991000, actions=822}
+                metadata: size=4, description=Canal+ Sport, Liga Mistrzów: Real Madryt – Bayern, null
+                android.media.metadata.DURATION=6300000
+              Spotify com.spotify.tv.android/SpotifySession (userId=0)
+                package=com.spotify.tv.android
+                active=true
+                state=PlaybackState {state=2, position=134000, speed=0.0}
+                metadata: size=3, description=Małomiasteczkowy, Dawid Podsiadło, null
+                duration=218000
+            Audio player states:
+              none
+        """.trimIndent()
+
+        val t0 = 1_000_000_000_000L
+        val wall0 = 1_750_000_000_000L
+        val all = MediaSessions.parse(dump, nowNanos = t0, nowWallMs = wall0)
+        assertEquals(2, all.size)
+
+        val active = MediaSessions.parseActive(dump, nowNanos = t0, nowWallMs = wall0)!!
+        assertEquals("ar.tvplayer.tv", active.packageName)
+        assertEquals("Canal+ Sport", active.title)
+        assertEquals("Liga Mistrzów: Real Madryt – Bayern", active.subtitle)
+        assertEquals(TvPlaybackState.PLAYING, active.state)
+        assertEquals(4_360_000L, active.positionMs)
+        assertEquals(6_300_000L, active.durationMs)
+        assertTrue(active.hasTimeline)
+
+        // Po 10 sekundach szacowana pozycja rośnie, a pozostały czas maleje o 10 s.
+        val t10 = t0 + 10_000_000_000L
+        assertEquals(4_370_000L, active.estimatedPositionMs(t10))
+        assertEquals(1_930_000L, active.remainingMs(t10))
+        assertEquals(wall0 + 1_940_000L, active.estimatedEndWallMs(t10))
+        assertTrue(active.progress(t10)!! in 0.69f..0.70f)
+
+        // Gdy aktywny jest tylko PAUSED bez duration (kanał live bez EPG duration):
+        val liveNoDuration = """
+            package=ar.tvplayer.tv
+            active=true
+            state=PlaybackState {state=3, position=0, speed=1.0}
+            metadata: size=2, description=TVP 1 HD, Wiadomości, null
+        """.trimIndent()
+        val live = MediaSessions.parseActive(liveNoDuration)!!
+        assertEquals("TVP 1 HD", live.title)
+        assertEquals("Wiadomości", live.subtitle)
+        assertFalse(live.hasTimeline)
+        assertNull(live.remainingMs())
+        assertNull(live.progress())
+
+        val diag = MediaSessions.diagnosticSummary(dump)
+        assertTrue("package=ar.tvplayer.tv" in diag)
+        assertTrue("title=Canal+ Sport" in diag)
+        assertTrue("duration=6300000 ms" in diag)
+    }
 }
 
 class SafetyTest {

@@ -58,6 +58,7 @@ fun SettingsScreen(navigator: Navigator) {
     var confirmKey by remember { mutableStateOf(false) }
     var showPrivacy by remember { mutableStateOf(false) }
     var showModules by remember { mutableStateOf(false) }
+    var showNowPlaying by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize()) {
         ScreenHeader(t(R.string.settings), onBack = navigator::back, backLabel = t(R.string.key_back))
@@ -135,7 +136,7 @@ fun SettingsScreen(navigator: Navigator) {
                         ShizukuStatus.STOPPED -> elevated.openApp()
                         else -> Unit
                     }
-                }, subtitle = t(R.string.shizuku_text) + "\n" + status, shape = groupShape(0, 3))
+                }, subtitle = t(R.string.shizuku_text) + "\n" + status, shape = groupShape(0, 4))
             }
             item {
                 SwitchRow(t(R.string.battery_free), batteryFree, { enabled ->
@@ -143,11 +144,26 @@ fun SettingsScreen(navigator: Navigator) {
                         elevated.run("cmd deviceidle whitelist ${if (enabled) "+" else "-"}${context.packageName}")
                         batteryFree = isBatteryFree(context)
                     } else runCatching { context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
-                }, subtitle = t(R.string.battery_free_text), shape = groupShape(1, 3))
+                }, subtitle = t(R.string.battery_free_text), shape = groupShape(1, 4))
+            }
+            item {
+                val npSubtitle = if (settings.nowPlaying.enabled) {
+                    t(R.string.now_playing_subtitle_on, nowPlayingStyleShortLabel(settings.nowPlaying.style))
+                } else {
+                    t(R.string.now_playing_subtitle_off)
+                }
+                ListRow(
+                    t(R.string.now_playing_title),
+                    subtitle = npSubtitle,
+                    shape = groupShape(2, 4),
+                    leading = { IconTile(Icons.drawable.ic_live_tv) },
+                    trailing = { PilotIcon(Icons.drawable.ic_chevron_right, null) },
+                    onClick = { showNowPlaying = true },
+                )
             }
             item {
                 val active = DeviceModule.entries.filter { it.id in settings.modules }.joinToString { it.device }
-                ListRow(t(R.string.modules), subtitle = active.ifEmpty { t(R.string.modules_text) }, shape = groupShape(2, 3), leading = { IconTile(Icons.drawable.ic_tv_fill) }, trailing = { PilotIcon(Icons.drawable.ic_chevron_right, null) }, onClick = { showModules = true })
+                ListRow(t(R.string.modules), subtitle = active.ifEmpty { t(R.string.modules_text) }, shape = groupShape(3, 4), leading = { IconTile(Icons.drawable.ic_tv_fill) }, trailing = { PilotIcon(Icons.drawable.ic_chevron_right, null) }, onClick = { showModules = true })
             }
 
             item { SectionTitle(t(R.string.about)) }
@@ -164,6 +180,14 @@ fun SettingsScreen(navigator: Navigator) {
             graph.message(R.string.new_key_done)
         }
     }, { confirmKey = false }, danger = true)
+    if (showNowPlaying) PilotSheet({ showNowPlaying = false }, t(R.string.now_playing_title)) {
+        NowPlayingSettingsContent(
+            settings = settings.nowPlaying,
+            hasAdb = link != null,
+            onUpdate = { next -> graph.launch { store.setNowPlaying(next) } },
+            onDiagnose = { graph.nowPlaying.diagnose().second },
+        )
+    }
     if (showModules) PilotSheet({ showModules = false }, t(R.string.modules)) {
         Text(t(R.string.modules_intro), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {

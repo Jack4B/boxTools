@@ -598,6 +598,68 @@ class FlowTest : ScreenTest() {
         withTimeout(5_000) { app.graph.mediaCast.state.first { !it.isActive && it.sleepEndsAtMillis == null } }
         Unit
     }
+
+    @Test fun `modul Teraz odtwarzane odczytuje TiviMate 6 przez ADB i przelacza warianty A i C`() = runBlocking {
+        tv.mediaSession = """
+            Sessions Stack - have 1 sessions:
+              TiviMate ar.tvplayer.tv/TiviMateSession (userId=0)
+                package=ar.tvplayer.tv
+                active=true
+                state=PlaybackState {state=PLAYING(3), position=4360000, speed=1.0}
+                metadata: size=4, description=Canal+ Sport, Liga Mistrzów: Real – Bayern, null
+                android.media.metadata.DURATION=6300000
+        """.trimIndent()
+
+        // Domyślnie moduł jest wyłączony: zero pollingu i brak sesji.
+        app.connect(tv)
+        assertNull(app.graph.nowPlaying.state.value)
+
+        // Diagnostyka działa na żądanie nawet przed włączeniem modułu.
+        val (diagSession, diagText) = app.graph.nowPlaying.diagnose()
+        assertEquals("Canal+ Sport", diagSession?.title)
+        assertTrue("package=ar.tvplayer.tv" in diagText)
+
+        // Włączenie modułu w Wariancie A (Pilot) uruchamia odczyt i zapisuje ustawienie.
+        app.graph.settings.setNowPlaying(
+            io.github.jack4b.leelboxpilot.data.NowPlayingSettings(
+                enabled = true,
+                style = io.github.jack4b.leelboxpilot.data.NowPlayingStyle.REMOTE,
+            ),
+        )
+        withTimeout(10_000) {
+            app.graph.nowPlaying.state.first { it?.title == "Canal+ Sport" && it.hasTimeline }
+        }
+
+        // Zmiana na Wariant C i Oba (A + C) zapisuje się trwale w DataStore.
+        app.graph.settings.setNowPlaying(
+            io.github.jack4b.leelboxpilot.data.NowPlayingSettings(
+                enabled = true,
+                style = io.github.jack4b.leelboxpilot.data.NowPlayingStyle.EVERYWHERE,
+            ),
+        )
+        withTimeout(5_000) {
+            app.graph.settings.settings.first { it.nowPlaying.showOnDashboard && it.nowPlaying.showGlobalBar && !it.nowPlaying.showOnRemote }
+        }
+
+        app.graph.settings.setNowPlaying(
+            io.github.jack4b.leelboxpilot.data.NowPlayingSettings(
+                enabled = true,
+                style = io.github.jack4b.leelboxpilot.data.NowPlayingStyle.BOTH,
+            ),
+        )
+        withTimeout(5_000) {
+            app.graph.settings.settings.first { it.nowPlaying.showOnRemote && it.nowPlaying.showOnDashboard && it.nowPlaying.showGlobalBar }
+        }
+
+        // Wyłączenie modułu natychmiast czyści stan.
+        app.graph.settings.setNowPlaying(
+            io.github.jack4b.leelboxpilot.data.NowPlayingSettings(enabled = false),
+        )
+        withTimeout(5_000) {
+            app.graph.nowPlaying.state.first { it == null }
+        }
+        Unit
+    }
 }
 
 /** Strażnik na boxie działa tylko przy zwykłym porcie ADB, więc atrapa TV musi go zająć. */

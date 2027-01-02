@@ -42,6 +42,27 @@ data class SlideshowSettings(
     }
 }
 
+/** Sposób wyświetlania modułu dodatkowego „Teraz odtwarzane” (Wariant A, Wariant C albo oba). */
+enum class NowPlayingStyle {
+    /** Wariant A: kompaktowy pasek u góry ekranu Pilota + arkusz szczegółów. */
+    REMOTE,
+
+    /** Wariant C: pasek nad dolną nawigacją w całej aplikacji + karta na Pulpicie. */
+    EVERYWHERE,
+
+    /** Oba warianty naraz (A na Pilocie, C na Pulpicie i pozostałych zakładkach). */
+    BOTH,
+}
+
+data class NowPlayingSettings(
+    val enabled: Boolean = false,
+    val style: NowPlayingStyle = NowPlayingStyle.REMOTE,
+) {
+    val showOnRemote: Boolean get() = enabled && (style == NowPlayingStyle.REMOTE || style == NowPlayingStyle.BOTH)
+    val showOnDashboard: Boolean get() = enabled && (style == NowPlayingStyle.EVERYWHERE || style == NowPlayingStyle.BOTH)
+    val showGlobalBar: Boolean get() = enabled && (style == NowPlayingStyle.EVERYWHERE || style == NowPlayingStyle.BOTH)
+}
+
 data class AppSettings(
     val theme: ThemeMode = ThemeMode.SYSTEM,
     val dynamicColor: Boolean = false,
@@ -68,6 +89,8 @@ data class AppSettings(
     val wifiOfferSeen: Boolean = false,
     /** Zapamiętane ustawienia pokazu slajdów i wyświetlania zdjęć na TV. */
     val slideshow: SlideshowSettings = SlideshowSettings(),
+    /** Moduł dodatkowy „Teraz odtwarzane” (TiviMate 6+, YouTube, Spotify, Kodi przez ADB MediaSession). */
+    val nowPlaying: NowPlayingSettings = NowPlayingSettings(),
 )
 
 class SettingsStore(private val store: DataStore<Preferences>) {
@@ -100,6 +123,10 @@ class SettingsStore(private val store: DataStore<Preferences>) {
                 playVideos = p[SLIDE_VIDEOS] ?: true,
                 quality = SlideQuality.entries.firstOrNull { it.name == p[SLIDE_QUALITY] } ?: SlideQuality.HD_1080,
                 sleepTimerMin = (p[SLIDE_SLEEP] ?: 0).coerceIn(0, 240),
+            ),
+            nowPlaying = NowPlayingSettings(
+                enabled = p[NOW_PLAYING_ENABLED] ?: false,
+                style = NowPlayingStyle.entries.firstOrNull { it.name == p[NOW_PLAYING_STYLE] } ?: NowPlayingStyle.REMOTE,
             ),
         )
     }
@@ -138,6 +165,10 @@ class SettingsStore(private val store: DataStore<Preferences>) {
         it[SLIDE_QUALITY] = value.quality.name
         it[SLIDE_SLEEP] = value.sleepTimerMin.coerceIn(0, 240)
     }.let {}
+    suspend fun setNowPlaying(value: NowPlayingSettings) = store.edit {
+        it[NOW_PLAYING_ENABLED] = value.enabled
+        it[NOW_PLAYING_STYLE] = value.style.name
+    }.let {}
 
     private companion object {
         val THEME = stringPreferencesKey("theme")
@@ -166,6 +197,8 @@ class SettingsStore(private val store: DataStore<Preferences>) {
         val SLIDE_VIDEOS = booleanPreferencesKey("slide_play_videos")
         val SLIDE_QUALITY = stringPreferencesKey("slide_quality")
         val SLIDE_SLEEP = intPreferencesKey("slide_sleep_timer_min")
+        val NOW_PLAYING_ENABLED = booleanPreferencesKey("now_playing_enabled")
+        val NOW_PLAYING_STYLE = stringPreferencesKey("now_playing_style")
 
         /** Wersja 1.1.0 miała jeden moduł i zapisywała go jako przełącznik. */
         val OLD_MODULE = booleanPreferencesKey("leelbox_module")

@@ -50,6 +50,9 @@ class FakeTv(auth: FakeAdbd.Auth = FakeAdbd.Auth.NONE, private val serial: Strin
     /** Pakiet z [disabled], który wyłączył sam system. */
     @Volatile var asleep: String? = null
 
+    /** Symulowany wynik `dumpsys media_session` (domyślnie pusty — nic nie gra). */
+    @Volatile var mediaSession: String = ""
+
     private fun homes(all: Boolean) = listOf(2 to "com.google.android.apps.tv.launcherx/.home.HomeActivity", 1 to "com.google.android.tungsten.setupwraith/.RecoveryActivity", 0 to "com.example.launcher/.Main")
         .filter { all || it.second.substringBefore('/') !in disabled }
 
@@ -100,6 +103,7 @@ class FakeTv(auth: FakeAdbd.Auth = FakeAdbd.Auth.NONE, private val serial: Strin
             command.startsWith("ps -A") -> fixture("ps")
             command.startsWith("dumpsys display") -> fixture("display")
             command.startsWith("dumpsys media.player") -> fixture("codecs")
+            command == MediaSessions.COMMAND -> mediaSession
             command.startsWith("logcat -v") || command.startsWith("logcat -d") -> fixture("logcat")
             // Jak Google TV: ekran systemu wygrywa priorytetem, dopóki ktoś go nie wyłączy.
             command == SystemCommands.CURRENT_HOME -> homes(false).first().second

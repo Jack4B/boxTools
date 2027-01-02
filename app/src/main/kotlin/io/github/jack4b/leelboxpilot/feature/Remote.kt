@@ -100,6 +100,8 @@ fun RemoteScreen(navigator: Navigator, typed: String?, onTypedConsumed: () -> Un
     val emptyField = remember { MutableStateFlow<TvField?>(null) }
     val activePackage by remember(wifiRemote) { wifiRemote?.app ?: emptyApp }.collectAsStateWithLifecycle()
     val activeField by remember(wifiRemote) { wifiRemote?.field ?: emptyField }.collectAsStateWithLifecycle()
+    val nowPlaying by graph.nowPlaying.state.collectAsStateWithLifecycle()
+    val castState by graph.mediaCast.state.collectAsStateWithLifecycle()
     val labels by graph.labels.names.collectAsStateWithLifecycle()
     val activePlayer = remember(activePackage) { TvPlayers.recognize(activePackage) }
     val activeAppLabel = remember(activePackage, activePlayer, labels) {
@@ -129,7 +131,9 @@ fun RemoteScreen(navigator: Navigator, typed: String?, onTypedConsumed: () -> Un
         BoxWithConstraints(Modifier.weight(1f)) {
         // Klawisze rosną do wysokości ekranu, więc najważniejsze widać od razu, bez przewijania i w zasięgu kciuka.
         val fieldBarVisible = enabled && mode != RemoteMode.KEYBOARD && activeField != null
-        val room = maxHeight - SEGMENTS_HEIGHT - 28.dp - (if (fieldBarVisible) 76.dp else 0.dp)
+        val activeNowPlaying = nowPlaying?.takeIf { settings?.nowPlaying?.showOnRemote == true && !castState.isActive }
+        val nowPlayingBarVisible = enabled && mode != RemoteMode.KEYBOARD && activeNowPlaying != null
+        val room = maxHeight - SEGMENTS_HEIGHT - 28.dp - (if (fieldBarVisible) 76.dp else 0.dp) - (if (nowPlayingBarVisible) 84.dp else 0.dp)
         val wide = maxWidth > 600.dp && room < 420.dp
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 16.dp), Arrangement.spacedBy(12.dp)) {
             if (!enabled) RemoteOffline { choosing = true }
@@ -146,6 +150,16 @@ fun RemoteScreen(navigator: Navigator, typed: String?, onTypedConsumed: () -> Un
                     fieldLabel = activeField?.label.orEmpty(),
                     onOpenKeyboard = { mode = RemoteMode.KEYBOARD },
                     onDictate = dictateToField,
+                )
+            }
+            if (nowPlayingBarVisible) {
+                NowPlayingRemoteBanner(
+                    session = activeNowPlaying,
+                    onOpen = graph.nowPlaying::openSheet,
+                    onTogglePlay = {
+                        input.click(Keys.PLAY_PAUSE)
+                        graph.nowPlaying.refreshSoon()
+                    },
                 )
             }
             if (preview && link != null) ScreenPreview(link)
