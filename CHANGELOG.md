@@ -2,7 +2,7 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), wersje: [SemVer](https://semver.org/lang/pl/).
 
-## [1.7.0]
+## [1.6.5]
 
 ### Dodano
 - Ustawienia podzielone na sekcje: Wygląd, Układ i dolna belka, Pilot, Połączenie i praca w tle, Moduły, Aktualizacje oraz Prywatność i informacje.
