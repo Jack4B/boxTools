@@ -15,7 +15,23 @@ final class Media {
     private final MediaSessionManager sessions;
 
     Media(Context context) {
+        connect("android.media.MediaFrameworkPlatformInitializer");
+        connect("android.media.MediaFrameworkInitializer");
         sessions = (MediaSessionManager) context.getSystemService(Context.MEDIA_SESSION_SERVICE);
+    }
+
+    /**
+     * Od Androida 12 usługi mediów działają dopiero po tym przygotowaniu. Zwykłej aplikacji robi je system przy starcie,
+     * a program uruchomiony przez app_process musi zrobić to sam.
+     */
+    private static void connect(String initializer) {
+        try {
+            Class<?> services = Class.forName("android.media.MediaServiceManager");
+            Class.forName(initializer).getMethod("setMediaServiceManager", services)
+                    .invoke(null, services.getDeclaredConstructor().newInstance());
+        } catch (ReflectiveOperationException e) {
+            // Starszy Android tego nie ma i nie potrzebuje. Inny powód pokaże samo odczytanie sesji.
+        }
     }
 
     /**
